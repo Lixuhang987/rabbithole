@@ -107,7 +107,7 @@ function reduceNodeExtensionsPatch(state, event, options) {
     else next.extensions = { ...next.extensions, [namespace]: value };
     const nodes = cloneNodes(state, options);
     nodes.set(nodeId, next);
-    return withState({ ...state, nodes }, { node_id: nodeId });
+    return withState(namespace === "generation" ? stateWithNodeAsk({ ...state, nodes }, next, options) : { ...state, nodes }, { node_id: nodeId });
   }
   // The reducer corpus is also the public schema-v2 replay contract, so raw
   // schema-v2 inputs keep their historical namespace spelling.
@@ -115,7 +115,7 @@ function reduceNodeExtensionsPatch(state, event, options) {
   const nodes = cloneNodes(state, options);
   const next = { ...node, extensions };
   nodes.set(nodeId, next);
-  return withState({ ...state, nodes }, { node_id: nodeId });
+  return withState(namespace === "generation" ? stateWithNodeAsk({ ...state, nodes }, next, options) : { ...state, nodes }, { node_id: nodeId });
 }
 
 /** @param {HoleState} state @param {BlockStateEvent} event @param {ReduceOptions} options */
@@ -301,6 +301,7 @@ function reduceNodeAnswered(state, event, options) {
   });
   if (Object.prototype.hasOwnProperty.call(current, "extensions")) {
     next.extensions = stripNodeAttention(current.extensions);
+    delete next.extensions.generation;
   }
   const conversation = normalizeBackendConversation(event.backend_conversation);
   if (conversation) next.extensions = { ...next.extensions, [BACKEND_CONVERSATION]: conversation };

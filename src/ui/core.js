@@ -390,32 +390,92 @@ export function goToNode(node, source) {
 
 // ---------- loading placeholder (pending answers) ----------
 const LOADING_BUNNY_HTML = '<span class="loading-bunny" aria-hidden="true">' + BUNNY_MARK_SVG + "</span>";
-export function buildLoading(node) {
-  if (node && node.error) {
-    const errWrap = document.createElement("div");
-    errWrap.className = "loading provider-error";
-    const title = document.createElement("div");
-    title.className = "provider-error-title";
-    title.textContent = "Provider request failed";
-    const msg = document.createElement("div");
-    msg.className = "provider-error-msg";
-    msg.textContent = node.error.message || "The model provider returned an error.";
-    const retry = document.createElement("button");
-    retry.className = "provider-retry";
-    retry.type = "button";
-    retry.textContent = "Retry";
-    retry.disabled = node.error.retryable === false;
-    retry.addEventListener("click", function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      node.error = null;
-      coreHooks.post({ type: "retry_branch", node_id: node.id });
+export function generationAction(node) {
+  if (!node || node.status !== "pending" || frozen || closed) return null;
+  const state = node.extensions?.generation?.state;
+  return state === "stopped" || state === "failed" || node.error
+    ? { label: "Retry", command: "retry_branch" }
+    : { label: "Stop generation", command: "stop_generation" };
+}
+
+export function requestGenerationAction(node, command = generationAction(node)?.command) {
+  if (command && generationAction(node)?.command === command)
+    return coreHooks.post({ type: command, node_id: node.id });
+}
+
+function appendGenerationAction(container, node) {
+  const action = generationAction(node);
+  if (!action) return;
+  const button = document.createElement("button");
+  button.className = "generation-action";
+  button.type = "button";
+  button.textContent = action.label;
+  button.addEventListener("click", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    button.disabled = true;
+    Promise.resolve(requestGenerationAction(node, action.command)).finally(function () {
+      button.disabled = false;
     });
-    errWrap.appendChild(title);
-    errWrap.appendChild(msg);
-    errWrap.appendChild(retry);
-    return errWrap;
+  });
+  container.appendChild(button);
+}
+
+function generationEnded(node) {
+  const state = node.extensions?.generation?.state;
+  return state === "stopped" || state === "failed" || !!node.error;
+}
+
+function buildGenerationOutcome(node) {
+  const lifecycle = node.extensions?.generation;
+  const failure = lifecycle?.state === "failed" ? lifecycle : node.error;
+  const wrap = document.createElement("div");
+  wrap.className = "generation-outcome";
+  wrap.setAttribute("role", "status");
+  const title = document.createElement("div");
+  title.className = "generation-outcome-title";
+  title.textContent = failure ? "Generation failed" : "Generation stopped";
+  wrap.appendChild(title);
+  if (failure?.message && !frozen) {
+    const message = document.createElement("div");
+    message.className = "generation-outcome-message";
+    message.textContent = failure.message;
+    wrap.appendChild(message);
   }
+  appendGenerationAction(wrap, node);
+  if (
+    !frozen &&
+    !closed &&
+    failure &&
+    [
+      "unauthorized",
+      "401",
+      "403",
+      "setup_incomplete",
+      "subscription_unpaired",
+      "bridge_unpaired",
+      "agent_signed_out",
+      "agent_missing",
+      "model_unknown",
+      "model_no_images",
+    ].includes(failure.code)
+  ) {
+    const settings = document.createElement("button");
+    settings.type = "button";
+    settings.className = "generation-action";
+    settings.textContent = "Open settings";
+    settings.addEventListener("click", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      document.getElementById("t-settings")?.click();
+    });
+    wrap.appendChild(settings);
+  }
+  return wrap;
+}
+
+export function buildLoading(node) {
+  if (generationEnded(node)) return buildGenerationOutcome(node);
   const wrap = document.createElement("div");
   wrap.className = "loading";
   const st = document.createElement("div");
@@ -425,12 +485,13 @@ export function buildLoading(node) {
     '<span class="shimmer-text ll-live">' +
     (node?._searchStatus === "reading" ? "Reading page…" : node?._searchStatus ? "Searching the web…" : "Thinking") +
     "</span>" +
-    '<span class="ll-closed">Saved — answered when you reopen this hole</span>' +
+    '<span class="ll-closed">Generation stopped — retry when you reopen</span>' +
     '<span class="ll-frozen">Unanswered when this snapshot was exported</span>' +
     '<span class="loading-time" data-start="' +
     (node._startTs || systemClock.now()) +
     '"></span>';
-  loadingTimers.add(st.querySelector(".loading-time"));
+  if (!frozen) loadingTimers.add(st.querySelector(".loading-time"));
+  appendGenerationAction(st, node);
   const sk = document.createElement("div");
   sk.innerHTML =
     '<div class="sk-line w1"></div><div class="sk-line w2"></div><div class="sk-line w3"></div><div class="sk-line w4"></div>';
@@ -451,6 +512,11 @@ function mountDocMedia(dc, node, base) {
 // a breathing caret at the end of the text, and a quiet status row beneath.
 export function fillStreaming(dc, node, surfaceKey) {
   dc.innerHTML = node.html || "";
+  if (generationEnded(node)) {
+    dc.appendChild(buildGenerationOutcome(node));
+    mountDocMedia(dc, node, surfaceKey?.startsWith("canvas:") ? CANVAS_BASE : READER_BASE);
+    return;
+  }
   const caret = document.createElement("span");
   caret.className = "stream-caret";
   let last = dc.lastElementChild;
@@ -463,12 +529,13 @@ export function fillStreaming(dc, node, surfaceKey) {
     '<span class="shimmer-text ll-live">' +
     (node?._searchStatus === "reading" ? "Reading page…" : node?._searchStatus ? "Searching the web…" : "Writing") +
     "</span>" +
-    '<span class="ll-closed">Saved — answered in full when you reopen this hole</span>' +
+    '<span class="ll-closed">Generation stopped — retry when you reopen</span>' +
     '<span class="ll-frozen">Unfinished when this snapshot was exported</span>' +
     '<span class="loading-time" data-start="' +
     (node._startTs || systemClock.now()) +
     '"></span>';
-  loadingTimers.add(st.querySelector(".loading-time"));
+  if (!frozen) loadingTimers.add(st.querySelector(".loading-time"));
+  appendGenerationAction(st, node);
   dc.appendChild(st);
   surfaceKey = surfaceKey || "stream:" + ((node && node.id) || "unknown");
   mountVisuals(dc, surfaceKey);

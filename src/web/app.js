@@ -2,6 +2,7 @@ import { systemClock } from "../core/clock.js";
 import { SETTINGS_KEY, loadSettings, saveSettings } from "./settings/settings.js";
 import { takeBridgeTokenFromFragment } from "./settings/bridge-pairing.js";
 import { getGenerationSetupStatus } from "./settings/setup-readiness.js";
+import { mountIntegrationSettings } from "./settings/integration-settings.js";
 import { installTestSeam } from "./test-seam.js";
 import { HttpStore } from "./store/http-store.js";
 import { openDialog } from "../ui/primitives/dialog.js";
@@ -215,6 +216,7 @@ function initAppChrome() {
     // direct host. Start that flush first so flushSave captures the newest
     // state synchronously before capturing the host's write.
     const uiFlush = currentUi?.flush();
+    currentHost?.stopAllAnswers();
     const hostFlush = currentHost?.flushSave();
     void Promise.allSettled([uiFlush, hostFlush].filter(Boolean));
   });
@@ -232,6 +234,8 @@ function initAppChrome() {
      Appearance everywhere and the web app registers Model on top of it. The
      gear itself is wired by the sheet, in both hosts. */
   registerSettingsSection({ id: "model", label: "Model", order: 10, mount: mountModelSettings });
+  registerSettingsSection({ id: "integrations", label: "Integrations", order: 20,
+    mount: (host) => mountIntegrationSettings(host, { beforeRestart: async () => { await currentUi?.flush(); await currentHost?.flushSave(); } }) });
   initSettingsSheet({ hostLabel: "Web" });
   settingsTrigger?.addEventListener("pointerenter", warmSettingsRuntime, { passive: true });
   settingsTrigger?.addEventListener("focus", warmSettingsRuntime, { passive: true });
@@ -602,7 +606,7 @@ async function createFromAsk(question) {
     const hole = (await loadWorkspaceRuntime()).createPendingHoleFromQuestion(question);
     await documentStore.saveHole(hole);
     setIngestStatus("Opening Rabbithole...", "busy");
-    await startHole(await documentStore.loadHole(hole.hole_id) || hole, { sourceStore: documentStore });
+    await startHole(await documentStore.loadHole(hole.hole_id) || hole, { sourceStore: documentStore, startGeneration: true });
   } catch (err) {
     const message = err?.message || String(err);
     if (isAuthLikeError(err)) {
@@ -672,15 +676,15 @@ async function maybeAuthorDocument(store, {
   } });
 }
 
-function startHole(hole, { sourceStore = store, replace = false } = {}) {
+function startHole(hole, { sourceStore = store, replace = false, startGeneration = false } = {}) {
   const transition = holeTransition.then(() => {
-    if (sourceStore === store) return mountHole(hole, { replace });
+    if (sourceStore === store) return mountHole(hole, { replace, startGeneration });
   });
   holeTransition = transition.catch(() => {});
   return transition;
 }
 
-async function mountHole(hole, { replace = false } = {}) {
+async function mountHole(hole, { replace = false, startGeneration = false } = {}) {
   const [canvasRuntime, workspaceRuntime] = await Promise.all([loadCanvasRuntime(), loadWorkspaceRuntime()]);
   await disposeCurrentHole();
   resetHoleSurface();
@@ -728,6 +732,7 @@ async function mountHole(hole, { replace = false } = {}) {
   currentHost = host;
 
   try {
+    if (!startGeneration) await host.recoverInterruptedAnswers();
     const hydration = host.hydration();
     currentAssetLease = await createLiveAssetData(hole.hole_id);
     hydration.asset_data = currentAssetLease.data;
@@ -737,9 +742,9 @@ async function mountHole(hole, { replace = false } = {}) {
       exportPortable: exportCurrentRabbithole,
       loadMermaid: loadMermaidRuntime,
     });
+    if (startGeneration) host.startRootAnswer();
     const isNewRailItem = !railSummaries?.some((summary) => summary.hole_id === hole.hole_id);
     await renderRail({ refresh: isNewRailItem, firstHoleId: isNewRailItem ? hole.hole_id : null });
-    host.startRootAnswer();
   } catch (error) {
     await disposeCurrentHole();
     throw error;
@@ -756,6 +761,7 @@ async function disposeCurrentHole() {
   currentHost = null;
   currentAssetLease = null;
   currentHoleId = null;
+  host?.stopAllAnswers();
   const errors = [];
   if (ui) {
     try { await ui.flush(); } catch (error) { errors.push(error); }
@@ -983,20 +989,19 @@ function providerRequiredErrorForSettings(_settings) {
   return { message: "Connect Codex and choose a model to keep asking.", code: "bridge_unpaired" };
 }
 
-async function handleBranchAuthRequired({ node, retry }) {
-  const controller = await loadSettingsController();
-  controller.open({ trigger: document.getElementById("t-settings"), onReady: () => retryBranch(node, retry) });
-  controller.showBridgeUnauthorized({ onReady: () => retryBranch(node, retry) });
+async function handleBranchAuthRequired({ error }) {
+  showToast({ message: error?.message || "Reconnect the bridge to retry.", actionLabel: "Open settings", timeoutMs: 10000,
+    onAction: async () => {
+      const controller = await loadSettingsController();
+      controller.open({ trigger: document.getElementById("t-settings") });
+      controller.showBridgeUnauthorized({});
+    } });
 }
 
 async function handleBranchProviderFailure({ node, error, retry }) {
   if (["agent_signed_out", "agent_missing", "model_unknown"].includes(error?.code)) {
-    (await loadSettingsController()).recoverBridge({ trigger: document.getElementById("t-settings"), onReady: () => retryBranch(node, retry) });
-    return;
-  }
-  if (error?.code === "model_no_images") {
-    showToast({ message: error.message, actionLabel: "Ask text-only", timeoutMs: 10000,
-      onAction: () => retryBranch(node, () => retry?.({ withoutAttachment: true })) });
+    showToast({ message: error.message, actionLabel: "Open settings", timeoutMs: 10000,
+      onAction: async () => (await loadSettingsController()).recoverBridge({ trigger: document.getElementById("t-settings") }) });
     return;
   }
   showToast({ message: error?.message || "Codex stopped responding.", actionLabel: "Retry", timeoutMs: 10000,

@@ -34,6 +34,8 @@ export class DirectRabbitholeHost extends DirectHostGeneration {
 
   dispose() {
     if (this.disposed) return this.savingChain;
+    this.stopAllAnswers();
+    this.savingChain = this.flushSave();
     this.disposed = true;
     this.engine.cancelSave();
     for (const controller of this.abortByNode.values()) {

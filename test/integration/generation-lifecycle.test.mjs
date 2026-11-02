@@ -455,6 +455,99 @@ assert.deepEqual(extensionSaves[0].nodes[0].extensions.canvas.pin, {
   x: 24, y: 36, width: 420, height: 280,
 });
 console.log("ok generation lifecycle: extension-backed presentation state is durable before immediate navigation");
+
+// User-visible stop -> durable partial article -> explicit retry, with a late
+// provider completion that must not overwrite the successful replacement.
+async function waitUntil(predicate) {
+  for (let i = 0; i < 1000; i++) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+  assert.fail("generation did not reach the expected state");
+}
+const stopSaves = [];
+let releaseStopped = () => {};
+const stoppedGate = new Promise((resolve) => { releaseStopped = () => resolve(undefined); });
+let rootAttempts = 0;
+let stoppedSignal = /** @type {AbortSignal | undefined} */ (undefined);
+const stopProvider = { async *authorExplainer(_input, signal) {
+  rootAttempts++;
+  if (rootAttempts === 1) {
+    stoppedSignal = signal;
+    yield { type: "text", delta: "# Partial\nReadable fragment" };
+    await stoppedGate;
+    yield { type: "search", id: "late", status: "searching" };
+    yield { type: "text", delta: "STALE" };
+  } else yield { type: "text", delta: "# Replacement\nComplete answer" };
+  yield { type: "conversation", nodeId: stopHole.root_id, conversation: { ...session, sessionId: `root-${rootAttempts}` } };
+} };
+const stopHole = createPendingHoleFromQuestion("Stop this answer");
+const stopStore = { saveHole: async (hole) => stopSaves.push(structuredClone(hole)) };
+const stopHost = new DirectRabbitholeHost({ hole: stopHole, store: stopStore, provider: stopProvider });
+stopHost.startRootAnswer();
+await waitUntil(() => stopHost.state.nodes.get(stopHole.root_id).markdown.includes("Readable fragment"));
+assert.deepEqual(await stopHost.handleBrowserEvent({ type: "stop_generation", node_id: stopHole.root_id }), { ok: true });
+assert.ok(stoppedSignal);
+assert.equal(stoppedSignal.aborted, true);
+assert.equal(stopSaves.at(-1).nodes[0].extensions.generation.state, "stopped");
+assert.match(stopSaves.at(-1).nodes[0].markdown, /Readable fragment/);
+assert.equal(stopSaves.at(-1).nodes[0].extensions.backend_conversation, undefined);
+const reopenedStop = new DirectRabbitholeHost({ hole: stopSaves.at(-1), store: stopStore, provider: stopProvider });
+await reopenedStop.recoverInterruptedAnswers();
+assert.equal(rootAttempts, 1);
+assert.equal(reopenedStop.hydration().nodes[0].extensions.generation.state, "stopped");
+await reopenedStop.handleBrowserEvent({ type: "retry_branch", node_id: stopHole.root_id });
+await reopenedStop.handleBrowserEvent({ type: "retry_branch", node_id: stopHole.root_id });
+await waitUntil(() => reopenedStop.state.nodes.get(stopHole.root_id).status === "answered");
+assert.equal(rootAttempts, 2, "double retry starts one attempt");
+releaseStopped();
+await new Promise((resolve) => setTimeout(resolve, 0));
+const replacement = reopenedStop.state.nodes.get(stopHole.root_id);
+assert.match(replacement.markdown, /Complete answer/);
+assert.doesNotMatch(replacement.markdown, /STALE|Readable fragment/);
+assert.equal(replacement.extensions.generation, undefined);
+assert.equal(replacement.extensions.backend_conversation.sessionId, "root-2");
+assert.equal(stopHost.state.nodes.get(stopHole.root_id).extensions.generation.state, "stopped");
+await stopHost.dispose();
+await reopenedStop.dispose();
+console.log("ok generation lifecycle: stop retains partial output across reopen and retry isolates delayed completion");
+
+const branchSaves = [];
+const retryHole = createHoleFromMarkdown({ title: "Source", markdown: "Original context" });
+const retryHost = new DirectRabbitholeHost({ hole: retryHole,
+  store: { saveHole: async (hole) => branchSaves.push(structuredClone(hole)) },
+  provider: { async *answerBranch() {
+    yield { type: "text", delta: "Partial failed output" };
+    throw new ProviderError("Connection lost", { code: "network" });
+  } },
+});
+await retryHost.handleBrowserEvent({ type: "branch_request", parent_id: retryHole.root_id, node_id: "retry-child", question: "Why?" });
+await waitUntil(() => retryHost.state.nodes.get("retry-child").extensions.generation?.state === "failed");
+await retryHost.flushSave();
+assert.match(branchSaves.at(-1).nodes.find((node) => node.id === "retry-child").markdown, /Partial failed output/);
+assert.equal(branchSaves.at(-1).nodes.find((node) => node.id === "retry-child").extensions.generation.message, "Connection lost");
+const reloadedRetry = new DirectRabbitholeHost({ hole: branchSaves.at(-1), store: retryHost.store });
+await reloadedRetry.recoverInterruptedAnswers();
+assert.equal(reloadedRetry.state.nodes.get("retry-child").extensions.generation.state, "failed");
+reloadedRetry.state.nodes.get(retryHole.root_id).markdown = "Updated context";
+let retryContext = /** @type {any} */ (null);
+reloadedRetry.provider = { async *answerBranch(context) { retryContext = context; yield { type: "text", delta: "Fresh answer" }; } };
+await reloadedRetry.handleBrowserEvent({ type: "retry_branch", node_id: "retry-child" });
+await waitUntil(() => reloadedRetry.state.nodes.get("retry-child").status === "answered");
+assert.equal(retryContext.parent_markdown, "Updated context");
+assert.equal(retryContext.question, "Why?");
+assert.equal(reloadedRetry.state.nodes.get("retry-child").markdown, "Fresh answer");
+// Navigating away saves interruption, including already streamed text.
+let releaseNavigation = () => {};
+const navigationGate = new Promise((resolve) => { releaseNavigation = () => resolve(undefined); });
+reloadedRetry.provider = { async *answerBranch() { yield { type: "text", delta: "Saved before leaving" }; await navigationGate; throw new Error("late failure"); } };
+await reloadedRetry.handleBrowserEvent({ type: "branch_request", parent_id: retryHole.root_id, node_id: "leaving", question: "Next?" });
+await waitUntil(() => reloadedRetry.state.nodes.get("leaving").markdown.includes("Saved before leaving"));
+await reloadedRetry.dispose();
+assert.equal(branchSaves.at(-1).nodes.find((node) => node.id === "leaving").extensions.generation.state, "stopped");
+releaseNavigation();
+await retryHost.dispose();
+console.log("ok generation lifecycle: failures persist and retry uses current context; leaving saves stopped partial answers");
 } finally {
   if (previousDir === undefined) delete process.env.RABBITHOLE_DIR;
   else process.env.RABBITHOLE_DIR = previousDir;

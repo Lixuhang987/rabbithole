@@ -16,6 +16,7 @@ import { generationRequest } from "./input.js";
 import { BridgeStateStore } from "./state.js";
 import { bridgeDirectory, readOrCreateBridgeToken, tokenMatches } from "./token.js";
 import { FsStore } from "./store/fs-store.js";
+import { readBridgeConfig, bridgeConfigEnv, publicBridgeConfig, saveBridgeConfig } from "./config.js";
 import { handleStoreRequest } from "./store/http.js";
 import {
   closeServerGracefully,
@@ -80,13 +81,14 @@ export async function createBridge({
     regenerate: newToken,
   });
   const store = new FsStore({ directory: bridgeDirectory(env) });
+  const config = await readBridgeConfig(env);
   const codexCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-bridge-codex-"));
   await fs.chmod(codexCwd, 0o700);
 
   let codex;
   try {
     codex = await CodexBackend.create({
-      env,
+      env: bridgeConfigEnv(config, env),
       cwd: codexCwd,
       bridgeVersion: version,
     });
@@ -108,7 +110,7 @@ export async function createBridge({
   let restarting = false;
   const activeControllers = new Set();
 
-  function requestRestart(res) {
+  async function requestRestart(res, beforeRestart = async () => {}) {
     if (closing) throw new BridgeError("Bridge is shutting down.", "bridge_restarting", 503);
     if (restarting) throw new BridgeError("Bridge is restarting. Try again shortly.", "bridge_restarting", 503);
     if (activeControllers.size) {
@@ -116,6 +118,9 @@ export async function createBridge({
     }
     if (!onRestart) throw new BridgeError("Start the bridge through the Rabbithole CLI to restart it.", "restart_unavailable", 503);
     restarting = true;
+    try { await beforeRestart(); }
+    catch (error) { restarting = false; throw error; }
+    if (res.destroyed) { onRestart(); return; }
     // Flush the acknowledgement before closing HTTP and its state streams.
     res.once("finish", onRestart);
     sendJson(res, 200, { ok: true, instanceId: state.instanceId });
@@ -273,7 +278,12 @@ export async function createBridge({
           models: await models(),
         });
       } else if (req.method === "POST" && url.pathname === "/bridge/restart") {
-        requestRestart(res);
+        await requestRestart(res);
+      } else if (req.method === "GET" && url.pathname === "/bridge/config") {
+        assertAvailable();
+        sendJson(res, 200, publicBridgeConfig(await readBridgeConfig(env), env));
+      } else if (req.method === "POST" && url.pathname === "/bridge/config") {
+        await requestRestart(res, () => saveBridgeConfig(env, body));
       } else if (req.method === "POST" && url.pathname === "/bridge/generate") {
         await handleGenerate(req, res, body);
       } else {

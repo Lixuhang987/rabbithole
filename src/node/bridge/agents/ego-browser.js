@@ -40,12 +40,12 @@ export function egoBrowserInstructions(browser) {
   return `\n\n## Available skill: ego-browser\nSource: ${browser.skillPath}\n\n${browser.instructions}
 
 ## Rabbithole browser tool adapter
-The ego-browser skill is the only available skill. When external information is needed, use web search first. Use ego-browser only when web search is unavailable, fails, or cannot retrieve the required content. This order takes precedence over any browser-first preference in the ego-browser skill. Follow its browser workflow when this fallback is needed.
+Only skills explicitly provided in these developer instructions are available. When external information is needed, use web search first. Use ego-browser only when web search is unavailable, fails, or cannot retrieve the required content. This order takes precedence over any browser-first preference in the ego-browser skill. Follow its browser workflow when this fallback is needed.
 Use the MCP ego_browser tool on server ${browser.serverName} for all skill operations:
 - action=run, script=<JavaScript> runs the equivalent of ego-browser nodejs -e <script>. Pass JavaScript directly, without a shell command or heredoc. The script uses Ego's embedded Node runtime and its documented browser APIs.
 - action=read_reference, path=<relative path> reads supporting files within this skill's directory, including references/api.md and references/install.md.
 - action=view_image, path=<screenshot path> returns an image for visual inspection. Save screenshots in process.cwd(); this tool's temporary directory persists across rounds of the thread.
-Follow the skill's one TaskSpace per user goal, user-control and finish rules. Retain its spaceId across tool calls. No shell or other installed skills are available.\n`;
+Follow the skill's one TaskSpace per user goal, user-control and finish rules. Retain its spaceId across tool calls. No shell or general installed-skill catalog is available.\n`;
 }
 
 /** @param {string} file @param {number} limit */

@@ -14,6 +14,7 @@ import {
 } from "../../src/node/bridge/agents/codex.js";
 import { resolveExecutable } from "../../src/node/bridge/agents/isolation.js";
 import { assertNoDeletedSubscriptionMechanisms } from "../support/subscription-source-guard.mjs";
+import { createHaikuFixture } from "../integration/fixtures/haiku-rag.mjs";
 
 const execFileAsync = promisify(execFile);
 await assertNoDeletedSubscriptionMechanisms();
@@ -23,6 +24,7 @@ const data = path.join(temporaryRoot, "data");
 const cwd = path.join(temporaryRoot, "cwd");
 const egoSkill = path.join(home, ".agents/skills/ego-browser/SKILL.md");
 const egoExecutable = fileURLToPath(new URL("../integration/fixtures/fake-ego-browser.mjs", import.meta.url));
+const haiku = await createHaikuFixture();
 await fs.mkdir(path.join(home, ".codex"), { recursive: true, mode: 0o700 });
 await fs.mkdir(cwd, { mode: 0o700 });
 
@@ -52,6 +54,20 @@ const stub = http.createServer((req, res) => {
         }
         providerRequests.push(body);
         providerHeaders.push(req.headers);
+        if (JSON.stringify(body.input).includes("HAIKU-CHECK")) {
+          const received = JSON.stringify(body.input).includes("HAIKU_TOOL_ROUNDTRIP");
+          const item = received
+            ? { type: "message", id: "msg-haiku", role: "assistant", content: [{ type: "output_text", text: "Knowledge base verified: 03:30." }] }
+            : { type: "function_call", call_id: "haiku-call", namespace: "mcp__rabbithole_haiku_rag", name: "haiku_rag", arguments: JSON.stringify({ action: "search_documents", arguments: { query: "青鹭备份时间" } }) };
+          res.writeHead(200, { "Content-Type": "text/event-stream" });
+          for (const event of [
+            { type: "response.created", response: { id: `resp-haiku-${providerRequests.length}` } },
+            { type: "response.output_item.done", item },
+            { type: "response.completed", response: { id: `resp-haiku-${providerRequests.length}`, status: "completed", output: [] } },
+          ]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+          res.end();
+          return;
+        }
         if (JSON.stringify(body.input).includes("EGO-CHECK")) {
           const received = JSON.stringify(body.input).includes("EGO_TOOL_ROUNDTRIP");
           const item = received
@@ -299,6 +315,35 @@ try {
   assert.equal(await fs.readFile(configPath, "utf8"), 'web_search = "disabled"\n' + providerConfig + isolationFixture);
   process.stdout.write(`ego-browser: one skill, no shell/user MCP, article fork tool round trip; tools=${JSON.stringify(egoToolNames)}\n`);
 
+  await appServer.close();
+  const haikuSkill = path.join(home, ".agents/skills/haiku-rag/SKILL.md");
+  await fs.mkdir(path.dirname(haikuSkill), { recursive: true });
+  await fs.copyFile(fileURLToPath(new URL("../../src/node/bridge/agents/skills/haiku-rag/SKILL.md", import.meta.url)), haikuSkill);
+  appServer = new CodexAppServer({ executable, env: { ...env, RABBITHOLE_BRIDGE_EGO_BIN: egoExecutable, RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url }, cwd, version: "test" });
+  await appServer.ensureStarted();
+  for (const sourceSession of [null, article.session]) {
+    const beforeHaiku = providerRequests.length;
+    const result = await appServer.turn({
+      model: "rabbithole-isolation-model", input: [{ type: "text", text: "HAIKU-CHECK: check backup time in the knowledge base." }],
+      instructions: "Reply directly.", reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {}, sourceSession,
+    });
+    assert.equal(result.text, "Knowledge base verified: 03:30.");
+    const requests = providerRequests.slice(beforeHaiku);
+    assert.equal(requests.length, 2, "installed Codex calls the bridge-owned knowledge-base adapter");
+    assert.match(JSON.stringify(requests[0].input), /HAIKU_UPSTREAM_INSTRUCTIONS/);
+    assert.match(JSON.stringify(requests[1].input), /HAIKU_TOOL_ROUNDTRIP/);
+    const tools = requests.flatMap((request) => [...(request.tools || []), ...(request.input.find((item) => item.type === "additional_tools")?.tools || [])]);
+    assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_haiku_rag")?.tools?.map((tool) => tool.name), ["haiku_rag"]);
+    assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_ego_browser")?.tools?.map((tool) => tool.name), ["ego_browser"]);
+    assert.equal(tools.some((tool) => /exec_command|shell|user_server/.test(tool.name)), false);
+    assert.doesNotMatch(JSON.stringify(requests), /UNRELATED_SKILL_(?:DESCRIPTION|BODY)/);
+    if (sourceSession) assert.notEqual(result.session.sessionId, sourceSession.sessionId);
+  }
+  await appServer.close();
+  await fs.rm(path.dirname(haikuSkill), { recursive: true });
+  assert.equal(await fs.readFile(configPath, "utf8"), 'web_search = "disabled"\n' + providerConfig + isolationFixture);
+  process.stdout.write("haiku.rag: one adapted skill and tool, upstream search round trip on create and legacy article fork, Ego coexists\n");
+
   const started = process.hrtime.bigint();
   const mcp = await execFileAsync(executable, ["mcp", ...codexIsolationArgs(), "-c", 'mcp_servers={"user_server"={enabled=false}}', "list", "--json"], {
     cwd,
@@ -342,6 +387,7 @@ try {
 } finally {
   await appServer.close();
   await new Promise((resolve) => stub.close(resolve));
+  await haiku.close();
   await fs.rm(temporaryRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 

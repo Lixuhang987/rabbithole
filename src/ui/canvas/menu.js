@@ -1,6 +1,16 @@
 import { isDockedNote, isNoteNode, isReactionNote } from "../../core/hole/ask.js";
 import { iconButtonMarkup } from "../../core/html/markup.js";
-import { changeNodeFontScale, childrenOf, closed, frozen, nodes, resetNodeFontScale, rootId } from "../core.js";
+import {
+  changeNodeFontScale,
+  childrenOf,
+  closed,
+  frozen,
+  generationAction,
+  nodes,
+  requestGenerationAction,
+  resetNodeFontScale,
+  rootId,
+} from "../core.js";
 import { closestEl, qs } from "../dom.js";
 import { cancelViewAnimation } from "./camera.js";
 import { cardButton } from "./card-composer.js";
@@ -77,6 +87,13 @@ export function openCardMenu(node, trigger, openedByKeyboard) {
   // group survives into a frozen snapshot exactly as the header's own
   // collapse button does.
   syncCollapseGroup(node, "cm-");
+  const generation = document.getElementById("cm-generation");
+  const action = generationAction(node);
+  generation.style.display = action ? "" : "none";
+  if (action) {
+    generation.querySelector(".sm-label").textContent = action.label;
+    generation.dataset.command = action.command;
+  }
   document.getElementById("cm-rename").style.display = frozen ? "none" : "";
   document.getElementById("cm-convert").style.display =
     canConvertNote(node) && !!(node.markdown || "").trim() ? "" : "none";
@@ -106,7 +123,8 @@ export function onCardMenuClick(e) {
     return;
   }
   r.cardMenuController.close();
-  if (button.id === "cm-copy") r.lifecycle.hooks.copyNodeMarkdown(node);
+  if (button.id === "cm-generation") requestGenerationAction(node, button.dataset.command);
+  else if (button.id === "cm-copy") r.lifecycle.hooks.copyNodeMarkdown(node);
   else if (button.id === "cm-rename") startTitleEditing(node, node.titleEl);
   else if (button.id === "cm-convert") convertNoteToAsk(node, node.markdown);
   else if (button.id === "cm-pin") setWindowPinned(node, !nodePin(node));

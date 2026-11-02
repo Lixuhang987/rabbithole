@@ -6,9 +6,13 @@ import { CURRENT_SCHEMA_VERSION, parsePersistedHole, toPersistedHole } from "../
 import { assertSafeHoleId, assertSafeIngestId, createIngestId, holeSummary } from "../../../core/store.js";
 import { errorCode } from "../../shared/errno.js";
 
-async function names(directory) {
-  try { return (await fs.readdir(directory)).sort(); }
+async function entries(directory) {
+  try { return await fs.readdir(directory, { withFileTypes: true }); }
   catch (error) { if (errorCode(error) === "ENOENT") return []; throw error; }
+}
+
+async function names(directory) {
+  return (await entries(directory)).map((entry) => entry.name).sort();
 }
 
 async function readFile(filename) {
@@ -27,7 +31,8 @@ export class FsStore {
   stagingDirectory(ingestId) { return path.join(this.staging, assertSafeIngestId(ingestId)); }
 
   async listHoles() {
-    const holes = await Promise.all((await names(this.documents)).map((id) => this.loadHole(id)));
+    const directories = (await entries(this.documents)).filter((entry) => entry.isDirectory());
+    const holes = await Promise.all(directories.map((entry) => this.loadHole(entry.name)));
     return holes.filter(Boolean).map(holeSummary).sort((a, b) =>
       String(b.updated_at || "").localeCompare(String(a.updated_at || "")) || a.hole_id.localeCompare(b.hole_id));
   }

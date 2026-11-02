@@ -11,6 +11,14 @@ whole-article follow-up, or produced as the answer to an Ask.
 **Branch**:
 A document on the reading canvas together with all of its descendant documents.
 
+**Imported article**:
+An article created from reader-supplied content, including pasted text or text
+and images extracted from a source file.
+
+**Image placeholder**:
+A reference to an imported image at its position in an article, carrying the
+stable image ID used to request that image for model inspection.
+
 **Child cluster**:
 The direct child documents of one parent document, treated as a visual group
 on the reading canvas. A child's descendants belong to their own child clusters.
@@ -24,3 +32,7 @@ _Avoid_: Current thread, latest thread
 **Quoted content**:
 The source passage selected from an article node when making an Ask. It is
 distinct from the question the reader asks about that passage.
+
+**Answer attempt**:
+One generation of a new article or an answer to an article Ask. Stopping ends
+that attempt; retrying begins another attempt rather than resuming it.

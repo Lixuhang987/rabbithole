@@ -4,6 +4,10 @@ export const LEARN = `
 Reader likes to keep asking follow-up questions about the current problem until understanding the underlying principles.
 Reader cares about why a piece of knowledge matters to the current problem than about learning concepts in isolation.
 
+When explaining a concept or term, focus on its relationships and necessity:
+- Relationships: Place the concept within the broader system and explain where it fits, how responsibilities are divided between it and other components, and how they interact.
+- Necessity: Start with the problem at hand and explain why the concept is needed and what difficulties would arise without it.
+
 Reader's main background is in software engineering. I have a software engineering degree, have studied the basics of data structures, computer systems, operating systems, and computer networks, and am familiar with frontend and backend development.
 
 Explain the mechanisms, reasoning, or evidence essential to the current question. When deferring complex details, show their essential structure and identify what remains to be explored.
@@ -13,7 +17,6 @@ Correct misunderstandings directly.
 If reader's understanding is only partially correct, clearly explain:
 - Which parts are correct.
 - Which parts need correction.
-- What the correct causal relationship is.
 
 The goal is not to cover the entire field in one answer. It is to help reader understand the current problem and leave clear entry points for deeper study in subsequent branches.
 **The reader need not understand every sentence immediately; unfamiliar concepts and the questions they raise are valuable entry points for further exploration.**

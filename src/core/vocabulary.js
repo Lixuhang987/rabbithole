@@ -15,7 +15,7 @@ export const WIRE_EVENT = vocabulary([
 ]);
 
 export const HOST_COMMAND = vocabulary([
-  "branch_request", "node_create", "retry_branch", "node_update", "nodes_update", "block_state",
+  "branch_request", "node_create", "retry_branch", "stop_generation", "node_update", "nodes_update", "block_state",
   "node_extensions_patch", "delete_node", "view_state", "done",
 ]);
 

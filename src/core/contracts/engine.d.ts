@@ -44,7 +44,7 @@ export interface Ask {
   attachments: string[];
   author: "human" | "agent";
   produces: string;
-  state: "requested" | "streaming" | "settled" | "failed";
+  state: "requested" | "streaming" | "settled" | "failed" | "stopped";
   run: { id: string; seq: number } | null;
   error: { message: string; code: string | null; retryable: boolean } | null;
 }

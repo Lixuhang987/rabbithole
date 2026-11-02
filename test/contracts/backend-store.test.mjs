@@ -46,6 +46,10 @@ try {
   await store.deleteHole("large-hole");
   for (const candidate of [new FsStore({ directory: fixture.directory }), store]) {
     assertRabbitholeStore(candidate);
+    const documents = path.join(fixture.directory, "documents");
+    await fs.mkdir(documents, { recursive: true });
+    await fs.writeFile(path.join(documents, ".DS_Store"), "Finder metadata");
+    await fs.writeFile(path.join(documents, "unrelated-file"), "Not a document directory");
     assert.deepEqual(await candidate.listHoles(), []);
     await runStoreContract(candidate, {
       readRawHole: async (id) => JSON.parse(await fs.readFile(path.join(fixture.directory, "documents", id, "hole.json"), "utf8")),

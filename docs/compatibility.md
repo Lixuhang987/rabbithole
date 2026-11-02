@@ -79,6 +79,13 @@ storage. The local `backend_conversation` extension stores backend, sessionId an
 scopeId only after successful generation. Portable projections remove it without
 mutating live state. Settings and session references have no migrations.
 
+Incomplete articles keep `status: pending`. Their local `extensions.generation`
+records `state` as `running`, `failed` or `stopped`, with optional failure `message`
+and `code`. Success clears it. Reopening recovers unfinished attempts as stopped
+without automatically generating again. Portable files and snapshots remove this
+machine-local metadata, retain partial Markdown, and expose no frozen generation
+controls. See [generation controls](proposals/generation-interruption-retry.md).
+
 ## Generation protocol
 
 The authenticated loopback `/bridge/generate` endpoint accepts backend, model,

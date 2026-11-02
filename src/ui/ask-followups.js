@@ -521,7 +521,7 @@ export function updateSelectionComposerState() {
     {
       frozen: "Read-only snapshot",
       closed: "Session ended",
-      pending: "This answer is still being written…",
+      pending: "Complete this answer before asking a follow-up…",
       away: "Ask or note…",
       live: "Ask or note…",
     },
@@ -701,8 +701,8 @@ export function updateComposerState() {
   }
   const current = nodes[currentNodeId];
   composerInner.classList.toggle("has-draft", readerAttachments?.hasDraft || !!composerText.value.trim());
-  // A missing agent doesn't disable asking — questions queue server-side and
-  // are answered when it returns. Only a closed session (server gone) does.
+  // Attempts made while the agent is unavailable fail explicitly and remain
+  // available for a manual retry after reconnection.
   applyComposerState(
     {
       text: composerText,
@@ -720,9 +720,9 @@ export function updateComposerState() {
     },
     {
       frozen: "Read-only snapshot — open the live Rabbithole to keep asking",
-      closed: "Session ended — reopen this Rabbithole from your terminal; saved questions are answered there",
-      pending: "This answer is still being written…",
-      away: "The agent is away — questions are saved and answered when it returns…",
+      closed: "Session ended — reopen this Rabbithole to retry unfinished answers",
+      pending: "Complete this answer before asking a follow-up…",
+      away: "Agent unavailable — reconnect before retrying…",
       live: "Ask or note…",
     },
   );

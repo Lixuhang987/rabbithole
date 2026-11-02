@@ -258,7 +258,30 @@ export function disposeTransportStatus() {
 // are restored exactly on every repaint — arriving text must never move the
 // human's place (an innerHTML swap briefly collapses scrollHeight, which
 // would otherwise clamp the scroll and make the view jump).
+// Repainting streamed text must not drop keyboard focus from Stop/Retry.
+function preserveGenerationFocus(render) {
+  const active = document.activeElement;
+  const documentPane = active?.classList.contains("generation-action") ? active.closest(".doc-content") : null;
+  const id = documentPane?.getAttribute("data-node-id");
+  const surface = documentPane?.getAttribute("data-surface");
+  const label = active?.textContent;
+  render();
+  if (!id || active.isConnected || document.activeElement !== document.body) return;
+  const panes = document.querySelectorAll(".doc-content[data-node-id]");
+  for (const pane of panes) {
+    if (pane.getAttribute("data-node-id") !== id || pane.getAttribute("data-surface") !== surface) continue;
+    const buttons = Array.from(pane.querySelectorAll(".generation-action"));
+    const replacement = buttons.find((button) => button.textContent === label) || buttons[0];
+    if (replacement instanceof HTMLElement) replacement.focus({ preventScroll: true });
+    break;
+  }
+}
+
 function renderStreamSurfaces(node, firstChunk) {
+  preserveGenerationFocus(() => renderStreamSurfacesNow(node, firstChunk));
+}
+
+function renderStreamSurfacesNow(node, firstChunk) {
   if (node.bodyEl) {
     const cs = node.bodyEl.scrollTop;
     fillBody(node);
@@ -286,7 +309,12 @@ function renderStreamSurfaces(node, firstChunk) {
 }
 
 function handleServer(msg) {
+  preserveGenerationFocus(() => applyServerMessage(msg));
+}
+
+function applyServerMessage(msg) {
   const result = applyServerEvent({ nodes: nodes, register: registerNode }, msg, {
+    now: () => systemClock.now(),
     createPending: function (message) {
       const pos = message.position || {};
       const recovered = Object.assign(
@@ -379,6 +407,10 @@ function handleServer(msg) {
       else if (result.namespace !== "attention") {
         if (node.bodyEl) fillBody(node);
         if (mode === "reader" && currentNodeId === node.id) renderReaderBody();
+        if (result.namespace === "generation") {
+          cancelQueuedStreamRender(node.id);
+          if (mode === "reader" && currentNodeId === node.parent_id) renderMarginNotes();
+        }
         updateCardComposer(node);
         refreshOpenStandaloneComposers();
         scheduleEdges();

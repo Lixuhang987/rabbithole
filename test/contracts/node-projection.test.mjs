@@ -98,8 +98,15 @@ state = reduceHoleEvent(state, {
 }).state;
 assert.deepEqual(state.asks.get("pending").run, { id: "run-1", seq: 1 });
 assert.equal(state.asks.get("pending").state, "streaming");
+state = reduceHoleEvent(state, { type: "node_extensions_patch", node_id: "pending", namespace: "generation", value: { state: "stopped" } }).state;
+assert.equal(state.asks.get("pending").state, "stopped");
+state = reduceHoleEvent(state, { type: "node_extensions_patch", node_id: "pending", namespace: "generation", value: { state: "failed", message: "Disconnected", code: "network" } }).state;
+assert.equal(state.asks.get("pending").state, "failed");
+assert.equal(state.asks.get("pending").error.message, "Disconnected");
+assert.equal(state.asks.get("pending").error.retryable, true);
 state = reduceHoleEvent(state, { type: "node_answered", node_id: "pending", markdown: "Done", title: "Done" }).state;
 assert.equal(state.asks.get("pending").state, "settled");
+assert.equal(state.nodes.get("pending").extensions.generation, undefined);
 assert.equal(holeStateToHole(state).asks, undefined, "Ask is canonical engine state, not a schema-v2 wire change");
 
 let extensionState = createHoleState({ root_id: "child", nodes: [makeNode(legacyNode)] }, { canonicalNodes: true });

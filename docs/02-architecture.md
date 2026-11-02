@@ -28,8 +28,9 @@ backend execution. Reader and canvas are views of the same graph.
 
 Live canvas transport is in-page and explicitly injected; only persistence crosses
 the store HTTP interface. The public MCP host and HTTP canvas transport have been
-removed. Codex's
-bridge-owned Ego browser tool remains internal to backend execution.
+removed. Codex's bridge-owned Ego browser and haiku.rag knowledge-base tools
+remain internal to backend execution. Each has an explicitly selected skill;
+the general user skill catalog and user MCP servers remain disabled.
 
 Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all

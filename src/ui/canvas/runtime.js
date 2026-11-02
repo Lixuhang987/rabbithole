@@ -5,7 +5,7 @@ export const r = {
     frozen: "Read-only snapshot",
     closed: "Session ended — saved",
     pending: "Still being written…",
-    away: "Asks are saved for the agent…",
+    away: "Agent unavailable — reconnect to retry…",
     live: "Ask or note…",
   }),
   STANDALONE_COMPOSER_COPY: Object.freeze({

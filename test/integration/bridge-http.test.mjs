@@ -9,6 +9,7 @@ import { createPortableProjection } from '../../src/core/portable-projection.js'
 import { createSnapshotProjection } from '../../src/core/snapshot-projection.js';
 import { createBridge } from '../../src/node/bridge/server.js';
 import { HttpStore } from '../../src/web/store/http-store.js';
+import { createHaikuFixture } from './fixtures/haiku-rag.mjs';
 
 const root = path.resolve(new URL('../..', import.meta.url).pathname);
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rabbithole-native-'));
@@ -17,6 +18,10 @@ const record = path.join(tmp, 'turns.ndjson');
 const protocol = path.join(tmp, 'protocol.ndjson');
 const launches = path.join(tmp, 'launches.ndjson');
 const history = path.join(tmp, 'history.json');
+const haiku = await createHaikuFixture();
+const haikuSkill = path.join(home, '.agents/skills/haiku-rag/SKILL.md');
+await fs.mkdir(path.dirname(haikuSkill), { recursive: true });
+await fs.copyFile(path.join(root, 'src/node/bridge/agents/skills/haiku-rag/SKILL.md'), haikuSkill);
 await fs.mkdir(path.join(home, '.codex'), { recursive: true });
 await fs.writeFile(path.join(home, '.codex/auth.json'), '{}');
 const originalConfig = 'web_search = "cached"\n';
@@ -27,6 +32,7 @@ await fs.writeFile(skill, '---\nname: ego-browser\ndescription: Browse with Ego.
 const env = { ...process.env, HOME: home, CODEX_HOME: undefined, RABBITHOLE_DIR: path.join(tmp, 'data'),
   RABBITHOLE_BRIDGE_CODEX_BIN: path.join(root, 'test/integration/fixtures/fake-codex.mjs'),
   RABBITHOLE_BRIDGE_EGO_BIN: path.join(root, 'test/integration/fixtures/fake-ego-browser.mjs'),
+  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url,
   FAKE_CODEX_RECORD: record, FAKE_CODEX_HISTORY: history, FAKE_CODEX_PROTOCOL_RECORD: protocol,
   FAKE_CODEX_APP_SERVER_ARGS: launches };
 const lines = async (file) => (await fs.readFile(file, 'utf8')).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line));
@@ -186,6 +192,13 @@ try {
   assert.ok(launch.args.includes('model_auto_compact_token_limit=900000'));
   assert.match(launch.args.find((arg) => arg.startsWith('mcp_servers={')), /rabbithole_ego_browser/);
   assert.match(executions.at(-1).params.developerInstructions, /EGO_BROWSER_SKILL_BODY/);
+  assert.match(launch.args.find((arg) => arg.startsWith('mcp_servers={')), /rabbithole_haiku_rag/);
+  for (const method of ['thread/start', 'thread/fork']) {
+    const execution = executions.find((call) => call.method === method);
+    assert.match(execution.params.developerInstructions, /Available skill: haiku-rag/);
+    assert.match(execution.params.developerInstructions, /HAIKU_UPSTREAM_INSTRUCTIONS/);
+    assert.doesNotMatch(execution.params.developerInstructions, /ego-browser skill is the only available skill/);
+  }
   assert.equal(await fs.readFile(path.join(home, '.codex/config.toml'), 'utf8'), originalConfig);
 
   await host.flushSave();
@@ -202,4 +215,5 @@ try {
 } finally {
   await Promise.allSettled(hosts.map((host) => host.dispose()));
   await bridge?.close(); await fs.rm(tmp, { recursive: true, force: true });
+  await haiku.close();
 }

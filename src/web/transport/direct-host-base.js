@@ -49,7 +49,11 @@ export class DirectHostBase {
   }
 
   hydration() {
-    return this.engine.hydration({ lastEventId: this.lastEventId, suppressRootOrigin: true });
+    return this.engine.hydration({
+      lastEventId: this.lastEventId,
+      suppressRootOrigin: !(this.state.nodes.get(this.state.root_id)?.status === "pending"
+        && this.state.nodes.get(this.state.root_id)?.origin?.web_root_question),
+    });
   }
 
   adapter() {
@@ -114,6 +118,7 @@ export class DirectHostBase {
         branch_request: (event) => this.handleBranchRequest(event),
         node_create: (event) => this.handleNodeCreate(event),
         retry_branch: (event) => this.handleRetry(event),
+        stop_generation: (event) => this.handleStop(event),
         node_update: (event) => this.applyPersistedBrowserEvent(event),
         nodes_update: (event) => this.applyPersistedBrowserEvent(event),
         block_state: (event) => this.applyPersistedBrowserEvent(event),
@@ -135,6 +140,7 @@ export class DirectHostBase {
   handleBranchRequest(_event) { return Promise.resolve({ ok: false }); }
   handleNodeCreate(_event) { return Promise.resolve({ ok: false }); }
   handleRetry(_event) { return { ok: false }; }
+  handleStop(_event) { return Promise.resolve({ ok: false }); }
   applyPersistedBrowserEvent(_event) { return { ok: false }; }
   handleExtensionsPatch(_event) { return Promise.resolve({ ok: false }); }
   handleDeleteNode(_event) { return Promise.resolve({ ok: false }); }

@@ -44,6 +44,7 @@ export function applyServerEvent(store, message, options = {}) {
     node.base_url_source = message.base_url_source || null;
     node.origin = message.origin || node.origin || null;
     node.extensions = stripNodeAttention(node.extensions);
+    delete node.extensions.generation;
     invalidated.add("document");
     invalidated.add("status");
   } else if (type === "node_progress" && node.status === "pending") {
@@ -82,6 +83,13 @@ export function applyServerEvent(store, message, options = {}) {
       else delete node.view.reaction;
     } else if (message.namespace === "learn") node.progress = value;
     else node.extensions = { ...(node.extensions || {}), [message.namespace]: message.value };
+    if (message.namespace === "generation") {
+      node.error = null;
+      node._searchStatus = null;
+      node._searchCalls = new Map();
+      if (message.value?.state === "running") node._startTs = options.now?.() ?? 0;
+      invalidated.add("status");
+    }
     result.namespace = message.namespace;
     invalidated.add(message.namespace === "canvas" ? "presentation" : "document");
   } else if (type === "node_error" && node.status === "pending") {

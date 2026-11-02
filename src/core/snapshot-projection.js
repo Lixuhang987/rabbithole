@@ -1,6 +1,6 @@
 import { withoutLocalConversations } from "./conversation.js";
 import { getAssetContentType } from "./assets.js";
-import { createPortableProjection } from "./portable-projection.js";
+import { createPortableProjection, withoutGenerationDiagnostics } from "./portable-projection.js";
 
 /** @typedef {import("./contracts/artifact.js").PersistedHole} PersistedHole */
 /** @typedef {import("./contracts/artifact.js").PortableArtifact} PortableArtifact */
@@ -30,7 +30,7 @@ export function createSnapshotProjection(hole, viewState, assets) {
 
 /** @param {PortableArtifact} projection */
 export function snapshotProjectionToFrozenHydration(projection) {
-  const hole = withoutLocalConversations(projection.hole);
+  const hole = withoutGenerationDiagnostics(withoutLocalConversations(projection.hole));
   /** @type {Record<string, string>} */
   const assetData = {};
   for (const [name, encoded] of Object.entries(projection.assets)) {

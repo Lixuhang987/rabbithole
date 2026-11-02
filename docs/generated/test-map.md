@@ -57,6 +57,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/bridge-process-restart.test.mjs` — CLI bridge process restart, fresh source loading, pairing and native fork history.
 - `test/integration/codex-cache-proxy.test.mjs` — private Codex cache affinity transport, streaming and lifecycle.
 - `test/integration/codex-ego-browser.test.mjs` — the Codex ego-browser skill's executable MCP adapter and reference/image round trips.
+- `test/integration/codex-haiku-rag.test.mjs` — the haiku.rag skill's MCP discovery, read-only adapter, multimodal results and cancellation.
 - `test/integration/dev-server.test.mjs` — local frontend development serves complete builds and reloads after source edits and build recovery.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
@@ -70,6 +71,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/canvas-edge-scroll.test.mjs` — canvas edge scroll, wheel panning during card drags, and anchored Command-wheel zoom capability contracts.
 - `test/e2e/enter-composition.test.mjs` — enter composition capability contracts.
 - `test/e2e/folded-hover-preview.test.mjs` — compact folds, inert full-document hover excerpts and Tab reader expansion.
+- `test/e2e/generation-controls.test.mjs` — Per-article generation stop, durable partial failures and explicit retry in canvas and reader.
 - `test/e2e/reactions.test.mjs` — selection reaction composition, wash-only rendering, deletion, and frozen behavior.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.

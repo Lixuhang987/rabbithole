@@ -19,7 +19,7 @@ export function createPortableProjection(hole, assets) {
   return {
     format: RABBITHOLE_FILE_FORMAT,
     format_version: RABBITHOLE_FILE_FORMAT_VERSION,
-    hole: withoutLocalConversations(hole),
+    hole: withoutGenerationDiagnostics(withoutLocalConversations(hole)),
     assets,
   };
 }
@@ -41,7 +41,7 @@ export function validatePortableProjection(raw) {
   }
   validatePortableAssets(parsed.assets);
   const projection = /** @type {PortableArtifact} */ (/** @type {unknown} */ (parsed));
-  const hole = withoutLocalConversations(projection.hole);
+  const hole = withoutGenerationDiagnostics(withoutLocalConversations(projection.hole));
   return hole === projection.hole ? projection : { ...projection, hole };
 }
 
@@ -87,4 +87,18 @@ export function base64ToBytes(value) {
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
   return bytes;
+}
+
+/** Generation diagnostics are machine-local, like conversation references.
+ * @param {PersistedHole} hole
+ */
+export function withoutGenerationDiagnostics(hole) {
+  if (!Array.isArray(hole.nodes)) return hole;
+  const nodes = hole.nodes.map((node) => {
+    if (!node?.extensions || !Object.hasOwn(node.extensions, "generation")) return node;
+    const extensions = { ...node.extensions };
+    delete extensions.generation;
+    return { ...node, extensions };
+  });
+  return nodes.some((node, index) => node !== hole.nodes[index]) ? { ...hole, nodes } : hole;
 }

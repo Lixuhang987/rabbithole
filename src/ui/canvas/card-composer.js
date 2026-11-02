@@ -184,7 +184,12 @@ export function updateCardComposer(node) {
       askUnavailable: false,
       disabled: node._composerAttachments?.busy,
     },
-    r.CARD_COMPOSER_COPY,
+    {
+      ...r.CARD_COMPOSER_COPY,
+      pending: ["failed", "stopped"].includes(node.extensions?.generation?.state)
+        ? "Answer incomplete — retry to keep asking"
+        : r.CARD_COMPOSER_COPY.pending,
+    },
   );
   if (node._composerAttachments?.busy)
     node.ncActions.querySelectorAll(".lens").forEach((button) => {

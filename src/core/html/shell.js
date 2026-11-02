@@ -120,6 +120,7 @@ export const CANVAS_SHELL = `
     </span>
   </div>
   <div class="sm-sep"></div>
+  ${buttonMarkup({ bare: true, className: "sm-item", id: "cm-generation", role: "menuitem", tabIndex: -1, label: "Stop generation", labelClass: "sm-label", svgIconHtml: '<span class="sm-ic"></span>' })}
   ${buttonMarkup({ bare: true, className: "sm-item", id: "cm-copy", role: "menuitem", tabIndex: -1, label: "Copy as Markdown", labelClass: "sm-label", svgIconHtml: '<span class="sm-ic">' + iconSvg("copy") + '</span>' })}
   ${buttonMarkup({ bare: true, className: "sm-item", id: "cm-rename", role: "menuitem", tabIndex: -1, label: "Rename", labelClass: "sm-label", svgIconHtml: '<span class="sm-ic">' + iconSvg("rename") + '</span>' })}
   ${buttonMarkup({ bare: true, className: "sm-item", id: "cm-convert", role: "menuitem", tabIndex: -1, label: "Convert to Ask", labelClass: "sm-label", svgIconHtml: '<span class="sm-ic">' + iconSvg("question") + '</span>' })}

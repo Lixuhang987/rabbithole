@@ -89,5 +89,12 @@ function validatePersistedNode(node) {
   if (!node.extensions || typeof node.extensions !== "object" || Array.isArray(node.extensions)) {
     throw new Error(`Persisted node ${node.id} extensions must be a JSON object`);
   }
+  const generation = node.extensions.generation;
+  if (generation != null && (typeof generation !== "object" || Array.isArray(generation)
+    || !["running", "failed", "stopped"].includes(generation.state)
+    || (generation.message != null && typeof generation.message !== "string")
+    || (generation.code != null && typeof generation.code !== "string"))) {
+    throw new Error(`Persisted node ${node.id} generation state is invalid`);
+  }
   return true;
 }

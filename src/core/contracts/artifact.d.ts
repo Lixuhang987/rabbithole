@@ -15,6 +15,13 @@ export type SchemaVersion = 2;
 export type BaseUrlSource = "explicit" | "frontmatter" | "inherited";
 export type NodeStatus = "pending" | "answered";
 
+/** Machine-local lifecycle for an incomplete answer; stored in extensions.generation. */
+export interface GenerationState {
+  state: "running" | "failed" | "stopped";
+  message?: string;
+  code?: string | null;
+}
+
 export interface Position {
   x: number;
   y: number;

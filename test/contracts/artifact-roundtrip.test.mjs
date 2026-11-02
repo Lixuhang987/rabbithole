@@ -88,17 +88,20 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
   const source = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
   const bag = { future_primitive: { attempts: [0, null, "雪", { correct: false }] } };
   const conversation = { backend: "codex", sessionId: "local-thread", scopeId: "local-history" };
-  source.hole.nodes[0].extensions = { ...bag, backend_conversation: conversation };
+  source.hole.nodes[0].extensions = { ...bag, backend_conversation: conversation,
+    generation: { state: "failed", code: "network", message: "Machine-local failure diagnostic" } };
   const local = structuredClone(source.hole);
   const directExport = createPortableProjection(local, source.assets);
-  assert.deepEqual(directExport.hole.nodes[0].extensions, bag, "portable projection strips local conversation references only");
+  assert.deepEqual(directExport.hole.nodes[0].extensions, bag, "portable projection strips local conversation references and generation diagnostics");
   assert.deepEqual(local.nodes[0].extensions.backend_conversation, conversation, "projection leaves local state intact");
+  assert.equal(local.nodes[0].extensions.generation.message, "Machine-local failure diagnostic");
   assert.deepEqual(snapshotProjectionToFrozenHydration(source).nodes[0].extensions, bag, "frozen hydration strips local references even from raw old snapshots");
   const localStore = await storeAt("conversation-local");
   await localStore.store.saveHole(local);
   assert.deepEqual((await localStore.store.loadHole(local.hole_id)).nodes[0].extensions.backend_conversation, conversation, "local persistence retains history association");
   const localSnapshot = await exporterSnapshot(localStore.store, await localStore.store.loadHole(local.hole_id));
   assert.equal(localSnapshot.html.includes("local-thread"), false, "shared HTML has no local conversation reference");
+  assert.equal(localSnapshot.html.includes("Machine-local failure diagnostic"), false, "shared HTML excludes private errors");
   const portableStore = await storeAt("extensions-portable");
   const imported = await importRabbitholeFile(portableStore.store, JSON.stringify(source));
   const exported = await buildRabbitholeExport(portableStore.store, imported.hole_id);

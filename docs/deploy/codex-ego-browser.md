@@ -1,6 +1,6 @@
 # Codex ego-browser
 
-Subscription Codex exposes only the installed ego-browser skill when both its
+Subscription Codex exposes the installed ego-browser skill when both its
 CLI and skill file are available. The bridge reads `~/.agents/skills/ego-browser/SKILL.md`
 (falling back to `~/.codex/skills/ego-browser/SKILL.md`) and resolves symlinks,
 so Ego application upgrades do not pin an old version. If Ego is not installed,
@@ -15,7 +15,8 @@ after changing its environment or updating the skill. Keep the pairing token.
 The bridge injects the selected skill's complete instructions into current
 Codex developer instructions; it does not enable Codex's general skill catalog.
 A bridge-owned MCP server provides one `ego_browser` tool for Node scripts,
-skill references, and screenshots. All user MCP servers remain disabled.
+skill references, and screenshots. [haiku-rag](codex-haiku-rag.md) can coexist
+as a separate bridge-owned capability. All user MCP servers remain disabled.
 New threads and forks of existing article conversations use this capability.
 No user Codex configuration or authentication files are rewritten.
 

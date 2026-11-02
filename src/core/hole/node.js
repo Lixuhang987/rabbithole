@@ -89,7 +89,10 @@ export function projectNode(node, target) {
     if (!descriptor.targets.includes(target) || ["source", "view", "progress", "extensions"].includes(name)) continue;
     projection[name] = cloneJson(normalized[name]);
   }
-  if (FIELDS.extensions.targets.includes(target)) projection.extensions = joinLegacyExtensions(normalized, target);
+  if (FIELDS.extensions.targets.includes(target)) {
+    projection.extensions = joinLegacyExtensions(normalized, target);
+    if (target === "portable") delete projection.extensions.generation;
+  }
   return /** @type {PersistedNode} */ (projection);
 }
 

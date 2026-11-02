@@ -393,7 +393,10 @@ export function renderMarginNotes() {
     tile._quote.hidden = !quote;
     tile._status.innerHTML = status;
     const name = (k.origin && k.origin.question) || k.title || "Untitled";
-    tile.setAttribute("aria-label", "Open branch: " + name + (pending ? ", pending" : ""));
+    tile.setAttribute(
+      "aria-label",
+      "Open branch: " + name + (pending ? ", " + (k.extensions?.generation?.state || "pending") : ""),
+    );
     // A streaming answer is watchable right here: its last lines render live
     // inside the note (and the whole note opens the full streaming view).
     if (pending && k.html) {
@@ -456,10 +459,13 @@ function mountNoteVisuals(panes) {
   }
 }
 function pendingStatusHtml(k) {
+  const state = k?.extensions?.generation?.state;
+  if (state === "stopped" || state === "failed")
+    return '<span class="si-muted">' + (state === "failed" ? "Generation failed" : "Generation stopped") + "</span>";
   const copy = {
     frozen: '<span class="si-muted">unanswered in this snapshot</span>',
-    closed: '<span class="si-muted">saved — answered when you reopen</span>',
-    away: '<span class="si-muted">saved — waiting for the agent</span>',
+    closed: '<span class="si-muted">stopped — retry when you reopen</span>',
+    away: '<span class="si-muted">saved — generation unavailable</span>',
     live: k?._searchStatus
       ? `<span class="shimmer-text">${k._searchStatus === "reading" ? "Reading page…" : "Searching the web…"}</span>`
       : k && k.html

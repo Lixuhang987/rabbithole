@@ -48,11 +48,31 @@ export async function pingBridge(baseUrl, { timeoutMs = 1_500 } = {}) {
 
 /** Restart the HTTP-serving process and wait for its replacement's state. */
 export async function restartBridge(baseUrl, bearerToken) {
-  const url = `${bridgeRootUrl(baseUrl)}/bridge/restart`;
+  return restartBridgeRequest(baseUrl, bearerToken, "/bridge/restart", {});
+}
+
+export async function fetchBridgeConfig(baseUrl, bearerToken) {
+  const url = `${bridgeRootUrl(baseUrl)}/bridge/config`;
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${String(bearerToken || "")}` },
+    signal: AbortSignal.timeout(10_000),
+    ...addressSpaceHint(url),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error?.message || `Could not load bridge settings (HTTP ${response.status}).`);
+  return payload;
+}
+
+export async function saveBridgeConfig(baseUrl, bearerToken, config) {
+  return restartBridgeRequest(baseUrl, bearerToken, "/bridge/config", config);
+}
+
+async function restartBridgeRequest(baseUrl, bearerToken, route, body) {
+  const url = `${bridgeRootUrl(baseUrl)}${route}`;
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${String(bearerToken || "")}` },
-    body: "{}",
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(60_000),
     ...addressSpaceHint(url),
   });

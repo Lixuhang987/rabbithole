@@ -72,8 +72,11 @@ export function askOfNode(node) {
     ? raw.web_root_question
     : note ? String(node.markdown ?? "") : String(raw.question ?? "");
   const attachmentAssets = normalizeAskAttachments(raw.attachment_assets);
-  const error = normalizeAskError(/** @type {any} */ (node).error);
-  const status = node.status === "pending" ? "requested" : error ? "failed" : "settled";
+  const generation = node.extensions?.generation;
+  const error = normalizeAskError(generation?.state === "failed" ? { ...generation, retryable: true } : /** @type {any} */ (node).error);
+  const status = node.status === "pending"
+    ? generation?.state === "stopped" ? "stopped" : error ? "failed" : "requested"
+    : "settled";
   return {
     id: String(node.id),
     at: {
@@ -106,7 +109,7 @@ export function validateAsk(value) {
   validateAskAttachments(ask.attachments, `Ask ${ask.id} attachments`);
   if (ask.author !== "human" && ask.author !== "agent") throw new Error(`Ask ${ask.id} author is invalid`);
   if (typeof ask.produces !== "string" || !ask.produces) throw new Error(`Ask ${ask.id} produces must be a non-empty string`);
-  if (!["requested", "streaming", "settled", "failed"].includes(ask.state)) throw new Error(`Ask ${ask.id} state is invalid`);
+  if (!["requested", "streaming", "settled", "failed", "stopped"].includes(ask.state)) throw new Error(`Ask ${ask.id} state is invalid`);
   if (ask.run !== null && (!ask.run || typeof ask.run.id !== "string" || !Number.isFinite(ask.run.seq))) throw new Error(`Ask ${ask.id} run is invalid`);
   if (ask.error !== null && !normalizeAskError(ask.error)) throw new Error(`Ask ${ask.id} error is invalid`);
   return /** @type {import("../contracts/engine.js").Ask} */ (value);

@@ -19,6 +19,10 @@
     "ms": 10000,
     "browsers": []
   },
+  "generation-controls.test.mjs": {
+    "ms": 4500,
+    "browsers": []
+  },
   "reactions.test.mjs": {
     "ms": 1800,
     "browsers": []

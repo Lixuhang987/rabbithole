@@ -13,6 +13,7 @@ import { createNdjsonReader } from "../../shared/ndjson.js";
 import { tokenUsage, probeAgent } from "./agent.js";
 import { SearchCitations, searchSources } from "./codex-search.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
+import { discoverHaikuRag, haikuRagInstructions } from "./haiku-rag.js";
 import { createCodexCacheProxy } from "./codex-cache-proxy.js";
 
 const INITIALIZE_TIMEOUT_MS = 20_000;
@@ -39,7 +40,7 @@ export function codexIsolationArgs() {
   ].flatMap((override) => ["-c", override]);
 }
 
-async function launchArgs(executable, { env, cwd, egoBrowser }) {
+async function launchArgs(executable, { env, cwd, egoBrowser, haikuRag }) {
   const overrides = [
     ...codexIsolationArgs(),
     "-c", "model_context_window=1000000",
@@ -52,7 +53,7 @@ async function launchArgs(executable, { env, cwd, egoBrowser }) {
   if (result.code !== 0 || !Array.isArray(servers) || servers.some((server) => typeof server?.name !== "string")) {
     throw new BridgeError("Could not read Codex MCP configuration for isolation.", "turn_failed", 500);
   }
-  if (servers.length || egoBrowser) {
+  if (servers.length || egoBrowser || haikuRag) {
     const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`);
     if (egoBrowser) {
       let name = "rabbithole_ego_browser";
@@ -60,6 +61,13 @@ async function launchArgs(executable, { env, cwd, egoBrowser }) {
       egoBrowser.serverName = name;
       const args = [fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), egoBrowser.executable, egoBrowser.skillPath];
       entries.push(`${JSON.stringify(name)}={enabled=true,command=${JSON.stringify(process.execPath)},args=${JSON.stringify(args)},enabled_tools=["ego_browser"]}`);
+    }
+    if (haikuRag) {
+      let name = "rabbithole_haiku_rag";
+      while (servers.some((server) => server.name === name)) name += "_";
+      haikuRag.serverName = name;
+      const args = [fileURLToPath(new URL("./haiku-rag-mcp.js", import.meta.url)), haikuRag.url];
+      entries.push(`${JSON.stringify(name)}={enabled=true,command=${JSON.stringify(process.execPath)},args=${JSON.stringify(args)},enabled_tools=["haiku_rag"],startup_timeout_sec=20,tool_timeout_sec=200,required=true}`);
     }
     overrides.push("-c", `mcp_servers={${entries.join(",")}}`);
   }
@@ -185,6 +193,7 @@ export class CodexAppServer {
     this.closed = false;
     this.historyScopePromise = null;
     this.egoBrowser = null;
+    this.haikuRag = null;
     this.cacheRoots = new Map();
     this.cacheProxy = null;
     this.providerOverrides = {};
@@ -207,7 +216,8 @@ export class CodexAppServer {
       throw new BridgeError("Codex is not installed", "agent_missing", 503);
     }
     this.egoBrowser = await discoverEgoBrowser(this.env);
-    const args = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser });
+    this.haikuRag = await discoverHaikuRag(this.env);
+    const args = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser, haikuRag: this.haikuRag });
     if (this.closed) throw new BridgeError("Codex is shutting down.", "turn_failed", 500);
     const child = spawn(this.executable, args, {
       cwd: this.cwd,
@@ -544,7 +554,7 @@ export class CodexAppServer {
     onSearch = () => {},
     sourceSession = null,
   }) {
-    const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser);
+    const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser) + haikuRagInstructions(this.haikuRag);
 
     const requestCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-codex-turn-"));
     await fs.chmod(requestCwd, 0o700);

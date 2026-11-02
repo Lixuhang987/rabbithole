@@ -32,7 +32,10 @@ export function hydrateInitialState({ connectTransport = null, refreshStatus = n
       ...model,
       html: "",
       _order: 0,
-      _startTs: raw.status === "pending" ? systemClock.now() : 0,
+      _startTs:
+        raw.status === "pending" && !["failed", "stopped"].includes(raw.extensions?.generation?.state)
+          ? systemClock.now()
+          : 0,
     };
     registerNode(node);
   });

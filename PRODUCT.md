@@ -18,6 +18,13 @@ the canvas repairs card overlaps, without guaranteeing that connectors never
 cross or pass through unrelated cards. See
 [Branch organization](docs/proposals/branch-layout.md).
 
+Readers import PDF, Word, and PowerPoint content into the existing pasted-document
+composer. Extracted text and images form an editable document; plain text is
+acceptable, and reproducing the source file's layout is not required. See
+[Local document import](docs/proposals/local-document-import.md) for the confirmed
+direction and open design choices. Models inspect imported images on demand
+through a tool using the image IDs exposed in the document.
+
 Generation goes through a local bridge to a configured coding-agent backend.
 Direct model endpoints and MCP-driven answering are outside the product's
 intended usage.
@@ -26,6 +33,9 @@ Every answer uses a new backend conversation. Questions on generated articles
 fork the source conversation; questions on imported Markdown or PDF articles
 start fresh conversations. Native conversation history cannot cross backends.
 
-Readers choose a backend, model, and reasoning effort. PDF transcription uses
-the selected model and requires vision support. Connection pairing is separate
-from model choice.
+Readers choose a backend, model, and reasoning effort. Connection pairing is
+separate from model choice.
+
+Readers can stop generation of a new article or an answer to an article Ask,
+ending that attempt and retrying later. Failed attempts expose an explicit Retry
+action; the reader decides when to retry. The interaction rules are described in [Generation interruption and retry](docs/proposals/generation-interruption-retry.md).
