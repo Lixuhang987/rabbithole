@@ -50,10 +50,18 @@ The GUI switch needs no launchd changes. Keep the pairing token.
 
 The tool accepts `{action, arguments?}`. `action=describe` retrieves current
 upstream instructions and operation schemas. The adapter exposes document
-search, reading, outlines, sections, listing and the upstream Python computation
-sandbox; image search appears only when advertised. Ingestion remains a separate
+search, reading, revisioned section directories and continuation, section image
+assets, listing and the upstream Python computation sandbox. Asset reads and
+image search are available only when advertised upstream. Ingestion is a separate
 haiku.rag operation. Text, images, structured results and upstream errors retain
 their MCP representation. Cancellation reaches the upstream request.
+
+For chapter study, the selected skill resolves the document, selects a directory
+node and reads all batches at that directory's revision before explaining it.
+Figure reads carry the same revision/source. A stale revision restarts the read;
+uncertain boundaries, unavailable structure and extraction quality issues remain
+visible. Search rank does not establish chapter completeness. Image bytes enter
+the model's context; asset IDs do not create stored or portable article images.
 
 Local indexing does not make model generation offline: retrieved documents and
 computed output enter the configured Codex provider's context. Connection

@@ -57,7 +57,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/bridge-process-restart.test.mjs` — CLI bridge process restart, fresh source loading, pairing and native fork history.
 - `test/integration/codex-cache-proxy.test.mjs` — private Codex cache affinity transport, streaming and lifecycle.
 - `test/integration/codex-ego-browser.test.mjs` — the Codex ego-browser skill's executable MCP adapter and reference/image round trips.
-- `test/integration/codex-haiku-rag.test.mjs` — the haiku.rag skill's MCP discovery, read-only adapter, multimodal results and cancellation.
+- `test/integration/codex-haiku-rag.test.mjs` — the haiku.rag skill's discovery, revisioned section continuation, image assets, read-only adapter and cancellation.
 - `test/integration/dev-server.test.mjs` — local frontend development serves complete builds and reloads after source edits and build recovery.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.

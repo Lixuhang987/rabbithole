@@ -11,7 +11,7 @@ const controller = new AbortController();
 const calls = new Set();
 const server = new McpServer({ name: "rabbithole_haiku_rag", version: "1.0.0" });
 server.registerTool("haiku_rag", {
-  description: "Use the haiku-rag skill to search, read or compute over the user's ingested documents. action=describe returns the upstream operations and their JSON argument schemas. execute_code is the knowledge base's Python sandbox.",
+  description: "Use the haiku-rag skill to search ingested documents, read complete revisioned chapters with continuation, inspect section image assets, or compute in the document sandbox. action=describe returns available upstream operations and JSON argument schemas. Follow the skill's complete-section protocol for chapter requests.",
   inputSchema: {
     action: z.enum(HAIKU_ACTIONS),
     arguments: z.record(z.unknown()).optional().describe("The selected operation's JSON arguments; use action=describe to see its schema."),

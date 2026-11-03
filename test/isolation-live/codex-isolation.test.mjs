@@ -14,7 +14,7 @@ import {
 } from "../../src/node/bridge/agents/codex.js";
 import { resolveExecutable } from "../../src/node/bridge/agents/isolation.js";
 import { assertNoDeletedSubscriptionMechanisms } from "../support/subscription-source-guard.mjs";
-import { createHaikuFixture } from "../integration/fixtures/haiku-rag.mjs";
+import { createHaikuFixture, haikuImage } from "../integration/fixtures/haiku-rag.mjs";
 
 const execFileAsync = promisify(execFile);
 await assertNoDeletedSubscriptionMechanisms();
@@ -38,6 +38,14 @@ const providerRequests = [];
 const providerHeaders = [];
 const searchRequests = [];
 let searchResponses = 0;
+const haikuTurns = new Map();
+const haikuSteps = [
+  { action: "search_documents", arguments: { query: "青鹭备份时间" } },
+  { action: "get_document_outline", arguments: { document_id: "manual", source: "notes" } },
+  { action: "get_document_section", arguments: { document_id: "manual", section_id: "sec-backups", revision: "parse-v1", source: "notes", max_items: 1 } },
+  { action: "get_document_section", arguments: { document_id: "manual", section_id: "sec-backups", revision: "parse-v1", source: "notes", max_items: 1, cursor: "opaque-next-batch" } },
+  { action: "get_document_asset", arguments: { document_id: "manual", asset_id: "img-timing", revision: "parse-v1", source: "notes" } },
+];
 const stub = http.createServer((req, res) => {
   let raw = "";
   req.setEncoding("utf8");
@@ -55,10 +63,12 @@ const stub = http.createServer((req, res) => {
         providerRequests.push(body);
         providerHeaders.push(req.headers);
         if (JSON.stringify(body.input).includes("HAIKU-CHECK")) {
-          const received = JSON.stringify(body.input).includes("HAIKU_TOOL_ROUNDTRIP");
-          const item = received
+          const turn = JSON.stringify(body.input).match(/HAIKU-CHECK:(create|fork)/)?.[1];
+          const step = haikuTurns.get(turn) || 0;
+          haikuTurns.set(turn, step + 1);
+          const item = step === haikuSteps.length
             ? { type: "message", id: "msg-haiku", role: "assistant", content: [{ type: "output_text", text: "Knowledge base verified: 03:30." }] }
-            : { type: "function_call", call_id: "haiku-call", namespace: "mcp__rabbithole_haiku_rag", name: "haiku_rag", arguments: JSON.stringify({ action: "search_documents", arguments: { query: "青鹭备份时间" } }) };
+            : { type: "function_call", call_id: `haiku-call-${step}`, namespace: "mcp__rabbithole_haiku_rag", name: "haiku_rag", arguments: JSON.stringify(haikuSteps[step]) };
           res.writeHead(200, { "Content-Type": "text/event-stream" });
           for (const event of [
             { type: "response.created", response: { id: `resp-haiku-${providerRequests.length}` } },
@@ -324,14 +334,20 @@ try {
   for (const sourceSession of [null, article.session]) {
     const beforeHaiku = providerRequests.length;
     const result = await appServer.turn({
-      model: "rabbithole-isolation-model", input: [{ type: "text", text: "HAIKU-CHECK: check backup time in the knowledge base." }],
+      model: "rabbithole-isolation-model", input: [{ type: "text", text: `HAIKU-CHECK:${sourceSession ? "fork" : "create"}: study the complete Backups section and its figure.` }],
       instructions: "Reply directly.", reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {}, sourceSession,
     });
     assert.equal(result.text, "Knowledge base verified: 03:30.");
     const requests = providerRequests.slice(beforeHaiku);
-    assert.equal(requests.length, 2, "installed Codex calls the bridge-owned knowledge-base adapter");
+    assert.equal(requests.length, haikuSteps.length + 1, "installed Codex reads the directory, every section batch and the figure through the adapter");
     assert.match(JSON.stringify(requests[0].input), /HAIKU_UPSTREAM_INSTRUCTIONS/);
     assert.match(JSON.stringify(requests[1].input), /HAIKU_TOOL_ROUNDTRIP/);
+    assert.match(JSON.stringify(requests[2].input), /parse-v1/);
+    assert.match(JSON.stringify(requests[3].input), /opaque-next-batch/);
+    assert.match(JSON.stringify(requests[4].input), /img-timing/);
+    assert.ok(JSON.stringify(requests.at(-1).input).includes(haikuImage), "upstream figure bytes reach the native model context");
+    const calls = haiku.calls.filter((message) => message.method === "tools/call").slice(-haikuSteps.length);
+    assert.deepEqual(calls.map(({ params }) => ({ action: params.name, arguments: params.arguments })), haikuSteps);
     const tools = requests.flatMap((request) => [...(request.tools || []), ...(request.input.find((item) => item.type === "additional_tools")?.tools || [])]);
     assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_haiku_rag")?.tools?.map((tool) => tool.name), ["haiku_rag"]);
     assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_ego_browser")?.tools?.map((tool) => tool.name), ["ego_browser"]);
@@ -342,7 +358,7 @@ try {
   await appServer.close();
   await fs.rm(path.dirname(haikuSkill), { recursive: true });
   assert.equal(await fs.readFile(configPath, "utf8"), 'web_search = "disabled"\n' + providerConfig + isolationFixture);
-  process.stdout.write("haiku.rag: one adapted skill and tool, upstream search round trip on create and legacy article fork, Ego coexists\n");
+  process.stdout.write("haiku.rag: revisioned section continuation and figure bytes reach installed Codex on create and legacy article fork; Ego coexists\n");
 
   const started = process.hrtime.bigint();
   const mcp = await execFileAsync(executable, ["mcp", ...codexIsolationArgs(), "-c", 'mcp_servers={"user_server"={enabled=false}}', "list", "--json"], {

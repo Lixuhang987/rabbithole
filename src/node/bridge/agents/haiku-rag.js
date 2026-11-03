@@ -6,7 +6,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 
 export const HAIKU_ACTIONS = /** @type {const} */ ([
   "describe", "search_documents", "get_document", "get_document_outline",
-  "get_document_section", "list_documents", "execute_code", "search_documents_by_image",
+  "get_document_section", "get_document_asset", "list_documents", "execute_code", "search_documents_by_image",
 ]);
 const RESULT_LIMIT = 8 * 1024 * 1024;
 
@@ -81,7 +81,7 @@ export function haikuRagInstructions(knowledge) {
 ${knowledge.upstreamInstructions}
 
 ## Rabbithole knowledge-base tool adapter
-Use the single MCP haiku_rag tool on server ${knowledge.serverName}. Set action to the upstream operation name and arguments to its JSON arguments. action=describe returns current upstream tool descriptions and schemas. Only advertised operations are available. Knowledge-base retrieval takes priority for questions about the user's documents; the web-search-first rule concerns external information.\n`;
+Use the single MCP haiku_rag tool on server ${knowledge.serverName}. Set action to the upstream operation name and arguments to its JSON arguments. action=describe returns current upstream tool descriptions and schemas. Only advertised operations are available. For chapter requests, follow the selected skill's complete-section protocol before explaining the source. Knowledge-base retrieval takes priority for questions about the user's documents; the web-search-first rule concerns external information.\n`;
 }
 
 /** @param {Awaited<ReturnType<typeof connectHaikuRag>>} upstream
@@ -93,6 +93,6 @@ export async function callHaikuRag(upstream, args, { signal } = {}) {
   if (!upstream.tools.some((tool) => tool.name === args.action)) throw new Error("This haiku.rag operation is not available.");
   if (Buffer.byteLength(JSON.stringify(args.arguments || {})) > RESULT_LIMIT) throw new Error("haiku.rag arguments exceeded 8 MiB.");
   const result = CallToolResultSchema.parse(await upstream.client.callTool({ name: args.action, arguments: args.arguments || {} }, undefined, { signal, timeout: 180_000 }));
-  if (Buffer.byteLength(JSON.stringify(result)) > RESULT_LIMIT) throw new Error("haiku.rag output exceeded 8 MiB. Use a smaller limit or read one section.");
+  if (Buffer.byteLength(JSON.stringify(result)) > RESULT_LIMIT) throw new Error("haiku.rag output exceeded 8 MiB. For section reads, reduce max_items and follow next_cursor; for search/listing, reduce limit. An oversized image requires a smaller upstream resource.");
   return result;
 }
