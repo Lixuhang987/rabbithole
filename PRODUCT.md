@@ -21,9 +21,11 @@ cross or pass through unrelated cards. See
 Readers import PDF, Word, and PowerPoint content into the existing pasted-document
 composer. Extracted text and images form an editable document; plain text is
 acceptable, and reproducing the source file's layout is not required. See
-[Local document import](docs/proposals/local-document-import.md) for the confirmed
-direction and open design choices. Models inspect imported images on demand
-through a tool using the image IDs exposed in the document.
+[Local document import](docs/proposals/local-document-import.md) for the accepted
+workflow. Models inspect imported images on demand through a tool using
+the image IDs exposed in the document. Follow-up questions can inspect images
+referenced by the source article and its ancestors; answers can reuse those
+images with their provenance.
 
 Generation goes through a local bridge to a configured coding-agent backend.
 Direct model endpoints and MCP-driven answering are outside the product's

@@ -19,6 +19,13 @@ and images extracted from a source file.
 A reference to an imported image at its position in an article, carrying the
 stable image ID used to request that image for model inspection.
 
+**Import draft**:
+The reader-editable text and images prepared for creating an imported article.
+
+**Source lineage**:
+The chain of ancestor article nodes from which an article descends through
+document relationships.
+
 **Child cluster**:
 The direct child documents of one parent document, treated as a visual group
 on the reading canvas. A child's descendants belong to their own child clusters.

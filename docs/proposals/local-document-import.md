@@ -1,54 +1,98 @@
 ---
-status: draft
+status: accepted
 date: 2026-11-02
 ---
 
-# Local document import
+# 本地文档导入与按需读图
 
-## Confirmed direction
+## Problem Statement
 
-Readers bring PDF, Word, and PowerPoint content into the existing pasted-document
-composer. Extraction supplies text and images to that path rather than opening
-a separate native document reader. Plain text is acceptable; producing rich
-Markdown or reproducing the source layout is not required.
+读者希望把本地 PDF、Word 和 PowerPoint 的文字与图片带入 Rabbithole，沿用粘贴文档、阅读和分支提问的流程。手动复制会丢图和来源位置；只让模型看到图片路径无法回答依赖图示的问题，而每次提问发送全文图片会增加等待和上下文开销。
 
-The initial formats are `.pdf`, `.docx`, and `.pptx`. Legacy `.doc` and `.ppt`
-files require conversion outside this import workflow.
+## Solution
 
-Extraction fills an editable composer with text, inline image references and
-previews, and page or slide provenance. Readers can revise the result before
-creating an article. Embedded bitmap images are retained; page or slide rendering
-can preserve charts, vector diagrams, and other composed visuals when needed.
+本地 bridge 解析文件，将文字、图片占位与预览填入现有粘贴 composer，读者编辑后创建 Imported article。正文允许朴素文本，不要求生成精美 Markdown 或复刻版式。图片由 Rabbithole 管理，Image placeholder 提供稳定 ID 和来源位置；模型按需调用读图工具，查看整图或局部，再生成可引用原图的答案。
 
-The result retains extracted text and images, without retaining the original
-file. The initial scope has no OCR: scanned pages can still be imported as images
-with an explicit indication that no text was extracted.
+## User Stories
 
-Image placeholders expose stable image IDs. The model autonomously requests an
-image by ID through a bridge-owned tool when it needs visual context. Article
-images are not all attached to each question up front, and the reader is not
-required to select which images the model should inspect.
+1. 作为读者，我希望导入 PDF、DOCX 和 PPTX，以便阅读常见本地文档。
+2. 作为读者，我希望旧 DOC、PPT 和不支持的文件得到明确提示，以便先自行转换。
+3. 作为读者，我希望本地解析无需生成模型或模型 API Key，以便独立完成内容导入。
+4. 作为读者，我希望解析结果进入现有粘贴 composer，以便沿用熟悉的创建流程。
+5. 作为读者，我希望先编辑结果再创建文章，以便修正解析错误。
+6. 作为读者，我希望保留可读段落、列表和表格，以便连续理解原文。
+7. 作为读者，我希望普通标点和换行不被误解释，以便避免文字意外变成 Markdown 或数学格式。
+8. 作为读者，我希望图片出现在相关文字的位置并可预览，以便检查图文关系。
+9. 作为读者，我希望修改文字、移动或删除图片占位，以便整理 Import draft。
+10. 作为读者，我希望图片显示来源页或幻灯片位置，以便回查原文。
+11. 作为读者，我希望保留嵌入位图，以便阅读照片和原始插图。
+12. 作为读者，我希望复杂图表和矢量示意图有页面或幻灯片渲染图，以便视觉内容不会因只抽取位图而消失。
+13. 作为读者，我希望整页图与独立插图区分标注，以便理解图片实际覆盖的范围。
+14. 作为读者，我希望扫描页仍可作为图片导入并标明没有提取到文字，以便继续视觉阅读。
+15. 作为读者，我希望 Word 包含最终文稿的正文、表格、图题和脚注，以便获得主要阅读内容。
+16. 作为读者，我希望批注、修订记录和页眉页脚不混入正文，以便避免编辑过程信息干扰阅读。
+17. 作为读者，我希望 PPT 默认只包含可见幻灯片，以便不意外导入隐藏页和演讲备注。
+18. 作为读者，我希望每次处理一个文件，以便清楚核对当前解析结果。
+19. 作为读者，我希望已有草稿时选择追加或替换，以便保住自己输入的内容。
+20. 作为读者，我希望取消导入或关闭草稿会清理临时内容，以便不遗留无用图片。
+21. 作为读者，我希望只保存最终正文引用的图片，以便删除占位后不继续携带闲置资产。
+22. 作为读者，我希望创建文章不额外保留原始文件，以便只保存实际使用的阅读内容。
+23. 作为读者，我希望重新打开文章仍能看到图片，以便导入结果不依赖临时路径。
+24. 作为读者，我希望导出、重新导入和冻结快照都保留图文，以便分享和离线阅读。
+25. 作为读者，我希望照常选择文字或对整篇文章提问，以便无需学习新的问答方式。
+26. 作为读者，我希望模型根据图片 ID 自主读图，以便不必逐次手选模型附件。
+27. 作为读者，我希望模型只在需要时读取图片，以便全文图片不在每次提问时全部发送。
+28. 作为读者，我希望模型能放大局部，以便辨认图表细节。
+29. 作为读者，我希望对答案继续追问时仍能查看 Source lineage 中的原图，以便持续讨论同一材料。
+30. 作为读者，我希望无关兄弟分支和其他文档的图片不自动进入读取范围，以便问题围绕当前来源展开。
+31. 作为读者，我希望看到简短的正在读图状态，以便知道模型正在检查哪份材料。
+32. 作为读者，我希望答案能够插入原图并标注来源，以便对照讲解阅读。
+33. 作为读者，我希望被答案引用的图片在原文删除后仍然可见，以便答案保持完整。
+34. 作为读者，我希望不再被任何文章引用的图片可以清理，以便历史读图动作不成为永久附件。
+35. 作为读者，我希望纯文本模型或图片不可用时仍能获得有依据的文字回答，以便局部失败不阻断整个问题。
+36. 作为读者，我希望答案明确说明未能查看的图片，并避免推断依赖这些图片的结论，以便辨认回答的证据范围。
+37. 作为读者，我希望模型能力不足时保留自己选定的模型，以便不会被自动切换配置。
+38. 作为读者，我希望部分解析失败时看到可用结果与缺失页清单，以便决定是否继续创建。
+39. 作为读者，我希望整份失败、依赖缺失和资源超限有具体提示，以便采取下一步操作而不误以为内容已经完整导入。
+40. 作为读者，我希望同时运行的问答、取消和重试不会串用图片，以便每个 Answer attempt 使用自己的来源范围。
 
-A bridge-owned parser adapter invokes local tools and reports missing
-dependencies. Import does not depend on skills inherited by generation sessions.
+## Implementation Decisions
 
-This direction replaces the earlier [native PDF design](native-pdf.md). It
-describes intended behavior, not an assertion of current implementation.
+- 产品范围已确认，状态为 accepted；首期只接收 .pdf、.docx、.pptx。原文件仅在解析需要时临时使用，完成、失败或取消后清理，不作为文章附件持久化；用户原有文件不受影响。
+- 浏览器继续拥有活动文档图和 Import draft；bridge 负责解析执行、临时资产和持久化；Codex 继续拥有 Node conversation。所有生成沿用语义 generation 契约，读图工具属于 backend 内部能力，不另建 MCP 驱动回答路径。
+- bridge 提供明确的解析适配层，覆盖文字提取、位图提取和页面渲染；复用本地 Poppler/Python 文档库及按需的 Office 渲染能力。依赖通过受管理环境或显式配置发现，不硬编码当前 Codex 私有运行时目录，不依赖生成会话继承用户 skill；缺失能力明确诊断，安装不在导入时静默进行。
+- 解析接口接收上传文件字节及受控文件元数据，返回导入身份、可编辑正文、稳定图片引用、预览资源、来源定位与逐页或逐项诊断，并区分完整成功、部分成功和失败。受控身份用于后续预览、提交和取消，不接受任意本机路径或由文档指定的命令。
+- 粘贴路径从单一字符串扩展为正文与受管理资产共同组成的草稿。正文可做轻量段落、列表、表格组织和 Markdown 转义，不调用模型改写原文；图片占位包含真实图题或中性的来源说明，不凭空生成图意。PDF 页序号与幻灯片序号从 1 开始；Word 使用可核对的段落或对象位置，只有可靠分页时才标页码。
+- Word 取最终文稿的正文、表格、图题和脚注，修订按最终文稿视图解释，不导入批注、修订记录、页眉页脚；PPT 排除隐藏幻灯片和演讲备注。内容的阅读顺序与图片关联需保留；无法提取的对象列入诊断。
+- 保留嵌入位图；图表、矢量图和组合视觉可用对应页或幻灯片渲染图兜底，并明确标注为整页图。扫描页没有 OCR 文字时仍可导入图像并警告；不承诺自动准确分割所有独立图形，也不把整页图冒称为原始单图。
+- 一次选择一个文件，解析后留在 composer 等待读者创建。已有正文时显式选择追加或替换，解析失败不覆盖已有内容；关闭未提交草稿即丢弃，不提供刷新恢复。取消、关闭或新任务取代旧任务后，迟到结果不能回填，临时文件应清理，异常遗留由 bridge 回收。
+- 提交只收纳最终正文仍引用的资产；纯文本结果不依赖非空图片 staging。正文与图片持久化作为一次可观察的创建结果：失败清理本次新增内容，不留下半成品或破坏已有草稿。图片沿用现有资产引用、清理、撤销和导出边界，live 渲染通过受认证读取和浏览器对象 URL，不持久化本机路径或临时预览 URL。
+- Image placeholder 的 ID 对应稳定的受管理图片身份，正文仍使用规范的资产引用，不创建与资产脱节的第二套身份。新增来源元数据必须进入统一引用与可携带投影；优先复用现有契约，需要扩展持久格式时同步更新生产者、消费者和校验，不添加兼容迁移并继续拒绝未来格式。
+- 模型按需调用 bridge-owned 的 read_image 工具，传图片 ID 及可选局部范围；成功返回真正图像内容与来源说明，局部读取注明其范围。正文与来源清单给模型提供可发现的 ID；不预先全量附图。现有四张直接附件限制不决定新工具的累计预算，读图另设有界字节、尺寸和单次生成预算，耗尽时明确返回限制。
+- 每个 Answer attempt 的图片范围由浏览器从当前活动图计算，为当前源 Article node 及 Source lineage 实际引用的图片；兄弟分支、其他文档和未授权 ID 不在范围。bridge 校验对应文档和允许资产，每次创建、fork、重试都绑定新的读取范围；并发请求不共享可变的“当前文档”，完成或取消后撤销本次访问。原生历史 scope 不能当作文档授权身份。
+- 图片读取是一次使用而非持久引用；只有正文等规范引用才使图片继续存活。答案可以通过规范资产引用复用原图并保留来源。删除源占位或祖先后，新 Ask 重新计算范围；答案仍引用的图片继续保留，无剩余引用的图片按现有撤销与清理规则回收。撤销读取权限不表示删除 Codex 已接收的历史图像。
+- 生成进度增加简短的正在读图状态，与实际工具调用关联；它是瞬时进度，不成为文章或冻结快照中的永久运行日志。取消或过期 attempt 的状态不能污染当前答案，新增事件需同步收发协议与消费者。
+- 模型不支持图像、图片缺失、范围无效或读图失败时，工具返回可辨识的原因，不伪装为成功或空图。保留选定模型并允许文字回答，提示未查看的图片，不对依赖缺失图片的结论作推断；图像工具返回也必须执行当前模型的能力检查。
+- 部分成功保留可用内容并列明缺失页或对象，由读者决定是否创建；完整与部分状态不得混淆。整份失败不创建空文章；资源超限明确失败，不静默截断。原文、图片、渲染和临时文件的工作量受现有存储与可携带预算约束，不因支持大型文档而绕过上限。
+- 导出与冻结快照携带正文引用的图片和必要来源信息；机器路径、访问凭证、读图授权和原生会话身份不进入可携带文件。重新导入后由新 Ask 建立本地读图范围；冻结快照保持自包含阅读，不执行工具。直接文件导入与知识库章节读取是两个内容来源，知识库仍拥有其原件、目录和索引。
 
-## Open decisions
+## Testing Decisions
 
-- Image access scope across source articles, ancestors, and other documents.
-- Image lifetime when placeholders or source articles are deleted.
-- Visible image-reading progress and reuse of source images in answers.
-- Text-only models and missing-image failures.
-- Word and PowerPoint content boundaries, including notes and hidden content.
-- Plain-text escaping and paragraph preservation in the Markdown renderer.
-- Interaction with existing composer content and draft cancellation.
-- Partial extraction failures and how incomplete results are presented.
+- 主验收 seam 是现有浏览器 composer 到已配对 bridge 的完整导入与 Ask 流程：选择真实文件、预览和编辑、创建、重新打开、按 ID 读图、生成引用原图的答案及后续追问。优先复用现有浏览器与 bridge fixture，观察可见状态、持久结果与工具返回，避免断言私有 DOM 或内部调用次序。
+- 以自有合成 PDF、DOCX、PPTX 验证真实解析，覆盖文字、位图、表格、复杂视觉、扫描页、Word 脚注和修订、PPT 隐藏页及备注。断言关键原文、排除内容、图像实际可读和来源位置，不以非空字符串、字符总数或只模拟解析响应作为成功证明。
+- 沿用现有导入与资产持久化测试风格，覆盖追加或替换、删图后提交、纯文本、关闭或取消、迟到结果、依赖缺失、部分失败、超限及提交中断；验证旧草稿未被破坏、没有空文章或悬空资产。尽量组合场景，不为每个解析 helper 新建测试。
+- 沿用原生 agent 工具往返的现有 seam，让受控 provider 明确调用读图工具，验证真正的图像输出、局部来源、读图进度和答案资产引用。覆盖创建、fork、重试、两个并发文档、无关 ID 拒绝与取消后的访问失效，不以提示词里出现工具名替代实际工具执行。
+- 覆盖引用生命周期：答案引用原图后删除源仍能显示；未引用图片在现有撤销与清理规则下可回收；历史读图不会产生永久引用。验证后续 Ask 的图片范围随源图变化，而不是复用过期范围。
+- 扩展现有可携带资产和快照往返契约，验证引用图片及来源信息保留、无关资产排除、导入碰撞处理、重新打开可读及重新导入后的新授权；产物中不含机器路径、凭证、访问授权或原生会话身份。
+- 纯文本模型和图片丢失使用受控错误验证可见限制及文字回答继续、模型未切换；真实模型是否理解图像及遵守证据限制另做 opt-in live 验收。实际 Codex 工具图像传递、fork 与取消需通过现有 installed-agent 验收边界，不把 mock 成功等同于真实链路通过。
+- 实现交付遵循现有 build、完整确定性测试、生成文档及 committed dist 检查；私有文件与真实会话证据留在本地。本次仅交付 spec，不声称任何解析器或读图工具已经实现或通过功能验收。
 
-The autonomous image-tool policy is confirmed. Its protocol and authorization
-boundary, parser implementation, and any new stored-data contract remain open.
+## Out of Scope
 
-Knowledge-base chapter extraction is a separate source of imported content; its
-original files and indexes remain owned by the knowledge base. This workflow
-does not replace its [section-reading contract](structured-pdf-section-extraction.md).
+旧 DOC/PPT、OCR、原文件附件、原生 PDF/Office 阅读器、逐页复刻版式、完美公式或表格恢复、任意文件路径读取、批量文件导入、未提交草稿恢复、自动模型切换、导入时模型改写、无关分支或跨文档全库图片检索，以及重新设计生成后端、会话历史或兼容迁移。知识库目录、精准整章读取、索引和原件管理沿用独立规格。
+
+## Further Notes
+
+用户已确认本 spec 的产品范围与推荐交互；接口字段命名、工具传输细节和具体预算数值属于实现细化，不再增加产品访谈。本文仅保存本地，不创建 issue 或发布外部内容。
+
+关联约束：[领域词汇](../../CONTEXT.md)、[架构](../02-architecture.md)、[原生会话](../decisions/0002-native-backend-conversations.md)、[按需读图决策](../decisions/0003-on-demand-document-images.md)、[数据契约](../compatibility.md)、[测试指导](../testing.md)。本 spec 取代[原生 PDF 设计](native-pdf.md)，与[知识库章节提取](structured-pdf-section-extraction.md)衔接，不替代其交付。
