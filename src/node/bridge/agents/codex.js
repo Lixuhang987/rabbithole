@@ -13,7 +13,7 @@ import { createNdjsonReader } from "../../shared/ndjson.js";
 import { tokenUsage, probeAgent } from "./agent.js";
 import { SearchCitations, searchSources } from "./codex-search.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
-import { discoverHaikuRag, haikuRagInstructions } from "./haiku-rag.js";
+import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
 import { createCodexCacheProxy } from "./codex-cache-proxy.js";
 
 const INITIALIZE_TIMEOUT_MS = 20_000;
@@ -65,9 +65,7 @@ async function launchArgs(executable, { env, cwd, egoBrowser, haikuRag }) {
     if (haikuRag) {
       let name = "rabbithole_haiku_rag";
       while (servers.some((server) => server.name === name)) name += "_";
-      haikuRag.serverName = name;
-      const args = [fileURLToPath(new URL("./haiku-rag-mcp.js", import.meta.url)), haikuRag.url];
-      entries.push(`${JSON.stringify(name)}={enabled=true,command=${JSON.stringify(process.execPath)},args=${JSON.stringify(args)},enabled_tools=["haiku_rag"],startup_timeout_sec=20,tool_timeout_sec=200,required=true}`);
+      entries.push(`${JSON.stringify(name)}={enabled=true,url=${JSON.stringify(haikuRag.url)},enabled_tools=${JSON.stringify(HAIKU_TOOLS)},startup_timeout_sec=20,tool_timeout_sec=200,required=true}`);
     }
     overrides.push("-c", `mcp_servers={${entries.join(",")}}`);
   }
@@ -193,7 +191,6 @@ export class CodexAppServer {
     this.closed = false;
     this.historyScopePromise = null;
     this.egoBrowser = null;
-    this.haikuRag = null;
     this.cacheRoots = new Map();
     this.cacheProxy = null;
     this.providerOverrides = {};
@@ -216,8 +213,8 @@ export class CodexAppServer {
       throw new BridgeError("Codex is not installed", "agent_missing", 503);
     }
     this.egoBrowser = await discoverEgoBrowser(this.env);
-    this.haikuRag = await discoverHaikuRag(this.env);
-    const args = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser, haikuRag: this.haikuRag });
+    const haikuRag = haikuRagMcpConfig(this.env);
+    const args = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser, haikuRag });
     if (this.closed) throw new BridgeError("Codex is shutting down.", "turn_failed", 500);
     const child = spawn(this.executable, args, {
       cwd: this.cwd,
@@ -554,7 +551,7 @@ export class CodexAppServer {
     onSearch = () => {},
     sourceSession = null,
   }) {
-    const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser) + haikuRagInstructions(this.haikuRag);
+    const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser);
 
     const requestCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-codex-turn-"));
     await fs.chmod(requestCwd, 0o700);

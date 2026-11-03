@@ -16,7 +16,7 @@ The bridge injects the selected skill's complete instructions into current
 Codex developer instructions; it does not enable Codex's general skill catalog.
 A bridge-owned MCP server provides one `ego_browser` tool for Node scripts,
 skill references, and screenshots. [haiku-rag](codex-haiku-rag.md) can coexist
-as a separate bridge-owned capability. All user MCP servers remain disabled.
+through a direct native HTTP MCP connection. User MCP servers remain disabled.
 New threads and forks of existing article conversations use this capability.
 No user Codex configuration or authentication files are rewritten.
 

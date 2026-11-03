@@ -25,7 +25,13 @@ export function bridgeConfigEnv(config, env) {
 }
 
 export function publicBridgeConfig(config, env) {
-  return { haiku_rag: { enabled: bridgeConfigEnv(config, env).RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED !== "false" } };
+  return { haiku_rag: { enabled: haikuRagEnabled(bridgeConfigEnv(config, env)) } };
+}
+
+export function haikuRagEnabled(env) {
+  if (env.RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED === "false") return false;
+  return env.RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED === "true"
+    || Boolean(env.RABBITHOLE_BRIDGE_HAIKU_RAG_URL);
 }
 
 export async function saveBridgeConfig(env, input) {

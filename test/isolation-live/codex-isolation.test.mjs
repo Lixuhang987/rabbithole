@@ -68,7 +68,7 @@ const stub = http.createServer((req, res) => {
           haikuTurns.set(turn, step + 1);
           const item = step === haikuSteps.length
             ? { type: "message", id: "msg-haiku", role: "assistant", content: [{ type: "output_text", text: "Knowledge base verified: 03:30." }] }
-            : { type: "function_call", call_id: `haiku-call-${step}`, namespace: "mcp__rabbithole_haiku_rag", name: "haiku_rag", arguments: JSON.stringify(haikuSteps[step]) };
+            : { type: "function_call", call_id: `haiku-call-${step}`, namespace: "mcp__rabbithole_haiku_rag", name: haikuSteps[step].action, arguments: JSON.stringify(haikuSteps[step].arguments) };
           res.writeHead(200, { "Content-Type": "text/event-stream" });
           for (const event of [
             { type: "response.created", response: { id: `resp-haiku-${providerRequests.length}` } },
@@ -326,9 +326,6 @@ try {
   process.stdout.write(`ego-browser: one skill, no shell/user MCP, article fork tool round trip; tools=${JSON.stringify(egoToolNames)}\n`);
 
   await appServer.close();
-  const haikuSkill = path.join(home, ".agents/skills/haiku-rag/SKILL.md");
-  await fs.mkdir(path.dirname(haikuSkill), { recursive: true });
-  await fs.copyFile(fileURLToPath(new URL("../../src/node/bridge/agents/skills/haiku-rag/SKILL.md", import.meta.url)), haikuSkill);
   appServer = new CodexAppServer({ executable, env: { ...env, RABBITHOLE_BRIDGE_EGO_BIN: egoExecutable, RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url }, cwd, version: "test" });
   await appServer.ensureStarted();
   for (const sourceSession of [null, article.session]) {
@@ -339,8 +336,7 @@ try {
     });
     assert.equal(result.text, "Knowledge base verified: 03:30.");
     const requests = providerRequests.slice(beforeHaiku);
-    assert.equal(requests.length, haikuSteps.length + 1, "installed Codex reads the directory, every section batch and the figure through the adapter");
-    assert.match(JSON.stringify(requests[0].input), /HAIKU_UPSTREAM_INSTRUCTIONS/);
+    assert.equal(requests.length, haikuSteps.length + 1, "installed Codex reads the directory, every section batch and the figure directly");
     assert.match(JSON.stringify(requests[1].input), /HAIKU_TOOL_ROUNDTRIP/);
     assert.match(JSON.stringify(requests[2].input), /parse-v1/);
     assert.match(JSON.stringify(requests[3].input), /opaque-next-batch/);
@@ -349,16 +345,27 @@ try {
     const calls = haiku.calls.filter((message) => message.method === "tools/call").slice(-haikuSteps.length);
     assert.deepEqual(calls.map(({ params }) => ({ action: params.name, arguments: params.arguments })), haikuSteps);
     const tools = requests.flatMap((request) => [...(request.tools || []), ...(request.input.find((item) => item.type === "additional_tools")?.tools || [])]);
-    assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_haiku_rag")?.tools?.map((tool) => tool.name), ["haiku_rag"]);
+    const nativeTools = tools.find((tool) => tool.name === "mcp__rabbithole_haiku_rag")?.tools;
+    assert.ok(nativeTools.some((tool) => tool.name === "get_document_section" && tool.parameters.required.includes("revision")));
+    assert.ok(nativeTools.some((tool) => tool.name === "get_document_asset"));
+    assert.equal(nativeTools.some((tool) => tool.name === "delete_document"), false);
     assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_ego_browser")?.tools?.map((tool) => tool.name), ["ego_browser"]);
     assert.equal(tools.some((tool) => /exec_command|shell|user_server/.test(tool.name)), false);
     assert.doesNotMatch(JSON.stringify(requests), /UNRELATED_SKILL_(?:DESCRIPTION|BODY)/);
     if (sourceSession) assert.notEqual(result.session.sessionId, sourceSession.sessionId);
   }
   await appServer.close();
-  await fs.rm(path.dirname(haikuSkill), { recursive: true });
   assert.equal(await fs.readFile(configPath, "utf8"), 'web_search = "disabled"\n' + providerConfig + isolationFixture);
   process.stdout.write("haiku.rag: revisioned section continuation and figure bytes reach installed Codex on create and legacy article fork; Ego coexists\n");
+
+  appServer = new CodexAppServer({ executable, env: { ...env, RABBITHOLE_BRIDGE_HAIKU_RAG_URL: "http://127.0.0.1:1/mcp" }, cwd, version: "test" });
+  await assert.rejects(async () => {
+    await appServer.ensureStarted();
+    await appServer.turn({ model: "rabbithole-isolation-model", input: [{ type: "text", text: "Read a chapter from the unavailable knowledge base." }],
+      instructions: "Reply directly.", reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {} });
+  });
+  await appServer.close();
+  process.stdout.write("haiku.rag: an unavailable required HTTP service refuses generation\n");
 
   const started = process.hrtime.bigint();
   const mcp = await execFileAsync(executable, ["mcp", ...codexIsolationArgs(), "-c", 'mcp_servers={"user_server"={enabled=false}}', "list", "--json"], {

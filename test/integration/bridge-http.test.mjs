@@ -19,9 +19,6 @@ const protocol = path.join(tmp, 'protocol.ndjson');
 const launches = path.join(tmp, 'launches.ndjson');
 const history = path.join(tmp, 'history.json');
 const haiku = await createHaikuFixture();
-const haikuSkill = path.join(home, '.agents/skills/haiku-rag/SKILL.md');
-await fs.mkdir(path.dirname(haikuSkill), { recursive: true });
-await fs.copyFile(path.join(root, 'src/node/bridge/agents/skills/haiku-rag/SKILL.md'), haikuSkill);
 await fs.mkdir(path.join(home, '.codex'), { recursive: true });
 await fs.writeFile(path.join(home, '.codex/auth.json'), '{}');
 const originalConfig = 'web_search = "cached"\n';
@@ -195,8 +192,7 @@ try {
   assert.match(launch.args.find((arg) => arg.startsWith('mcp_servers={')), /rabbithole_haiku_rag/);
   for (const method of ['thread/start', 'thread/fork']) {
     const execution = executions.find((call) => call.method === method);
-    assert.match(execution.params.developerInstructions, /Available skill: haiku-rag/);
-    assert.match(execution.params.developerInstructions, /HAIKU_UPSTREAM_INSTRUCTIONS/);
+    assert.match(execution.params.developerInstructions, /EGO_BROWSER_SKILL_BODY/);
     assert.doesNotMatch(execution.params.developerInstructions, /ego-browser skill is the only available skill/);
   }
   assert.equal(await fs.readFile(path.join(home, '.codex/config.toml'), 'utf8'), originalConfig);

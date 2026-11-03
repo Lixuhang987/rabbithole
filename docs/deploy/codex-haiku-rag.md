@@ -1,79 +1,60 @@
-# Codex haiku-rag
+# Codex haiku.rag
 
-Rabbithole exposes haiku.rag through a selected skill and one bridge-owned
-`haiku_rag` MCP tool. This follows the [Ego adapter](codex-ego-browser.md)
-boundary: other user MCP servers and the general skill catalog remain disabled.
-Both article creation and forks receive the skill and the connected server's
-initialization instructions. User Codex configuration stays unchanged.
+Codex connects directly to haiku.rag's Streamable HTTP MCP service. Rabbithole
+configures the URL and native-tool allowlist at process startup; Codex owns
+discovery, schemas, calls, images and cancellation. No forwarding tool process or
+haiku-rag skill installation is needed. The [Ego adapter](codex-ego-browser.md)
+remains separate; user MCP servers and the general skill catalog remain disabled.
+User Codex configuration is unchanged.
 
-## Install and enable
+## Enable and configure
 
-Run haiku.rag's Streamable HTTP MCP service on the bridge's computer. The default
-endpoint is `http://127.0.0.1:8766/mcp`. Install the bundled skill from the
-Rabbithole checkout, substituting its absolute path:
+Run haiku.rag on the bridge's computer. Its default endpoint is
+`http://127.0.0.1:8766/mcp`. In Settings → Integrations, enable **haiku.rag knowledge
+base**. Saving writes `bridge-config.json` under `RABBITHOLE_DIR` (default
+`~/.rabbithole/`) and safely restarts the bridge, retaining pairing. Active
+answers reject the change before writing. The authenticated `/bridge/config`
+endpoint remains usable when Codex or the knowledge-base service is unavailable.
 
-```bash
-mkdir -p ~/.agents/skills
-ln -s /absolute/path/to/rabbithole/src/node/bridge/agents/skills/haiku-rag ~/.agents/skills/haiku-rag
-```
+The saved shape is `{"haiku_rag":{"enabled":true}}`. It overrides the environment's
+enable flag. Without a saved switch, an explicit enable flag or service URL opts
+in; with neither configured the integration is off. Explicit false always wins
+over a URL. An enabled service is required: connection failures are reported by
+Codex rather than silently substituting another knowledge source.
 
-Discovery checks `~/.agents/skills/haiku-rag/SKILL.md`, then
-`~/.codex/skills/haiku-rag/SKILL.md`, resolving symlinks. Without an installation,
-ordinary generation continues without this capability. An installed skill with
-an unreachable or incorrect server fails clearly when Codex starts.
-
-In Settings → Integrations, toggle **haiku.rag knowledge base**. Saving writes
-`bridge-config.json` under `RABBITHOLE_DIR` (default `~/.rabbithole/`) and restarts
-the bridge, retaining pairing. Active answers reject the change before writing;
-finish them and try again. The authenticated `/bridge/config` endpoint exposes
-only this switch. It remains accessible when Codex or the MCP is unavailable.
-
-The saved shape is `{"haiku_rag":{"enabled":true}}`. This value overrides the
-enabled environment flag; without it, automatic discovery and the environment
-retain their existing behavior. Manual file edits require a bridge restart.
-
-Set these in the **bridge process environment** when overrides are needed:
+Set these in the **bridge process environment** for service configuration:
 
 | Variable | Purpose |
 | --- | --- |
-| `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED=false` | Omit both the skill and tool without contacting the server. |
-| `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED=true` | Require an installed skill and working server. |
-| `RABBITHOLE_BRIDGE_HAIKU_RAG_URL` | Override the HTTP MCP endpoint. |
-| `RABBITHOLE_BRIDGE_HAIKU_RAG_SKILL` | Override the absolute `SKILL.md` path. |
+| `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED=false` | Omit the native MCP entry without connecting. |
+| `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED=true` | Enable the service, using the default URL when none is supplied. |
+| `RABBITHOLE_BRIDGE_HAIKU_RAG_URL` | Set the HTTP MCP endpoint; also enables it unless explicitly disabled. |
 
-Restart the bridge after changing installation, skill text or environment.
-Restart Bridge retains its existing environment; a changed launchd/service
-environment requires relaunching through that manager. Wait for active answers.
-The GUI switch needs no launchd changes. Keep the pairing token.
+Environment and backend-source changes require a bridge restart. Restart Bridge
+retains its environment; changed launchd/service environment requires relaunching
+through that manager. The GUI switch needs no launchd changes.
 
-## Tool and data boundary
+## Tools and source material
 
-The tool accepts `{action, arguments?}`. `action=describe` retrieves current
-upstream instructions and operation schemas. The adapter exposes document
-search, reading, revisioned section directories and continuation, section image
-assets, listing and the upstream Python computation sandbox. Asset reads and
-image search are available only when advertised upstream. Ingestion is a separate
-haiku.rag operation. Text, images, structured results and upstream errors retain
-their MCP representation. Cancellation reaches the upstream request.
+The native allowlist includes search, document reads, section directories,
+revisioned sections, image assets, listing and the document computation sandbox.
+Only operations advertised by the service become available; ingestion/deletion
+are outside this allowlist. Native tools carry their own argument schemas and
+reading instructions. There is no action router or describe operation.
 
-For chapter study, the selected skill resolves the document, selects a directory
-node and reads all batches at that directory's revision before explaining it.
-Figure reads carry the same revision/source. A stale revision restarts the read;
-uncertain boundaries, unavailable structure and extraction quality issues remain
-visible. Search rank does not establish chapter completeness. Image bytes enter
-the model's context; asset IDs do not create stored or portable article images.
+For chapter study, the service's descriptions instruct the model to resolve the
+document, select a directory node and read all batches at that revision before
+explaining it. Figure reads retain the same revision/source. Uncertain boundaries,
+missing structure, stale revisions and quality issues stay explicit. Search rank
+does not prove completeness. Image bytes enter model context; asset IDs do not
+create stored or portable article images.
 
-Local indexing does not make model generation offline: retrieved documents and
-computed output enter the configured Codex provider's context. Connection
-configuration belongs to the bridge, outside portable documents and snapshots.
+Local extraction does not make generation offline: retrieved material enters the
+configured Codex provider's context. Connection settings remain outside portable
+documents. Create and fork conversations use the same native MCP configuration.
 
-The bundled skill adapts the upstream
-[haiku-rag skill](https://github.com/ggozad/haiku.rag/tree/main/plugins/haiku-rag/skills/haiku-rag)
-and initialization instructions, with attribution in
-[third-party notices](../../THIRD_PARTY_NOTICES.md). Runtime schema discovery
-keeps argument guidance aligned with the connected version.
-
-Deterministic integration tests cover the stdio-to-HTTP boundary. Installed-Codex
-acceptance uses a loopback provider to exercise tool calls on creation and a
-legacy-source fork while Ego remains available. A real haiku.rag service needs
-separate local acceptance; fixtures do not prove document indexing quality.
+Deterministic integration tests verify startup configuration and native generation.
+Installed-Codex acceptance uses a loopback provider to verify native chapter
+continuation, image input and tool isolation on create/fork while Ego coexists.
+It proves transport/context integration, not real-model adherence to instructions
+or the parsing quality of arbitrary documents.

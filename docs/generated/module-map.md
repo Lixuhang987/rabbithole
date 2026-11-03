@@ -68,7 +68,6 @@ This inventory is derived from the source tree.
 - `src/node/bridge/agents/codex.js`
 - `src/node/bridge/agents/ego-browser-mcp.js`
 - `src/node/bridge/agents/ego-browser.js`
-- `src/node/bridge/agents/haiku-rag-mcp.js`
 - `src/node/bridge/agents/haiku-rag.js`
 - `src/node/bridge/agents/isolation.js`
 - `src/node/bridge/config.js`
