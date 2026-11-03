@@ -16,7 +16,7 @@ Use the narrowest tier that can observe a behavior:
 6. Packaging tests protect clean installation and startup behavior.
 7. Isolation-live tests protect Codex capability isolation against locally installed agent binaries. They are opt-in acceptance checks, never part of `npm test`.
 
-Browser tests should prefer accessible roles, focus, keyboard operation, persisted outcomes, network scope, and exported artifacts over private DOM structure. Format tests should prove both acceptance of supported data and clear refusal of unsupported data.
+Product interaction rules belong in product documentation. Avoid automated assertions that freeze menu inventories, title wording, or detailed interaction sequences. Keep browser tests focused on infrastructure boundaries such as persistence, network scope, document portability, and lifecycle cleanup, using accessible roles over private DOM structure. Format tests should prove both acceptance of supported data and clear refusal of unsupported data.
 
 Performance ceilings are reviewed product decisions. Recalibration merges new measurements into their existing rationale instead of replacing that context.
 

@@ -7,6 +7,7 @@ import { after } from "node:test";
 
 const root = path.resolve(new URL("../..", import.meta.url).pathname);
 const contextStores = new WeakMap();
+const managedBrowsers = new WeakSet();
 const fixtures = new Set();
 after(async () => { await Promise.all([...fixtures].map((fixture) => fixture.close())); });
 
@@ -23,9 +24,29 @@ export async function installStoreRoutes(context, existing = null) {
       headers: { ...request.headers(), host: new URL(fixture.bridge.url).host, authorization: `Bearer ${fixture.bridge.token}` } });
     await route.fulfill({ response });
   });
-  context.on("close", () => {
-    if (!existing) { fixtures.delete(fixture); void fixture.close(); }
-  });
+  const closeContext = context.close.bind(context);
+  let closing;
+  context.close = (options) => closing ??= (async () => {
+    // route.fetch uses this context's request client. Drain handlers before
+    // close disposes it, and keep the backend alive until forwarding finishes.
+    await context.unrouteAll({ behavior: "wait" });
+    await closeContext(options);
+    if (!existing) {
+      await fixture.close();
+      fixtures.delete(fixture);
+    }
+  })();
+  const browser = context.browser();
+  if (browser && !managedBrowsers.has(browser)) {
+    managedBrowsers.add(browser);
+    const closeBrowser = browser.close.bind(browser);
+    let closingBrowser;
+    browser.close = (options) => closingBrowser ??= (async () => {
+      // Browser.close otherwise bypasses the managed context cleanup above.
+      await Promise.all(browser.contexts().map((entry) => entry.close()));
+      await closeBrowser(options);
+    })();
+  }
   return fixture;
 }
 

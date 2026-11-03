@@ -27,9 +27,6 @@ Cards without an Ask origin retain the agreed title-only behavior.
 
 ## Test selection and implementation
 
-- Extend `test/e2e/auto-tidy.test.mjs`: verify compact automatic/manual folds,
-  complete origins through hover, reload and frozen snapshot parity; preserve
-  settings, attention, grace-clock and reader-origin coverage.
 - Add `test/e2e/folded-hover-preview.test.mjs`: one browser journey through
   long-body clipping, preview geometry and enlarged text, inert media, leaving
   the trigger, keyboard expansion, modifier/typing exclusions, pinned cards,

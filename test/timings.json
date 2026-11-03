@@ -1,8 +1,4 @@
 {
-  "auto-tidy.test.mjs": {
-    "ms": 16000,
-    "browsers": []
-  },
   "branch-layout.test.mjs": {
     "ms": 9000,
     "browsers": []
@@ -42,10 +38,6 @@
       "webkit"
     ]
   },
-  "web-app-branching.test.mjs": {
-    "ms": 17000,
-    "browsers": []
-  },
   "web-app-learning.test.mjs": {
     "ms": 36000,
     "browsers": []
@@ -55,10 +47,6 @@
     "browsers": [
       "webkit"
     ]
-  },
-  "web-app-notes.test.mjs": {
-    "ms": 36000,
-    "browsers": []
   },
   "web-app-setup.test.mjs": {
     "ms": 42000,

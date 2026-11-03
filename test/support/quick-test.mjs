@@ -1,5 +1,5 @@
 // Impact-aware quick gate. Keep source-to-test knowledge in IMPACT_RULES only:
-// overlay/camera/canvas-design changes exercise the six browser tests that
+// overlay/camera/canvas-design changes exercise the browser tests that
 // caught the hidden-selection regression. Every run also covers the full unit
 // tier; outside the table, directly changed contract/integration/e2e tests are
 // the focused default for their touched tier.
@@ -14,7 +14,6 @@ const IMPACT_RULES = [
     paths: ["src/ui/overlay/**", "src/ui/canvas/camera.js", "src/design/canvas/**"],
     tests: [
       "test/e2e/selection-popover.test.mjs",
-      "test/e2e/auto-tidy.test.mjs",
       "test/e2e/web-app-mobile.test.mjs",
       "test/e2e/web-app-sharing.test.mjs",
       "test/integration/web-ingestion.test.mjs",

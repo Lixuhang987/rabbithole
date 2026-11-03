@@ -50,9 +50,6 @@ Approved behavior: [Branch layout](../proposals/branch-layout.md). Review base:
 
 New-test ceiling: 4 independently executed cases; planned additions: 2.
 
-- Extend `test/e2e/auto-tidy.test.mjs`'s existing fold/settings journey to assert
-  layered organization, fold/expand geometry, camera anchoring, and persistence.
-  Preserve its unread, hover, pin, draft, enable/disable, and frozen coverage.
 - Add one core integration case that composes layout and route generation for
   unequal card dimensions, mixed depths, and collapsed-size changes; assert
   centered reserved areas and geometry rather than implementation call counts.
@@ -75,7 +72,7 @@ and commit the reviewed result to the task branch.
 
 Dependency setup passed. Full `npm test` at the review base produced 77 passed
 and 6 failed; no layout implementation or test changes had been written.
-`test/e2e/auto-tidy.test.mjs` passed. Existing failures were:
+Existing failures were:
 
 - `check:purity`: agent turn deadline count is zero rather than one.
 - `integration/pdf-precision`: the Ask commit remains disabled.

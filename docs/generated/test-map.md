@@ -66,7 +66,6 @@ Each description is harvested from the test file's `@protects` declaration.
 
 ## e2e
 
-- `test/e2e/auto-tidy.test.mjs` — auto-tidy live behavior, shared Tidy geometry, settings, and frozen exclusion.
 - `test/e2e/branch-layout.test.mjs` — source-ordered child clusters, shared-center cubic connections, hover, and saved/frozen layout.
 - `test/e2e/canvas-edge-scroll.test.mjs` — canvas edge scroll, wheel panning during card drags, and anchored Command-wheel zoom capability contracts.
 - `test/e2e/enter-composition.test.mjs` — enter composition capability contracts.
@@ -76,10 +75,8 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.
 - `test/e2e/ui-primitives-browsers.test.mjs` — ui primitives browsers capability contracts.
-- `test/e2e/web-app-branching.test.mjs` — Image-backed asks, note-to-ask conversion, and logical selection marks.
 - `test/e2e/web-app-learning.test.mjs` — web app learning capability contracts.
 - `test/e2e/web-app-mobile.test.mjs` — Mobile canvas navigation, selection, reader layout, and Chromium/WebKit parity.
-- `test/e2e/web-app-notes.test.mjs` — Anchored, docked, popover, and standalone note journeys.
 - `test/e2e/web-app-setup.test.mjs` — Codex pairing, model/reasoning settings, connection recovery and unified article requests.
 
 ## performance

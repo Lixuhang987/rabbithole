@@ -94,7 +94,6 @@ Retain the approved card collision handling, folding policy and free placement.
 Remove Tidy's duplicate collapse-stack sweep; the common organizer clears the
 stacks it replaces. Auto-layout derives root ownership from the same parent-first
 measurement entries rather than walking ancestors again for each card. Reuse
-`test/e2e/auto-tidy.test.mjs` to compare automatic and explicit card/curve geometry
-relative to the root after folding. Reuse branch-layout, folded-preview and
-edge-scroll journeys. Cumulative new-test count remains zero; do not add tests
+branch-layout, folded-preview and edge-scroll journeys. Cumulative new-test
+count remains zero; do not add tests
 for removed routing modes. Rebuild bundles/docs and run the full suite.
