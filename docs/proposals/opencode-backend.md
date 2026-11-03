@@ -1,6 +1,6 @@
 # OpenCode backend
 
-Status: accepted
+Status: shipped
 
 ## Confirmed intent
 

@@ -74,5 +74,10 @@ New independently executed cases planned: 2; cumulative added: 2; maximum: 4.
   User configuration/authentication bytes remain unchanged.
 - Browser setup covers backend switching and reasoning while retaining pairing,
   Codex generation and recovery. The first full suite passed all behavior tests;
-  one type declaration failed and was corrected. Final rerun and review follow.
+  one type declaration failed and was corrected.
+- Final committed-source `npm test`: 74 passed, 0 failed, 0 skipped. Build,
+  generated-doc and type checks pass. Installed OpenCode acceptance passes.
+- Standards review: 0 actionable findings. Spec review: the default-model
+  environment-substitution issue was fixed and verified against fake and
+  installed CLI seams; 0 unresolved findings.
 - The original checkout's unrelated prompt edit is excluded from this worktree.
