@@ -11,7 +11,7 @@ This is a usage inventory, not a promise that every variable is public configura
 | `OPENCODE_CONFIG` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_CONTENT` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_DIR` | `src/node/bridge/agents/opencode-config.js` |
-| `OPENCODE_DB` | `src/node/bridge/agents/opencode-config.js` |
+| `OPENCODE_DB` | `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/agents/opencode.js` |
 | `PATH` | `src/node/bridge/agents/isolation.js` |
 | `RABBITHOLE_BRIDGE_CODEX_BIN` | `src/node/bridge/agents/codex.js` |
 | `RABBITHOLE_BRIDGE_EGO_BIN` | `src/node/bridge/agents/ego-browser.js` |

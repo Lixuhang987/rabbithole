@@ -50,6 +50,7 @@ export class OpenCodeBackend {
     this.url = null;
     this.runtime = null;
     this.prepared = null;
+    this.defaultModel = "";
     this.startPromise = null;
     this.closed = false;
     this.turns = new Set();
@@ -117,7 +118,9 @@ export class OpenCodeBackend {
     if (!health.healthy || !version || Number(version[1]) < 19 || (Number(version[1]) === 19 && Number(version[2]) < 2)) {
       throw new BridgeError("OpenCode 1.19.2 or newer in the 1.x series is required.", "agent_configuration", 503);
     }
-    assertOpenCodeConfig(await this.request("/config"), this.prepared.config);
+    const effectiveConfig = await this.request("/config");
+    assertOpenCodeConfig(effectiveConfig, this.prepared.config);
+    this.defaultModel = effectiveConfig.model || "";
     const mcp = await this.request("/mcp");
     for (const name of Object.keys(this.prepared.config.mcp)) {
       if (mcp[name]?.status !== "connected") throw new BridgeError(`OpenCode could not connect to required integration ${name}.`, "agent_configuration", 503);
@@ -165,8 +168,7 @@ export class OpenCodeBackend {
           reasoning: { options: variants.length ? variants : [DEFAULT_VARIANT],
             default: variants.includes(configured) ? configured : variants[0] || DEFAULT_VARIANT } };
       }));
-    const configuredModel = this.prepared.defaultModel;
-    return models.sort((a, b) => a.id === configuredModel ? -1 : b.id === configuredModel ? 1 : 0);
+    return models.sort((a, b) => Number(b.id === this.defaultModel) - Number(a.id === this.defaultModel));
   }
 
   async generate({ model, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {

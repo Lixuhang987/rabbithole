@@ -88,7 +88,7 @@ export async function prepareOpenCode(env, directory) {
   const home = path.join(directory, "home");
   await Promise.all([fs.mkdir(path.join(configHome, "opencode"), { recursive: true, mode: 0o700 }), fs.mkdir(home, { mode: 0o700 })]);
   await fs.writeFile(path.join(configHome, "opencode/opencode.json"), JSON.stringify(config), { mode: 0o600 });
-  return { config, defaultModel: providers.model, permission, ego, env: { ...env,
+  return { config, permission, ego, env: { ...env,
     XDG_CONFIG_HOME: configHome, OPENCODE_CONFIG_DIR: path.join(configHome, "opencode"), OPENCODE_TEST_HOME: home,
     OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_CONTENT: undefined, OPENCODE_PERMISSION: undefined,
     OPENCODE_WORKSPACE_ID: undefined, OPENCODE_PURE: "true", OPENCODE_DISABLE_PROJECT_CONFIG: "true",

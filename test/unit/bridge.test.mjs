@@ -98,7 +98,7 @@ try {
   );
 
   let probeState = unavailableAgent("claude", "missing", "install");
-  let resolveCodex;
+  let resolveCodex = (_value) => {};
   const codexReady = new Promise((resolve) => { resolveCodex = resolve; });
   const store = new BridgeStateStore({
     version: "test",

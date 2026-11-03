@@ -15,7 +15,7 @@ const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.met
 const home = path.join(tmp, 'home');
 const configDir = path.join(home, '.config/opencode');
 await fs.mkdir(configDir, { recursive: true });
-const userConfig = '{ // personal settings\n "provider": {"test":{"options":{"baseURL":"http://provider.invalid"}}}, "plugin":["unrelated-plugin"], "instructions":["private.md"], "mcp":{"personal":{"type":"local","command":["never-start"]}}\n}';
+const userConfig = '{ // personal settings\n "model":"{env:RABBITHOLE_OPENCODE_MODEL}", "provider": {"test":{"options":{"baseURL":"http://provider.invalid"}}}, "plugin":["unrelated-plugin"], "instructions":["private.md"], "mcp":{"personal":{"type":"local","command":["never-start"]}}\n}';
 await fs.writeFile(path.join(configDir, 'opencode.jsonc'), userConfig);
 const skill = path.join(home, '.agents/skills/ego-browser/SKILL.md');
 await fs.mkdir(path.dirname(skill), { recursive: true });
@@ -25,7 +25,7 @@ const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.join(home, '.con
   RABBITHOLE_DIR: path.join(tmp, 'bridge'), RABBITHOLE_BRIDGE_CODEX_BIN: path.join(tmp, 'missing-codex'),
   RABBITHOLE_BRIDGE_OPENCODE_BIN: fixture('fake-opencode.mjs'), RABBITHOLE_BRIDGE_EGO_BIN: fixture('fake-ego-browser.mjs'),
   RABBITHOLE_BRIDGE_HAIKU_RAG_URL: 'http://127.0.0.1:8766/mcp', FAKE_OPENCODE_RECORD: record,
-  FAKE_OPENCODE_HISTORY: path.join(tmp, 'history.json') };
+  FAKE_OPENCODE_HISTORY: path.join(tmp, 'history.json'), RABBITHOLE_OPENCODE_MODEL: 'test/text' };
 /** @type {Awaited<ReturnType<typeof createBridge>>} */
 let bridge;
 const hosts = [];
@@ -51,10 +51,10 @@ try {
   const state = await start();
   const open = state.agents.find((agent) => agent.id === 'opencode');
   assert.equal(open?.state, 'ready');
-  assert.deepEqual(open.models.map((model) => model.id), ['test/vision', 'test/text']);
-  assert.equal(open.models[0].images, true);
-  assert.ok(open.models[0].reasoning.options.includes('max'));
-  assert.deepEqual(open.models[1].reasoning.options, ['default']);
+  assert.deepEqual(open.models.map((model) => model.id), ['test/text', 'test/vision']);
+  assert.equal(open.models.find((model) => model.id === 'test/vision').images, true);
+  assert.ok(open.models.find((model) => model.id === 'test/vision').reasoning.options.includes('max'));
+  assert.deepEqual(open.models.find((model) => model.id === 'test/text').reasoning.options, ['default']);
   const hole = createPendingHoleFromQuestion('root context');
   const host = hostFor(hole);
   host.startRootAnswer();

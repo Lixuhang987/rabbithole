@@ -47,9 +47,10 @@ assert.ok(address && typeof address !== 'string');
 await fs.mkdir(configRoot, { recursive: true });
 const configPath = path.join(configRoot, 'opencode.jsonc');
 const original = '// User-owned config must remain byte-identical\n' + JSON.stringify({
-  enabled_providers: ['fixture'], model: 'fixture/native-model',
+  enabled_providers: ['fixture'], model: '{env:RABBITHOLE_OPENCODE_MODEL}',
   provider: { fixture: { npm: '@ai-sdk/openai-compatible', name: 'Offline fixture', options: { baseURL: `http://127.0.0.1:${address.port}/v1` },
-    models: { 'native-model': { name: 'Native test', limit: { context: 128000, output: 4096 }, modalities: { input: ['text', 'image'], output: ['text'] }, variants: { high: {} } } } } },
+    models: { 'alternate-model': { name: 'Alternate', limit: { context: 128000, output: 4096 } },
+      'native-model': { name: 'Native test', limit: { context: 128000, output: 4096 }, modalities: { input: ['text', 'image'], output: ['text'] }, variants: { high: {} } } } } },
   plugin: ['unrelated-plugin-must-not-load'], instructions: ['private.md'],
   mcp: { personal: { type: 'local', command: ['personal-mcp-must-not-start'] } },
   agent: { personal: { prompt: 'PRIVATE_AGENT_INSTRUCTION', mode: 'primary' } },
@@ -72,7 +73,7 @@ const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.dirname(configRo
   OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_DIR: undefined, OPENCODE_CONFIG_CONTENT: undefined, OPENCODE_DB: undefined,
   RABBITHOLE_BRIDGE_OPENCODE_BIN: undefined,
   RABBITHOLE_BRIDGE_EGO_BIN: fileURLToPath(new URL('../integration/fixtures/fake-ego-browser.mjs', import.meta.url)),
-  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url };
+  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url, RABBITHOLE_OPENCODE_MODEL: 'fixture/native-model' };
 let backend = new OpenCodeBackend({ env });
 const generate = async (text, sourceSession = undefined) => {
   const chunks = [];
@@ -86,7 +87,7 @@ const generate = async (text, sourceSession = undefined) => {
 try {
   assert.ok(backend.executable, 'installed OpenCode is required for this opt-in acceptance test');
   const models = await backend.listModels();
-  assert.deepEqual(models.map((model) => model.id), ['fixture/native-model']);
+  assert.deepEqual(models.map((model) => model.id), ['fixture/native-model', 'fixture/alternate-model']);
   assert.equal(models[0].images, true);
   const root = await generate('LIVE-ROOT: use the browser and knowledge-base tools');
   assert.equal((await backend.request(`/session/${root.sessionId}/message`)).at(-1).info.variant, 'high');

@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 if (process.argv.includes('--version')) { console.log('1.19.2'); process.exit(0); }
 if (!process.argv.includes('serve')) process.exit(1);
 const config = JSON.parse(await fs.readFile(path.join(process.env.OPENCODE_CONFIG_DIR, 'opencode.json'), 'utf8'));
+if (config.model) config.model = config.model.replace(/\{env:([^}]+)\}/g, (_, name) => process.env[name] || '');
 const historyFile = process.env.FAKE_OPENCODE_HISTORY;
 const history = await fs.readFile(historyFile, 'utf8').then(JSON.parse, () => ({}));
 const streams = new Set();
