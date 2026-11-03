@@ -8,12 +8,14 @@ All generation entry surfaces converge on semantic task input through
 `/bridge/generate`. Backend, model and reasoning are explicit configuration.
 The frontend never builds system messages or serializes native conversation history.
 
-Codex is the implemented backend. Creates start persistent native sessions;
+Codex and OpenCode implement native sessions. Creates start persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no
 baseline: every Ask creates independently with the full readable body. Only a
 successful current completion binds the resulting session to its answer node.
 Unavailable or cross-backend history fails rather than being reconstructed.
-Claude Code and OpenCode adapters are TODOs.
+Claude Code is a TODO. OpenCode runs as a bridge-owned, authenticated loopback
+`opencode serve` child; its events provide text deltas while the final native
+assistant response establishes completion. Each backend retains its own history.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -28,9 +30,9 @@ backend execution. Reader and canvas are views of the same graph.
 
 Live canvas transport is in-page and explicitly injected; only persistence crosses
 the store HTTP interface. The public MCP host and HTTP canvas transport have been
-removed. Codex's bridge-owned Ego browser and haiku.rag knowledge-base tools
+removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
-Codex connects directly to haiku.rag over HTTP with a native-tool allowlist.
+both backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
 The general user skill catalog and user MCP servers remain disabled.
 
 Native histories and local node associations survive reopening. Portable files
@@ -39,7 +41,7 @@ needed assets/runtimes; live document assets load from authenticated bridge fetc
 and render through browser object URLs. Static runtimes load from the app's origin.
 
 The bridge is the sole document store. Pairing precedes library loading, while
-Codex login/model readiness gates generation only. Completed saves survive browser
+Backend authentication/model readiness gates generation only. Completed saves survive browser
 storage clearing and bridge replacement. The application assumes reliable local
 requests and one active editor per document; it has no offline document cache,
 automatic migration, retry queue, conflict handling or backup system.

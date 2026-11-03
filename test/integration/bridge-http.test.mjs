@@ -78,7 +78,7 @@ try {
   const stateResponse = await request('/bridge/events');
   const stateReader = stateResponse.body.getReader();
   const stateText = new TextDecoder().decode((await stateReader.read()).value);
-  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex']);
+  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex', 'opencode']);
   await stateReader.cancel();
 
   const large = 'ECHO_LARGE ' + '文'.repeat(6 * 1024 * 1024) + ' ARTICLE_TAIL';

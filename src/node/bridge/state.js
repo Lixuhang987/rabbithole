@@ -96,19 +96,16 @@ export class BridgeStateStore {
     if (this.closed) return this.value;
     if (this.refreshPromise) return this.refreshPromise;
     this.refreshPromise = Promise.all([
-      ...Object.values(this.backends).map((backend) => backend.probe()),
-    ]).then((agents) => {
-      const next = {
-        bridge: this.version,
-        instanceId: this.instanceId,
-        agents: agents.map(assertAgentState),
-      };
-      if (JSON.stringify(next) !== JSON.stringify(this.value)) {
-        this.value = next;
-        for (const listener of this.listeners) listener(next);
-      }
-      return this.value;
-    }).catch((error) => {
+      ...Object.entries(this.backends).map(async ([id, backend]) => {
+        const agent = assertAgentState(await backend.probe());
+        if (this.closed) return;
+        const next = { ...this.value, agents: this.value.agents.map((previous) => previous.id === id ? agent : previous) };
+        if (JSON.stringify(next) !== JSON.stringify(this.value)) {
+          this.value = next;
+          for (const listener of this.listeners) listener(next);
+        }
+      }),
+    ]).then(() => this.value).catch((error) => {
       this.logger?.warn?.(`Bridge state refresh failed (${error?.code || "turn_failed"})`);
       return this.value;
     }).finally(() => {

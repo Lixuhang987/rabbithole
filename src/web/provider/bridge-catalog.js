@@ -6,7 +6,7 @@ export function bridgeRootUrl(baseUrl) {
 }
 
 export const BRIDGE_COMMAND = "npx @shlokkhemani/rabbithole bridge";
-export const BRIDGE_DOWN_HEADING = "Use Codex on this computer.";
+export const BRIDGE_DOWN_HEADING = "Use a local coding agent.";
 export const BRIDGE_RECONNECT_INITIAL_MS = 1_000;
 export const BRIDGE_RECONNECT_MAX_MS = 15_000;
 export const BRIDGE_PING_INTERVAL_MS = 2_000;
@@ -15,8 +15,9 @@ export const BRIDGE_AGENT_COMMANDS = Object.freeze({
     login: "codex login",
     install: "npm install -g @openai/codex",
   }),
+  opencode: Object.freeze({ login: "opencode auth login", install: "npm install -g opencode-ai" }),
 });
-export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex" });
+export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex", opencode: "OpenCode" });
 
 export function nextBridgeReconnectDelay(currentDelay = 0) {
   const current = Number(currentDelay) || 0;
@@ -191,7 +192,7 @@ export function normalizeBridgeState(value) {
 }
 
 function normalizeAgent(agent) {
-  if (!agent || agent.id !== "codex") return null;
+  if (!agent || !Object.hasOwn(BRIDGE_AGENT_LABELS, agent.id)) return null;
   const state = ["starting", "missing", "signed_out", "ready", "error"].includes(agent.state)
     ? agent.state
     : "error";

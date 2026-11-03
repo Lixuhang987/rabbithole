@@ -6,29 +6,31 @@ An infinite canvas for learning. Start with a question or webpage, ask at any po
 
 ## Quick start
 
-Requires Node 18+, a browser, and an installed Codex CLI.
+Requires Node 18+, a browser, and an installed Codex or OpenCode CLI.
 
 ```bash
 npx @shlokkhemani/rabbithole bridge
 ```
 
-Open the private pairing link printed by the bridge. Choose a model and reasoning
+Open the private pairing link printed by the bridge. Choose a backend, model and reasoning
 in Model settings, then start with a question, URL, or pasted text.
 Keep the bridge running while using live documents.
 
-Codex uses its local provider configuration and authentication. Every generation
+Backends use local provider configuration and authentication. Every generation
 creates a persistent native session; questions on generated articles fork their
 source session independently. Every Ask on a webpage starts a new session with
 the readable article. Unavailable history fails explicitly.
 
 Documents and attachments live under `~/.rabbithole/` (`RABBITHOLE_DIR` overrides).
 After clearing browser data, pair again to reopen the same library. Existing
-browser-held documents are not migrated. Native history stays with Codex on this
+browser-held documents are not migrated. Native history stays with its backend on this
 computer. Exports and offline snapshots omit local session references. The bridge
 binds to loopback and requires pairing. There is no Rabbithole account or hosted
 document store.
 
-Claude Code and OpenCode execution are TODOs. Rabbithole's public MCP workflow and
+OpenCode requires version 1.19.2 or newer in the 1.x series; see
+[OpenCode setup](docs/deploy/opencode.md). Claude Code execution is a TODO.
+Rabbithole's public MCP workflow and
 direct model endpoints have been removed. This release has no settings or session
 reference migration.
 

@@ -2,7 +2,7 @@ import { loadSettings, saveSettings, subscribeSettings } from './settings.js';
 import { getGenerationSetupStatus } from './setup-readiness.js';
 import { createBridgeConnection } from './bridge-connection.js';
 import { bridgeAgent, bridgeModelsForAgent, consumeBridgeEvents, nextBridgeReconnectDelay, pingBridge, restartBridge,
-  pairingFromInput, reasoningLabel, BRIDGE_COMMAND, BRIDGE_PING_INTERVAL_MS } from '../provider/bridge-catalog.js';
+  pairingFromInput, reasoningLabel, BRIDGE_AGENT_LABELS, BRIDGE_COMMAND, BRIDGE_PING_INTERVAL_MS } from '../provider/bridge-catalog.js';
 import { escapeHtml } from '../../core/utils.js';
 import { iconSvg } from '../../core/html/icons.js';
 import { BUTTON_TAG } from '../../core/html/markup.js';
@@ -65,6 +65,7 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     if (!surface) return;
     const settings = loadSettings();
     const agent = bridgeAgent(state, settings.backend);
+    const label = BRIDGE_AGENT_LABELS[settings.backend] || settings.backend;
     const current = view === 'stream' ? agent?.state || 'error' : view;
     const key = JSON.stringify([settings, state, current, notice, restarting, !!readyCallback]);
     if (key === renderKey) return;
@@ -74,12 +75,12 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     const models = bridgeModelsForAgent(state, settings.backend);
     let body;
     if (current === 'ready') body = readyMarkup(settings, models);
-    else if (current === 'starting') body = '<div class="settings-section" role="status"><p>Connecting to Codex…</p></div>';
-    else if (['missing', 'signed_out', 'error'].includes(current)) body = `<div class="settings-section" role="status"><p>${current === 'missing' ? 'Install Codex to continue.' : current === 'signed_out' ? 'Sign in to Codex, or configure a provider in Codex.' : 'Codex is unavailable.'}</p>${agent?.detail ? `<p>${escapeHtml(agent.detail)}</p>` : ''}${commandMarkup(agent?.fix || BRIDGE_COMMAND)}</div>`;
+    else if (current === 'starting') body = `<div class="settings-section" role="status"><p>Connecting to ${escapeHtml(label)}…</p></div>`;
+    else if (['missing', 'signed_out', 'error'].includes(current)) body = `<div class="settings-section" role="status"><p>${escapeHtml(current === 'missing' ? `Install ${label} to continue.` : current === 'signed_out' ? `Sign in to ${label}, or configure a provider in ${label}.` : `${label} is unavailable.`)}</p>${agent?.detail ? `<p>${escapeHtml(agent.detail)}</p>` : ''}${commandMarkup(agent?.fix || BRIDGE_COMMAND)}</div>`;
     else body = pairingMarkup();
-    surface.innerHTML = `<section id="settings-panel"><div class="settings-section"><div class="settings-row"><span class="settings-label">Backend</span><strong>Codex</strong></div></div>
+    surface.innerHTML = `<section id="settings-panel"><div class="settings-section"><span id="backend-label" class="settings-label">Backend</span><div class="reasoning-choice" role="group" aria-labelledby="backend-label">${Object.entries(BRIDGE_AGENT_LABELS).map(([id, name]) => `<${BUTTON_TAG} type="button" data-backend="${id}" aria-pressed="${id === settings.backend}">${name}</button>`).join('')}</div></div>
       <div id="bridge-surface" class="bridge-surface" data-state="${escapeHtml(current)}">${body}</div>
-      <div class="settings-section"><div class="settings-row"><span class="switch-copy"><strong>Bridge connection</strong><small>Restart to load bridge updates and local Codex configuration.</small></span>${button('restart-bridge', restarting ? 'Restarting…' : 'Restart Bridge', `${restarting || current !== 'ready' ? 'disabled' : ''} ${restarting ? 'aria-busy="true"' : ''}`)}</div>
+      <div class="settings-section"><div class="settings-row"><span class="switch-copy"><strong>Bridge connection</strong><small>Restart to load bridge updates and local agent configuration.</small></span>${button('restart-bridge', restarting ? 'Restarting…' : 'Restart Bridge', `${restarting || view !== 'stream' ? 'disabled' : ''} ${restarting ? 'aria-busy="true"' : ''}`)}</div>
       <p id="bridge-restart-status" class="field-hint" role="status">${escapeHtml(notice)}</p></div></section>`;
     wireField(surface, { id: 'bridge-pairing-token' });
     const tokenInput = surface.querySelector('#bridge-pairing-token');
@@ -107,6 +108,13 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     });
     surface.querySelectorAll('[data-reasoning]').forEach((element) => element.addEventListener('click', () => {
       saveSettings({ ...loadSettings(), reasoning: element.dataset.reasoning });
+    }));
+    surface.querySelectorAll('[data-backend]').forEach((element) => element.addEventListener('click', () => {
+      const backend = element.dataset.backend;
+      if (backend === loadSettings().backend) return;
+      const model = bridgeModelsForAgent(state, backend)[0];
+      notice = '';
+      saveSettings({ ...loadSettings(), backend, model: model?.id || '', reasoning: model?.reasoning.default || '' });
     }));
     picker = wireCombobox(surface, { id: 'bridge-model', labelledBy: 'bridge-model-label', placeholder: 'Search models…', searchIconHtml: iconSvg('search', { size: 13 }), getValue: (model) => model.id,
       source: { load: async () => models, filter: (items, query) => items.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase())),

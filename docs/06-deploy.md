@@ -1,7 +1,7 @@
 # Deploy
 
 The browser app is static; documents and attachments live on disk behind the local
-bridge. Serving the app does not start the bridge: live document use and Codex
+bridge. Serving the app does not start the bridge: live document use and agent
 generation require a running bridge on the browser
 user's computer. A bridge on a remote site server cannot reach a visitor's CLI.
 
@@ -27,9 +27,10 @@ overlays execution isolation without editing user files, with
 [ego-browser](deploy/codex-ego-browser.md) and
 [haiku-rag](deploy/codex-haiku-rag.md) as explicitly selected capabilities. Restart Bridge
 in Model settings replaces the HTTP-serving bridge process, loading updated bridge
-source and Codex configuration. It retains pairing and refuses active generation.
+source and backend configuration. It retains pairing and refuses active generation.
 The CLI launcher keeps foreground and service-manager ownership across restarts.
-Claude Code and OpenCode execution remain TODOs.
+[OpenCode](deploy/opencode.md) reuses provider/authentication settings with the
+same bridge-owned capabilities. Claude Code execution remains a TODO.
 
 Background services need explicit CLI paths, provider credential variables and
 network/proxy environment. They do not inherit terminal exports. Exclude loopback
@@ -41,6 +42,6 @@ shared logs. Browser-origin changes require pairing again; the same bridge data
 directory exposes the same documents across allowed origins. Documents live under
 `documents/` and import assets under `staging/` in `RABBITHOLE_DIR` (default
 `~/.rabbithole/`); keep that directory persistent across service restarts.
-Native Codex history must remain reachable for saved generated articles to fork.
+Each backend's native history must remain reachable for saved articles to fork.
 
 See [generated commands](generated/commands.md) for executable checks.

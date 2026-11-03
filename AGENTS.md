@@ -1,15 +1,15 @@
 # Notes for agents developing Rabbithole
 
-Rabbithole is a browser document canvas with a paired local Codex bridge. The
+Rabbithole is a browser document canvas with a paired local agent bridge. The
 browser owns the active document graph; the bridge persists documents and assets
-on disk, and Codex owns native answer history. Read
+on disk, and each backend owns its native answer history. Read
 [Architecture](docs/02-architecture.md) before changing those boundaries and
 [Data contracts](docs/compatibility.md) before changing stored or portable data.
 
 - `src/core/`: host-independent document engine, rendering, artifacts, contracts.
 - `src/ui/`: browser runtime shared by live documents and frozen snapshots.
 - `src/web/`: browser host, native bridge provider, ingestion and HTTP store.
-- `src/node/bridge/`: authenticated loopback transport, document store and native Codex sessions.
+- `src/node/bridge/`: authenticated loopback transport, document store and native backend sessions.
 - `src/node/shared/`: Node helpers needed by the bridge and artifact tools.
 - `dist/`: committed browser bundles; regenerate after UI changes.
 
@@ -45,7 +45,7 @@ Bridge pairing data lives under `~/.rabbithole/`
   and the DOM.
 - All generation uses the semantic `/bridge/generate` contract. Creates and
   forks each own a new session; only completed current attempts bind articles.
-- Codex is the implemented backend. Claude Code and OpenCode are TODOs.
+- Codex and OpenCode implement native create/fork. Claude Code is a TODO.
 - This architecture removes compatibility execution and settings/reference
   migrations. Refuse future document formats clearly; never truncate them.
 - Keep credentials, pairing tokens and native session references out of portable

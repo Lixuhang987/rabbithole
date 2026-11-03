@@ -1,4 +1,4 @@
-/** @protects Codex pairing, model/reasoning settings, connection recovery and unified article requests. */
+/** @protects backend selection, pairing, model/reasoning settings, connection recovery and unified article requests. */
 import assert from 'node:assert/strict';
 import { bootWebApp } from '../support/web-app-harness.mjs';
 import { installBridgeFetchStub } from '../support/bridge-browser-fixture.mjs';
@@ -18,6 +18,15 @@ try {
   await page.waitForFunction(() => window.__bridgeStub.requests.some((request) => request.kind === 'events' && request.authorization === 'Bearer paired-token'));
   await page.evaluate((state) => window.__bridgeStub.push(state), MOCK_STATE);
   await page.waitForSelector('.bridge-surface[data-state="ready"] #bridge-model');
+  await page.evaluate((state) => window.__bridgeStub.push({ ...state, agents: [...state.agents,
+    { id: 'opencode', state: 'ready', models: [{ id: 'test/opencode', name: 'OpenCode Test', images: true,
+      reasoning: { options: ['default', 'max'], default: 'default' } }] }] }), MOCK_STATE);
+  await page.click('[data-backend="opencode"]');
+  await page.click('[data-reasoning="max"]');
+  const openSettings = await page.evaluate(() => JSON.parse(localStorage.getItem('rh-web-settings')));
+  assert.equal(openSettings.backend, 'opencode'); assert.equal(openSettings.model, 'test/opencode'); assert.equal(openSettings.reasoning, 'max');
+  assert.equal(openSettings.token, 'paired-token');
+  await page.click('[data-backend="codex"]');
   await page.click('[data-reasoning="high"]');
   let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('rh-web-settings')));
   assert.equal(stored.backend, 'codex'); assert.equal(stored.model, 'gpt-fake'); assert.equal(stored.reasoning, 'high');

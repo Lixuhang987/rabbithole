@@ -65,6 +65,7 @@
     "@modelcontextprotocol/sdk": "^1.12.1",
     "dompurify": "^3.4.11",
     "highlight.js": "^11.11.1",
+    "jsonc-parser": "^3.3.1",
     "katex": "^0.17.0",
     "marked": "^15.0.7",
     "zod": "^3.24.2"

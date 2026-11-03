@@ -98,6 +98,8 @@ try {
   );
 
   let probeState = unavailableAgent("claude", "missing", "install");
+  let resolveCodex;
+  const codexReady = new Promise((resolve) => { resolveCodex = resolve; });
   const store = new BridgeStateStore({
     version: "test",
     refreshMs: 60_000,
@@ -108,7 +110,7 @@ try {
       },
       codex: {
         initialState: () => startingAgent("codex", "Starting Codex"),
-        probe: async () => ready,
+        probe: async () => codexReady,
       },
     },
   });
@@ -119,13 +121,19 @@ try {
   assert.equal(store.value.agents.some((agent) => Object.hasOwn(agent, "fix")), false);
   let changes = 0;
   store.subscribe(() => { changes += 1; });
-  await store.refresh();
-  assert.equal(changes, 1);
-  await store.refresh();
-  assert.equal(changes, 1);
-  probeState = unavailableAgent("claude", "signed_out", "claude /login");
+  const firstUpdate = new Promise((resolve) => store.subscribe(resolve));
+  const refresh = store.refresh();
+  await firstUpdate;
+  assert.equal(store.value.agents[0].state, 'missing');
+  assert.equal(store.value.agents[1].state, 'starting', 'one pending backend does not block the other state');
+  resolveCodex(ready);
+  await refresh;
+  assert.equal(changes, 2);
   await store.refresh();
   assert.equal(changes, 2);
+  probeState = unavailableAgent("claude", "signed_out", "claude /login");
+  await store.refresh();
+  assert.equal(changes, 3);
   store.close();
 } finally {
   await fs.rm(temporaryRoot, { recursive: true, force: true });

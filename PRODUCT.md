@@ -36,7 +36,8 @@ fork the source conversation; questions on imported Markdown or PDF articles
 start fresh conversations. Native conversation history cannot cross backends.
 
 Readers choose a backend, model, and reasoning effort. Connection pairing is
-separate from model choice.
+separate from model choice. Codex and OpenCode are backend choices; see
+[OpenCode integration](docs/proposals/opencode-backend.md) for the latter's scope.
 
 Readers can stop generation of a new article or an answer to an article Ask,
 ending that attempt and retrying later. Failed attempts expose an explicit Retry

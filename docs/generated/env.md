@@ -7,14 +7,21 @@ This is a usage inventory, not a promise that every variable is public configura
 | Variable | Read by |
 | --- | --- |
 | `CODEX_HOME` | `src/node/bridge/agents/codex.js` |
-| `HOME` | `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/token.js` |
+| `HOME` | `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
+| `OPENCODE_CONFIG` | `src/node/bridge/agents/opencode-config.js` |
+| `OPENCODE_CONFIG_CONTENT` | `src/node/bridge/agents/opencode-config.js` |
+| `OPENCODE_CONFIG_DIR` | `src/node/bridge/agents/opencode-config.js` |
+| `OPENCODE_DB` | `src/node/bridge/agents/opencode-config.js` |
 | `PATH` | `src/node/bridge/agents/isolation.js` |
 | `RABBITHOLE_BRIDGE_CODEX_BIN` | `src/node/bridge/agents/codex.js` |
 | `RABBITHOLE_BRIDGE_EGO_BIN` | `src/node/bridge/agents/ego-browser.js` |
 | `RABBITHOLE_BRIDGE_EGO_SKILL` | `src/node/bridge/agents/ego-browser.js` |
 | `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED` | `src/node/bridge/config.js` |
 | `RABBITHOLE_BRIDGE_HAIKU_RAG_URL` | `src/node/bridge/agents/haiku-rag.js`, `src/node/bridge/config.js` |
+| `RABBITHOLE_BRIDGE_OPENCODE_BIN` | `src/node/bridge/agents/opencode.js` |
 | `RABBITHOLE_DEV` | `src/node/shared/source-reader.js` |
 | `RABBITHOLE_DIR` | `src/node/bridge/token.js` |
 | `RABBITHOLE_NO_BROWSER` | `src/node/shared/process.js` |
 | `RABBITHOLE_PROXY_URL` | `build.mjs` |
+| `XDG_CONFIG_HOME` | `src/node/bridge/agents/opencode-config.js` |
+| `XDG_DATA_HOME` | `src/node/bridge/agents/opencode-config.js` |

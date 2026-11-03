@@ -62,6 +62,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
 - `test/integration/mermaid-rendering.test.mjs` — mermaid rendering capability contracts.
+- `test/integration/opencode-backend.test.mjs` — OpenCode article generation, streaming, independent native forks and lifecycle through the real bridge.
 - `test/integration/url-ingestion.test.mjs` — URL article ingestion, relay fallback, and readable errors.
 
 ## e2e
@@ -77,7 +78,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/ui-primitives-browsers.test.mjs` — ui primitives browsers capability contracts.
 - `test/e2e/web-app-learning.test.mjs` — web app learning capability contracts.
 - `test/e2e/web-app-mobile.test.mjs` — Mobile canvas navigation, selection, reader layout, and Chromium/WebKit parity.
-- `test/e2e/web-app-setup.test.mjs` — Codex pairing, model/reasoning settings, connection recovery and unified article requests.
+- `test/e2e/web-app-setup.test.mjs` — backend selection, pairing, model/reasoning settings, connection recovery and unified article requests.
 
 ## performance
 
@@ -90,4 +91,5 @@ _No tests in this tier._
 ## isolation-live
 
 - `test/isolation-live/codex-isolation.test.mjs` — codex isolation capability contracts.
+- `test/isolation-live/opencode-isolation.test.mjs` — installed OpenCode streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
 

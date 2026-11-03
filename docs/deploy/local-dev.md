@@ -1,7 +1,7 @@
-# Local development and Codex bridge
+# Local development and agent bridge
 
 This installation uses `npm run dev` for the frontend and the existing launchd
-bridge service for persistence and Codex. For deployment boundaries, see
+bridge service for persistence and generation. For deployment boundaries, see
 [Deploy](../06-deploy.md).
 
 ## Run the frontend
@@ -56,11 +56,11 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.rabbithole.bridg
 Open Model settings, paste the pairing link or token, and click Connect. For this
 installation, copy the token with `cat ~/.rabbithole/bridge-token | pbcopy`.
 Pairing is separate from Codex authentication; providers requiring login use
-`codex login`. Codex inherits provider/search configuration subject to
-[bridge isolation](codex-ego-browser.md).
+`codex login` or `opencode auth login`. Choose the backend in Model settings.
+See [Codex isolation](codex-ego-browser.md) and [OpenCode setup](opencode.md).
 
 Ordinary restarts retain pairing and disk documents under `~/.rabbithole/`.
-`--new-token` invalidates pairings. Preserve that data directory and native Codex
+`--new-token` invalidates pairings. Preserve that data directory and native backend
 history. The private log `~/.rabbithole/bridge-launchd.log` contains the pairing
 token; redact it before sharing.
 
@@ -69,7 +69,7 @@ curl --noproxy '*' -I http://localhost:3000/
 curl --noproxy '*' -fsS http://127.0.0.1:41414/bridge/ping
 ```
 
-Confirm Connected and Codex Ready in the browser. An actual answer requiring
+Confirm Connected and the selected backend is ready in the browser. An actual answer requiring
 current information verifies backend/search connectivity; HTTP health and model
 listing alone do not. If answers time out, check the managed bridge's proxy and
 credential environment. If backend behavior is old, restart the bridge.

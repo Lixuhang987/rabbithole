@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { CodexBackend } from "./agents/codex.js";
+import { OpenCodeBackend } from "./agents/opencode.js";
 import { applyCors, isAllowedOrigin } from "./cors.js";
 import { openEventStream } from "./events.js";
 import {
@@ -101,7 +102,7 @@ export async function createBridge({
 
   const state = new BridgeStateStore({
     version,
-    backends: { codex },
+    backends: { codex, opencode: new OpenCodeBackend({ env: bridgeConfigEnv(config, env) }) },
     logger,
     ...(stateRefreshMs ? { refreshMs: stateRefreshMs } : {}),
   });
@@ -132,9 +133,10 @@ export async function createBridge({
     }
   }
 
-  async function models() {
+  async function models(backend = "codex") {
     assertAvailable();
-    return codex.listModels();
+    if (!Object.hasOwn(state.backends, backend)) throw new BridgeError("This backend is not implemented.", "backend_unavailable", 400);
+    return state.backends[backend].listModels();
   }
 
   async function handleGenerate(req, res, body) {
@@ -275,7 +277,7 @@ export async function createBridge({
         openEventStream(req, res, state);
       } else if (req.method === "GET" && url.pathname === "/bridge/models") {
         sendJson(res, 200, {
-          models: await models(),
+          models: await models(url.searchParams.get("backend") || "codex"),
         });
       } else if (req.method === "POST" && url.pathname === "/bridge/restart") {
         await requestRestart(res);
@@ -337,7 +339,7 @@ export async function createBridge({
       503
     );
     for (const controller of activeControllers) controller.abort(shutdownError);
-    await Promise.allSettled([codex.close()]);
+    await Promise.allSettled(Object.values(state.backends).map((backend) => backend.close()));
     if (server.listening) {
       await new Promise((resolve) => closeServerGracefully(server, { onClosed: () => resolve(undefined) }));
     }

@@ -74,7 +74,6 @@ function consumeInitialBridgePairing() {
   const paired = loadSettings();
   saveSettings({
     ...paired,
-    backend: "codex",
     token: pairing.token,
     ...(pairing.port ? { base_url: `http://127.0.0.1:${pairing.port}` } : {}),
   });
@@ -450,7 +449,7 @@ async function beginBridgePairingSetup() {
   controller.beginPairingSetup({
     trigger,
     onComplete: () => {
-      showToast({ message: "Connected — answers come from Codex." });
+      showToast({ message: "Connected — your local agent is ready." });
     },
   });
 }
@@ -986,7 +985,7 @@ function providerForSettings(settings) {
 }
 
 function providerRequiredErrorForSettings(_settings) {
-  return { message: "Connect Codex and choose a model to keep asking.", code: "bridge_unpaired" };
+  return { message: "Connect the bridge and choose a model to keep asking.", code: "bridge_unpaired" };
 }
 
 async function handleBranchAuthRequired({ error }) {
@@ -1004,7 +1003,7 @@ async function handleBranchProviderFailure({ node, error, retry }) {
       onAction: async () => (await loadSettingsController()).recoverBridge({ trigger: document.getElementById("t-settings") }) });
     return;
   }
-  showToast({ message: error?.message || "Codex stopped responding.", actionLabel: "Retry", timeoutMs: 10000,
+  showToast({ message: error?.message || "The local agent stopped responding.", actionLabel: "Retry", timeoutMs: 10000,
     onAction: () => retryBranch(node, retry) });
 }
 
