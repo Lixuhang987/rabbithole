@@ -74,6 +74,13 @@ async function launchArgs(executable, { env, cwd, egoBrowser, haikuRag }) {
 
 function turnError(value) {
   const text = typeof value === "string" ? value : value?.message || "";
+  if (/required MCP servers failed to initialize:[\s\S]*\brabbithole_haiku_rag_*\b/i.test(text)) {
+    return new BridgeError(
+      "haiku.rag is enabled, but its MCP service could not start or connect. Start the configured knowledge-base service, or disable haiku.rag in Settings → Integrations.",
+      "turn_failed",
+      503
+    );
+  }
   if (/401|unauthori[sz]ed|not logged in|authentication|api key/i.test(text)) {
     return new BridgeError(
       "Codex is signed out. Run `codex login` and try again.",

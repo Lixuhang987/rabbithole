@@ -102,6 +102,7 @@ function complete(threadId, turnId) {
 }
 
 let input = "";
+let requiredMcpFailed = false;
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
   input += chunk;
@@ -110,6 +111,12 @@ process.stdin.on("data", (chunk) => {
   for (const line of lines) {
     if (!line.trim()) continue;
     const { id, method, params = {} } = JSON.parse(line);
+    if (["thread/start", "thread/fork"].includes(method) && process.env.FAKE_CODEX_REQUIRED_MCP_FAIL_ONCE === "1" && !requiredMcpFailed) {
+      requiredMcpFailed = true;
+      recordProtocol(method, params, undefined);
+      emit({ id, error: { code: -32603, message: "error creating thread: Fatal error: Failed to initialize session: required MCP servers failed to initialize: rabbithole_haiku_rag: handshaking with MCP server failed: error sending request for url (http://127.0.0.1:8766/mcp)" } });
+      continue;
+    }
     if (method === "initialize") {
       emit({ id, result: { userAgent: "codex-cli 0.144.0-fake" } });
     } else if (method === "initialized") {

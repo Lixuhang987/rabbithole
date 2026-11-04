@@ -1,4 +1,4 @@
-/** @protects native bridge search failures, cancellation, concurrency and backend availability. */
+/** @protects native bridge search failures, required MCP recovery, cancellation, concurrency and backend availability. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -22,6 +22,7 @@ async function waitForFile(file, predicate) {
 }
 let bridge;
 let signedOutBridge;
+let integrationBridge;
 try {
   bridge = await createBridge({ port: 0, env, stateRefreshMs: 60000 });
   await bridge.start(); await bridge.refreshState();
@@ -55,5 +56,19 @@ try {
   const state = JSON.parse(new TextDecoder().decode(first.value).split('\n')[0].slice(6));
   assert.equal(state.agents[0].state, 'signed_out');
   assert.equal(state.agents[0].fix, 'codex login');
+  const integrationProtocol = path.join(temporary, 'integration-protocol');
+  integrationBridge = await createBridge({ port: 0, env: { ...env, RABBITHOLE_DIR: path.join(temporary, 'integration'),
+    RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED: 'true', FAKE_CODEX_REQUIRED_MCP_FAIL_ONCE: '1', FAKE_CODEX_PROTOCOL_RECORD: integrationProtocol }, stateRefreshMs: 60000 });
+  await integrationBridge.start(); await integrationBridge.refreshState();
+  const integrationSettings = { backend: 'codex', base_url: integrationBridge.url, token: integrationBridge.token, model: 'gpt-fake', reasoning: 'low' };
+  const catalog = await fetch(`${integrationBridge.url}/bridge/models`, { headers: { Authorization: `Bearer ${integrationBridge.token}` } });
+  assert.equal(catalog.status, 200, 'model readiness alone does not prove required MCP readiness');
+  const withIntegration = createProvider(integrationSettings);
+  await assert.rejects(collect(withIntegration.authorExplainer({ question: 'A question while the knowledge base is unavailable' })),
+    (/** @type {any} */ error) => error.status === 503 && error.code === 'turn_failed' && /haiku\.rag/.test(error.message) && /Settings.*Integrations/.test(error.message));
+  const blocked = (await fs.readFile(integrationProtocol, 'utf8')).trim().split('\n').map((line) => JSON.parse(line));
+  assert.ok(blocked.some((call) => call.method === 'thread/start'));
+  assert.equal(blocked.some((call) => call.method === 'turn/start'), false, 'required MCP failure happens before the model request');
+  assert.equal((await collect(withIntegration.authorExplainer({ question: 'Retry after the service recovers', nodeId: 'recovered' }))).at(-1).type, 'conversation');
   console.log('ok native bridge: search failure, interruption, concurrency and signed-out state');
-} finally { await Promise.allSettled([bridge?.close(), signedOutBridge?.close()]); await fs.rm(temporary, { recursive: true, force: true }); }
+} finally { await Promise.allSettled([bridge?.close(), signedOutBridge?.close(), integrationBridge?.close()]); await fs.rm(temporary, { recursive: true, force: true }); }

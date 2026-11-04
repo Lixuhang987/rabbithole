@@ -13,6 +13,7 @@ import {
   codexIsolationArgs,
 } from "../../src/node/bridge/agents/codex.js";
 import { resolveExecutable } from "../../src/node/bridge/agents/isolation.js";
+import { BridgeError } from "../../src/node/bridge/errors.js";
 import { assertNoDeletedSubscriptionMechanisms } from "../support/subscription-source-guard.mjs";
 import { createHaikuFixture, haikuImage } from "../integration/fixtures/haiku-rag.mjs";
 
@@ -363,9 +364,9 @@ try {
     await appServer.ensureStarted();
     await appServer.turn({ model: "rabbithole-isolation-model", input: [{ type: "text", text: "Read a chapter from the unavailable knowledge base." }],
       instructions: "Reply directly.", reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {} });
-  });
+  }, (error) => error instanceof BridgeError && error.code === "turn_failed" && error.statusCode === 503 && /haiku\.rag/.test(error.message) && /Settings.*Integrations/.test(error.message));
   await appServer.close();
-  process.stdout.write("haiku.rag: an unavailable required HTTP service refuses generation\n");
+  process.stdout.write("haiku.rag: an unavailable required HTTP service reports the integration recovery action\n");
 
   const started = process.hrtime.bigint();
   const mcp = await execFileAsync(executable, ["mcp", ...codexIsolationArgs(), "-c", 'mcp_servers={"user_server"={enabled=false}}', "list", "--json"], {

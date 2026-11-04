@@ -21,6 +21,10 @@ enable flag. Without a saved switch, an explicit enable flag or service URL opts
 in; with neither configured the integration is off. Explicit false always wins
 over a URL. An enabled service is required: connection failures are reported by
 Codex rather than silently substituting another knowledge source.
+Initialization happens before the first model request. If the service cannot
+connect, generation returns HTTP 503 with a haiku.rag recovery message even when
+model discovery succeeds. Start the configured service, or turn off the
+integration explicitly in Settings → Integrations before retrying.
 
 Set these in the **bridge process environment** for service configuration:
 
