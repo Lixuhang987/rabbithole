@@ -26,6 +26,17 @@ try {
   const openSettings = await page.evaluate(() => JSON.parse(localStorage.getItem('rh-web-settings')));
   assert.equal(openSettings.backend, 'opencode'); assert.equal(openSettings.model, 'test/opencode'); assert.equal(openSettings.reasoning, 'max');
   assert.equal(openSettings.token, 'paired-token');
+  await page.evaluate((state) => window.__bridgeStub.push({ ...state, agents: [...state.agents,
+    { id: 'copilot', state: 'ready', models: [{ id: 'auto', name: 'Auto', images: false,
+      reasoning: { options: ['default'], default: 'default' } }, { id: 'copilot-vision', name: 'Copilot Vision', images: true,
+      reasoning: { options: ['low', 'high'], default: 'low' } }] }] }), MOCK_STATE);
+  await page.click('[data-backend="copilot"]');
+  assert.equal(await page.locator('#bridge-model').innerText(), 'Auto');
+  await page.click('#bridge-model'); await page.click('.model-option[data-value="copilot-vision"]');
+  await page.click('[data-reasoning="high"]');
+  const copilotSettings = await page.evaluate(() => JSON.parse(localStorage.getItem('rh-web-settings')));
+  assert.equal(copilotSettings.backend, 'copilot'); assert.equal(copilotSettings.model, 'copilot-vision');
+  assert.equal(copilotSettings.reasoning, 'high'); assert.equal(copilotSettings.token, 'paired-token');
   await page.click('[data-backend="codex"]');
   await page.click('[data-reasoning="high"]');
   let stored = await page.evaluate(() => JSON.parse(localStorage.getItem('rh-web-settings')));

@@ -6,7 +6,7 @@ An infinite canvas for learning. Start with a question or webpage, ask at any po
 
 ## Quick start
 
-Requires Node 18+, a browser, and an installed Codex or OpenCode CLI.
+Requires Node 18+, a browser, and an installed Codex, OpenCode or GitHub Copilot CLI.
 
 ```bash
 npx @shlokkhemani/rabbithole bridge

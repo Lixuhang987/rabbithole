@@ -56,8 +56,8 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.rabbithole.bridg
 Open Model settings, paste the pairing link or token, and click Connect. For this
 installation, copy the token with `cat ~/.rabbithole/bridge-token | pbcopy`.
 Pairing is separate from Codex authentication; providers requiring login use
-`codex login` or `opencode auth login`. Choose the backend in Model settings.
-See [Codex isolation](codex-ego-browser.md) and [OpenCode setup](opencode.md).
+`codex login`, `opencode auth login` or `copilot login`. Choose the backend in Model settings.
+See [Codex isolation](codex-ego-browser.md) and [OpenCode setup](opencode.md), and [Copilot setup](copilot.md).
 
 Ordinary restarts retain pairing and disk documents under `~/.rabbithole/`.
 `--new-token` invalidates pairings. Preserve that data directory and native backend

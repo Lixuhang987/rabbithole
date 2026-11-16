@@ -17,7 +17,7 @@ function fields(value, allowed) {
 export function generationRequest(body) {
   if (!object(body)) invalid('Request must be a JSON object.');
   fields(body, ['backend', 'model', 'reasoning', 'sourceSession', 'input']);
-  if (!['codex', 'opencode'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
+  if (!['codex', 'opencode', 'copilot'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
   string(body.model, 'model', true);
   string(body.reasoning, 'reasoning');
   let sourceSession;

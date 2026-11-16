@@ -100,7 +100,10 @@ async function run(command, args) {
         cwd: rootDir,
         env: { ...process.env, RABBITHOLE_DIR: storeDir,
           // Deterministic tiers never discover a developer's installed agent.
-          ...(options.tier !== "isolation-live" ? { RABBITHOLE_BRIDGE_OPENCODE_BIN: process.env.RABBITHOLE_BRIDGE_OPENCODE_BIN || path.join(storeDir, "missing-opencode") } : {}) },
+          ...(options.tier !== "isolation-live" ? {
+            RABBITHOLE_BRIDGE_COPILOT_BIN: process.env.RABBITHOLE_BRIDGE_COPILOT_BIN || path.join(storeDir, "missing-copilot"),
+            RABBITHOLE_BRIDGE_OPENCODE_BIN: process.env.RABBITHOLE_BRIDGE_OPENCODE_BIN || path.join(storeDir, "missing-opencode"),
+          } : {}) },
         stdio: "inherit",
       });
       child.once("error", (error) => {

@@ -8,14 +8,16 @@ All generation entry surfaces converge on semantic task input through
 `/bridge/generate`. Backend, model and reasoning are explicit configuration.
 The frontend never builds system messages or serializes native conversation history.
 
-Codex and OpenCode implement native sessions. Creates start persistent sessions;
+Codex, OpenCode and GitHub Copilot CLI implement native sessions. Creates start
+persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no
 baseline: every Ask creates independently with the full readable body. Only a
 successful current completion binds the resulting session to its answer node.
 Unavailable or cross-backend history fails rather than being reconstructed.
 Claude Code is a TODO. OpenCode runs as a bridge-owned, authenticated loopback
 `opencode serve` child; its events provide text deltas while the final native
-assistant response establishes completion. Each backend retains its own history.
+assistant response establishes completion. Copilot runs as a bridge-owned stdio
+JSON-RPC child, using native create/fork and explicit turn completion. Each backend retains its own history.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -32,7 +34,7 @@ Live canvas transport is in-page and explicitly injected; only persistence cross
 the store HTTP interface. The public MCP host and HTTP canvas transport have been
 removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
-both backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
+all backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
 The general user skill catalog and user MCP servers remain disabled.
 
 Native histories and local node associations survive reopening. Portable files

@@ -30,7 +30,8 @@ in Model settings replaces the HTTP-serving bridge process, loading updated brid
 source and backend configuration. It retains pairing and refuses active generation.
 The CLI launcher keeps foreground and service-manager ownership across restarts.
 [OpenCode](deploy/opencode.md) reuses provider/authentication settings with the
-same bridge-owned capabilities. Claude Code execution remains a TODO.
+same bridge-owned capabilities. [GitHub Copilot CLI](deploy/copilot.md) reuses
+local login through native JSON-RPC sessions. Claude Code execution remains a TODO.
 
 Background services need explicit CLI paths, provider credential variables and
 network/proxy environment. They do not inherit terminal exports. Exclude loopback

@@ -11,13 +11,14 @@ export const BRIDGE_RECONNECT_INITIAL_MS = 1_000;
 export const BRIDGE_RECONNECT_MAX_MS = 15_000;
 export const BRIDGE_PING_INTERVAL_MS = 2_000;
 export const BRIDGE_AGENT_COMMANDS = Object.freeze({
+  copilot: Object.freeze({ login: "copilot login", install: "npm install -g @github/copilot" }),
   codex: Object.freeze({
     login: "codex login",
     install: "npm install -g @openai/codex",
   }),
   opencode: Object.freeze({ login: "opencode auth login", install: "npm install -g opencode-ai" }),
 });
-export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex", opencode: "OpenCode" });
+export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot CLI" });
 
 export function nextBridgeReconnectDelay(currentDelay = 0) {
   const current = Number(currentDelay) || 0;

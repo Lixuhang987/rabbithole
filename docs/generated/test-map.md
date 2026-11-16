@@ -58,6 +58,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/codex-cache-proxy.test.mjs` — private Codex cache affinity transport, streaming and lifecycle.
 - `test/integration/codex-ego-browser.test.mjs` — the Codex ego-browser skill's executable MCP adapter and reference/image round trips.
 - `test/integration/codex-haiku-rag.test.mjs` — direct haiku.rag HTTP MCP configuration, native tool allowlisting and skill-independent create/fork execution.
+- `test/integration/copilot-backend.test.mjs` — Copilot article generation, streaming, independent native forks and lifecycle through the real bridge.
 - `test/integration/dev-server.test.mjs` — local frontend development serves complete builds and reloads after source edits and build recovery.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
@@ -91,5 +92,6 @@ _No tests in this tier._
 ## isolation-live
 
 - `test/isolation-live/codex-isolation.test.mjs` — codex isolation capability contracts.
+- `test/isolation-live/copilot-isolation.test.mjs` — installed Copilot streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
 - `test/isolation-live/opencode-isolation.test.mjs` — installed OpenCode streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
 

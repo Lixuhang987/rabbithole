@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { CodexBackend } from "./agents/codex.js";
+import { CopilotBackend } from "./agents/copilot.js";
 import { OpenCodeBackend } from "./agents/opencode.js";
 import { applyCors, isAllowedOrigin } from "./cors.js";
 import { openEventStream } from "./events.js";
@@ -102,7 +103,9 @@ export async function createBridge({
 
   const state = new BridgeStateStore({
     version,
-    backends: { codex, opencode: new OpenCodeBackend({ env: bridgeConfigEnv(config, env) }) },
+    backends: { codex,
+      opencode: new OpenCodeBackend({ env: bridgeConfigEnv(config, env) }),
+      copilot: new CopilotBackend({ env: bridgeConfigEnv(config, env) }) },
     logger,
     ...(stateRefreshMs ? { refreshMs: stateRefreshMs } : {}),
   });

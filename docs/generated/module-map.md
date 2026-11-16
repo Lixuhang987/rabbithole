@@ -66,6 +66,9 @@ This inventory is derived from the source tree.
 - `src/node/bridge/agents/codex-cache-proxy.js`
 - `src/node/bridge/agents/codex-search.js`
 - `src/node/bridge/agents/codex.js`
+- `src/node/bridge/agents/copilot-config.js`
+- `src/node/bridge/agents/copilot-rpc.js`
+- `src/node/bridge/agents/copilot.js`
 - `src/node/bridge/agents/ego-browser-mcp.js`
 - `src/node/bridge/agents/ego-browser.js`
 - `src/node/bridge/agents/haiku-rag.js`

@@ -7,13 +7,30 @@ This is a usage inventory, not a promise that every variable is public configura
 | Variable | Read by |
 | --- | --- |
 | `CODEX_HOME` | `src/node/bridge/agents/codex.js` |
-| `HOME` | `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
+| `COPILOT_HOME` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_MODEL` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_API_KEY` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_API_KEY_COMMAND` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_AZURE_API_VERSION` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_BASE_URL` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_BEARER_TOKEN` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_HEADERS` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_MAX_OUTPUT_TOKENS` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_MAX_PROMPT_TOKENS` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_MODEL_ID` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_TRANSPORT` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_TYPE` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_VISION` | `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/copilot.js` |
+| `COPILOT_PROVIDER_WIRE_API` | `src/node/bridge/agents/copilot-config.js` |
+| `COPILOT_PROVIDER_WIRE_MODEL` | `src/node/bridge/agents/copilot-config.js` |
+| `HOME` | `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
 | `OPENCODE_CONFIG` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_CONTENT` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_DIR` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_DB` | `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/agents/opencode.js` |
 | `PATH` | `src/node/bridge/agents/isolation.js` |
 | `RABBITHOLE_BRIDGE_CODEX_BIN` | `src/node/bridge/agents/codex.js` |
+| `RABBITHOLE_BRIDGE_COPILOT_BIN` | `src/node/bridge/agents/copilot.js` |
 | `RABBITHOLE_BRIDGE_EGO_BIN` | `src/node/bridge/agents/ego-browser.js` |
 | `RABBITHOLE_BRIDGE_EGO_SKILL` | `src/node/bridge/agents/ego-browser.js` |
 | `RABBITHOLE_BRIDGE_HAIKU_RAG_ENABLED` | `src/node/bridge/config.js` |
