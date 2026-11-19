@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { iconSvg } from "../src/core/html/icons.js";
+import { DOCUMENT_IMAGE_PREFIX } from "../src/core/document-image-path.js";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const webDist = path.join(rootDir, "web/dist");
@@ -27,7 +28,7 @@ await assertFile(path.join(webDist, "favicon.svg"), "web/dist/favicon.svg");
 
 await fs.rm(publishDir, { recursive: true, force: true });
 await fs.mkdir(publishDir, { recursive: true });
-await copyContents(webDist, publishDir);
+await copyContents(webDist, publishDir, DOCUMENT_IMAGE_PREFIX.slice(1, -1));
 await fs.mkdir(path.join(publishDir, "about"), { recursive: true });
 await copyContents(aboutSourceDir, path.join(publishDir, "about"));
 await injectAboutIcons(path.join(publishDir, "about", "index.html"));
@@ -66,9 +67,9 @@ function run(command, args, options = {}) {
   }
 }
 
-async function copyContents(sourceDir, targetDir) {
+async function copyContents(sourceDir, targetDir, exclude = "") {
   const entries = await fs.readdir(sourceDir, { withFileTypes: true });
-  await Promise.all(entries.map((entry) => fs.cp(path.join(sourceDir, entry.name), path.join(targetDir, entry.name), {
+  await Promise.all(entries.filter((entry) => entry.name !== exclude).map((entry) => fs.cp(path.join(sourceDir, entry.name), path.join(targetDir, entry.name), {
       recursive: true,
       force: true,
       errorOnExist: false,

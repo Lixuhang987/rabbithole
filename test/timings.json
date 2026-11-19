@@ -19,6 +19,10 @@
     "ms": 4500,
     "browsers": []
   },
+  "local-document-import.test.mjs": {
+    "ms": 7800,
+    "browsers": []
+  },
   "reactions.test.mjs": {
     "ms": 1800,
     "browsers": []

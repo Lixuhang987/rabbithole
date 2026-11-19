@@ -5,6 +5,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDocumentImagePath } from "../src/core/document-image-path.js";
+import { documentImageDirectory, readDocumentImage } from "../src/node/shared/document-images.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const reloadScript = `const initial = document.currentScript.dataset.build;
@@ -26,9 +28,9 @@ const contentTypes = {
 
 /**
  * Keep the bridge independent: this server owns only temporary frontend builds.
- * @param {{rootDir?: string, port?: number, pollInterval?: number, log?: (message: string) => void}} [options]
+ * @param {{rootDir?: string, imageRoot?: string, port?: number, pollInterval?: number, log?: (message: string) => void}} [options]
  */
-export async function startDevServer({ rootDir = projectRoot, port = 3000, pollInterval = 300, log = (message) => process.stderr.write(`${message}\n`) } = {}) {
+export async function startDevServer({ rootDir = projectRoot, imageRoot = documentImageDirectory(), port = 3000, pollInterval = 300, log = (message) => process.stderr.write(`${message}\n`) } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-dev-"));
   let files = new Map();
   const instance = randomUUID();
@@ -40,12 +42,22 @@ export async function startDevServer({ rootDir = projectRoot, port = 3000, pollI
   let building;
   let polling;
   const clients = new Set();
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     const allowedHosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
     if (!allowedHosts.has(req.headers.host)) return res.writeHead(403).end("Forbidden host");
     if (req.method !== "GET" && req.method !== "HEAD") return res.writeHead(405, { Allow: "GET, HEAD" }).end();
+    const rawPath = req.url.split("?")[0];
+    if (isDocumentImagePath(rawPath)) {
+      try {
+        const { bytes, mimeType } = await readDocumentImage(imageRoot, rawPath);
+        res.writeHead(200, { "Content-Type": mimeType, "Content-Length": bytes.length });
+        return res.end(req.method === "HEAD" ? undefined : bytes);
+      } catch {
+        return res.writeHead(404).end("Local image not found");
+      }
+    }
     let pathname;
     try {
       pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);

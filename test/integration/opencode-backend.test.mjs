@@ -119,7 +119,7 @@ try {
   const launch = (await calls()).find((call) => call.launch);
   assert.ok(launch.launch.includes('--pure')); assert.equal(launch.projectDisabled, 'true');
   assert.equal(launch.config.provider.test.options.baseURL, 'http://provider.invalid');
-  assert.deepEqual(Object.keys(launch.config.mcp).sort(), ['rabbithole_ego_browser', 'rabbithole_haiku_rag']);
+  assert.deepEqual(Object.keys(launch.config.mcp).sort(), ['rabbithole_document_images', 'rabbithole_ego_browser', 'rabbithole_haiku_rag']);
   assert.equal(launch.config.permission['*'], 'deny');
   assert.equal(launch.config.permission.rabbithole_haiku_rag_get_document_section, 'allow');
   assert.equal(launch.config.permission.rabbithole_haiku_rag_delete_document, undefined);

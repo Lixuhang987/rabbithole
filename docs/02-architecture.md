@@ -41,6 +41,10 @@ Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all
 needed assets/runtimes; live document assets load from authenticated bridge fetches
 and render through browser object URLs. Static runtimes load from the app's origin.
+Unmanaged local document images are the exception: the local frontend serves
+`/docs/` from a reader-owned directory. The bridge's `read_image` tool uses
+the same paths on vision-capable turns. The images are not stored or exported
+as document assets. See [local operation](deploy/local-dev.md#import-a-local-document).
 
 The bridge is the sole document store. Pairing precedes library loading, while
 Backend authentication/model readiness gates generation only. Completed saves survive browser

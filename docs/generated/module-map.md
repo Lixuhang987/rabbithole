@@ -22,6 +22,7 @@ This inventory is derived from the source tree.
 - `src/core/contracts/store.d.ts`
 - `src/core/contracts/ui.d.ts`
 - `src/core/conversation.js`
+- `src/core/document-image-path.js`
 - `src/core/engine/hole-engine.js`
 - `src/core/engine/port.js`
 - `src/core/errors.js`
@@ -69,6 +70,8 @@ This inventory is derived from the source tree.
 - `src/node/bridge/agents/copilot-config.js`
 - `src/node/bridge/agents/copilot-rpc.js`
 - `src/node/bridge/agents/copilot.js`
+- `src/node/bridge/agents/document-image-mcp.js`
+- `src/node/bridge/agents/document-image-tool.js`
 - `src/node/bridge/agents/ego-browser-mcp.js`
 - `src/node/bridge/agents/ego-browser.js`
 - `src/node/bridge/agents/haiku-rag.js`
@@ -90,6 +93,7 @@ This inventory is derived from the source tree.
 - `src/node/bridge/token.js`
 - `src/node/bridge/worker.js`
 - `src/node/shared/dist-assets.js`
+- `src/node/shared/document-images.js`
 - `src/node/shared/errno.js`
 - `src/node/shared/http-guard.js`
 - `src/node/shared/http.js`
@@ -193,6 +197,10 @@ This inventory is derived from the source tree.
 - `src/web/canvas-runtime-loader.js`
 - `src/web/canvas-runtime.js`
 - `src/web/hole-id.js`
+- `src/web/ingest/composer-file-import.js`
+- `src/web/ingest/local-document.js`
+- `src/web/ingest/office-document.js`
+- `src/web/ingest/pdf-document.js`
 - `src/web/ingest/url.js`
 - `src/web/main.js`
 - `src/web/mermaid-runtime.js`

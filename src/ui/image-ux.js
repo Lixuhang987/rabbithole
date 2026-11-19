@@ -1,3 +1,4 @@
+import { isDocumentImagePath } from "../core/document-image-path.js";
 import { closeLightbox, disposeLightbox, openLightbox } from "./lightbox.js";
 
 // ===========================================================================
@@ -129,6 +130,14 @@ export function mountDocImages(dc, surfaceKey, { hideAsk = noop, scheduleEdges =
       frame.appendChild(img);
     }
     if (img.dataset.rhPasted === "1") frame.dataset.rhPasted = "1";
+    const source = img.getAttribute("src");
+    if (isDocumentImagePath(source)) {
+      const showUnavailable = () => {
+        img.alt = `Local image unavailable: ${source}`;
+      };
+      img.addEventListener("error", showUnavailable, { once: true });
+      if (img.complete && !img.naturalWidth) showUnavailable();
+    }
     const key = imageMemoryKey(dc, img, i, surfaceKey);
     img.dataset.rhImgReady = "1";
     img.tabIndex = 0;

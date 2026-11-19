@@ -24,14 +24,28 @@ export function mountWebShell() {
           </header>
           <div class="composer-paths" role="group" aria-label="Choose how to begin">
             <${BUTTON_TAG} class="composer-path" id="composer-path-ask" type="button" data-path="ask"><span class="composer-path-icon" aria-hidden="true">${iconSvg("question")}</span><span class="composer-path-copy"><strong>Ask a question</strong><small>Begin with something you want to understand.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
-            <${BUTTON_TAG} class="composer-path" id="composer-path-paste" type="button" data-path="paste"><span class="composer-path-icon" aria-hidden="true">${iconSvg("paste")}</span><span class="composer-path-copy"><strong>Paste text or Markdown</strong><small>Start from your clipboard.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
+            <${BUTTON_TAG} class="composer-path" id="composer-path-paste" type="button" data-path="paste"><span class="composer-path-icon" aria-hidden="true">${iconSvg("paste")}</span><span class="composer-path-copy"><strong>Paste text or Markdown</strong><small>Start from your clipboard or a local file.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
             <${BUTTON_TAG} class="composer-path" id="composer-path-url" type="button" data-path="url"><span class="composer-path-icon" aria-hidden="true">${iconSvg("link")}</span><span class="composer-path-copy"><strong>Open a link</strong><small>Start from an article, paper, or webpage.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
           </div>
         </section>
         <section id="composer-entry" class="composer-entry" hidden>
           <${BUTTON_TAG} id="composer-back" class="composer-back" type="button"><span aria-hidden="true">←</span> All options</button>
           <header class="composer-entry-head"><h2 id="composer-entry-title"></h2><p id="composer-entry-copy"></p></header>
-          <textarea id="composer-input" rows="1" autocomplete="off" spellcheck="true"></textarea>
+          <textarea id="composer-input" rows="1" aria-labelledby="composer-entry-title" autocomplete="off" spellcheck="true"></textarea>
+          <div id="composer-file-import" class="composer-file-import" hidden>
+            <${BUTTON_TAG} id="composer-pick-file" class="provider-retry" type="button">Import PDF, Word, or PowerPoint</button>
+            <input id="composer-local-file" type="file" aria-label="Local document file" accept=".pdf,.docx,.pptx" hidden>
+            <div id="composer-import-choice" class="composer-import-choice" hidden>
+              <${BUTTON_TAG} id="composer-import-append" class="provider-retry" type="button">Append to draft</button>
+              <${BUTTON_TAG} id="composer-import-replace" class="provider-retry" type="button">Replace draft</button>
+              <${BUTTON_TAG} id="composer-import-cancel" class="provider-retry" type="button">Keep current draft</button>
+            </div>
+            <div id="composer-import-archive" hidden>
+              <a id="composer-download-images" href="#" download="rabbithole-images.zip"></a>
+              <p>Unzip into your local Rabbithole images folder (default: ~/.rabbithole/images). Keep the folders inside the ZIP.</p>
+            </div>
+            <p id="composer-import-detail" role="status" hidden></p>
+          </div>
           <div class="composer-entry-actions"><${BUTTON_TAG} id="composer-primary" class="web-primary" type="button"></button></div>
         </section>
         <div id="ingest-status" class="ingest-status" aria-live="polite" aria-atomic="true"></div>

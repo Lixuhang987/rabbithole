@@ -60,6 +60,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/codex-haiku-rag.test.mjs` — direct haiku.rag HTTP MCP configuration, native tool allowlisting and skill-independent create/fork execution.
 - `test/integration/copilot-backend.test.mjs` — Copilot article generation, streaming, independent native forks and lifecycle through the real bridge.
 - `test/integration/dev-server.test.mjs` — local frontend development serves complete builds and reloads after source edits and build recovery.
+- `test/integration/document-image-tool.test.mjs` — native read_image returns bounded image content from the fixed local directory.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
 - `test/integration/mermaid-rendering.test.mjs` — mermaid rendering capability contracts.
@@ -73,6 +74,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/enter-composition.test.mjs` — enter composition capability contracts.
 - `test/e2e/folded-hover-preview.test.mjs` — compact folds, inert full-document hover excerpts and Tab reader expansion.
 - `test/e2e/generation-controls.test.mjs` — Per-article generation stop, durable partial failures and explicit retry in canvas and reader.
+- `test/e2e/local-document-import.test.mjs` — local PDF, Word and PowerPoint drafts feed the paste composer and keep images outside saved artifacts.
 - `test/e2e/reactions.test.mjs` — selection reaction composition, wash-only rendering, deletion, and frozen behavior.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.

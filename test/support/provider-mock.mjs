@@ -17,7 +17,7 @@ export function sse(chunks) {
     { type: 'completed', session: { backend: 'codex', sessionId: `mock-session-${++sequence}`, scopeId: 'mock-scope' } }]
     .map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
 }
-/** @param {any} page @param {{streams?: string[][], onProviderCall?: (body:any) => void, providerDelayMs?: number}} [options] */
+/** @param {any} page @param {{streams?: string[][], onProviderCall?: (body:any) => unknown, providerDelayMs?: number}} [options] */
 export async function routeProvider(page, { streams = [], onProviderCall = null, providerDelayMs = 0 } = {}) {
   await installStoreRoutes(page.context());
   // State streams stay open like the real bridge. A closed mock stream causes
@@ -48,7 +48,7 @@ export async function routeProvider(page, { streams = [], onProviderCall = null,
     const url = new URL(request.url());
     if (url.pathname.startsWith('/bridge/store/')) return route.fallback();
     if (url.pathname === '/bridge/generate') {
-      onProviderCall?.(request.postDataJSON());
+      await onProviderCall?.(request.postDataJSON());
       const chunks = streams.shift() || ['# Fallback\n\nFallback streamed document.'];
       if (providerDelayMs) await new Promise((resolve) => setTimeout(resolve, providerDelayMs));
       return route.fulfill({ status: 200, headers: { ...corsHeaders(), 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' }, body: sse(chunks) });

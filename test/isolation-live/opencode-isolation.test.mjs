@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OpenCodeBackend } from '../../src/node/bridge/agents/opencode.js';
 import { createHaikuFixture, haikuImage } from '../integration/fixtures/haiku-rag.mjs';
+import { receivedPng } from '../support/provider-images.mjs';
 import { HAIKU_TOOLS } from '../../src/node/bridge/agents/haiku-rag.js';
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rabbithole-opencode-live-'));
@@ -21,7 +22,10 @@ const provider = http.createServer(async (req, res) => {
   requests.push(body);
   const latest = body.messages.findLastIndex((message) => message.role === 'user' && JSON.stringify(message.content).includes('LIVE-'));
   const toolCount = body.messages.slice(latest).filter((message) => message.role === 'tool').length;
-  const actions = [
+  const marker = JSON.stringify(body.messages[latest]).match(/LIVE-IMAGE:(chart|detail|text)/)?.[1];
+  const actions = marker ? (marker === 'text' ? [] : [
+    { name: 'rabbithole_document_images_read_image', arguments: { path: `/docs/${marker}.png` } },
+  ]) : [
     { name: 'rabbithole_ego_browser_ego_browser', arguments: { action: 'run', script: "console.log('EGO_TOOL_ROUNDTRIP')" } },
     { name: 'rabbithole_haiku_rag_search_documents', arguments: { query: '青鹭备份时间' } },
     { name: 'rabbithole_haiku_rag_get_document_asset', arguments: { document_id: 'manual', asset_id: 'img-timing', revision: 'parse-v1', source: 'notes' } },
@@ -73,12 +77,14 @@ const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: path.dirname(configRo
   OPENCODE_CONFIG: undefined, OPENCODE_CONFIG_DIR: undefined, OPENCODE_CONFIG_CONTENT: undefined, OPENCODE_DB: undefined,
   RABBITHOLE_BRIDGE_OPENCODE_BIN: undefined,
   RABBITHOLE_BRIDGE_EGO_BIN: fileURLToPath(new URL('../integration/fixtures/fake-ego-browser.mjs', import.meta.url)),
-  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url, RABBITHOLE_OPENCODE_MODEL: 'fixture/native-model' };
+  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url, RABBITHOLE_OPENCODE_MODEL: 'fixture/native-model', RABBITHOLE_IMAGE_DIR: path.join(tmp, 'images') };
+await fs.mkdir(env.RABBITHOLE_IMAGE_DIR);
+for (const name of ['chart', 'detail']) await fs.writeFile(path.join(env.RABBITHOLE_IMAGE_DIR, `${name}.png`), Buffer.from(haikuImage, 'base64'));
 let backend = new OpenCodeBackend({ env });
-const generate = async (text, sourceSession = undefined) => {
+const generate = async (text, sourceSession = undefined, model = 'fixture/native-model') => {
   const chunks = [];
-  const result = await backend.generate({ model: 'fixture/native-model', input: [{ type: 'text', text }],
-    instructions: 'Answer the reader directly. Use the bridge tools when needed.', reasoningEffort: 'high',
+  const result = await backend.generate({ model, modelImages: model === 'fixture/native-model', input: [{ type: 'text', text }],
+    instructions: 'Answer the reader directly. Use the bridge tools when needed.', reasoningEffort: model === 'fixture/native-model' ? 'high' : 'default',
     sourceSession, signal: AbortSignal.timeout(60000), onDelta: (delta) => chunks.push(delta) });
   assert.equal(result.text, 'Live answer.'); assert.equal(chunks.join(''), result.text);
   assert.ok(chunks.length >= 2, 'installed CLI must forward deltas before the completed text part');
@@ -89,9 +95,21 @@ try {
   const models = await backend.listModels();
   assert.deepEqual(models.map((model) => model.id), ['fixture/native-model', 'fixture/alternate-model']);
   assert.equal(models[0].images, true);
+  let imageSession;
+  for (const name of ['chart', 'detail', 'text']) {
+    const before = requests.length;
+    imageSession = await generate(`LIVE-IMAGE:${name}`, imageSession, name === 'text' ? 'fixture/alternate-model' : undefined);
+    const turn = requests.slice(before);
+    if (name === 'text') assert.doesNotMatch(JSON.stringify(turn[0].tools), /read_image/);
+    else {
+      assert.match(JSON.stringify(turn.at(-1).messages), new RegExp(`Local image source: /docs/${name}\\.png`));
+      assert.ok(receivedPng(turn.at(-1).messages, haikuImage), 'provider receives an input image rather than base64 text');
+    }
+  }
+  const beforeRoot = requests.length;
   const root = await generate('LIVE-ROOT: use the browser and knowledge-base tools');
   assert.equal((await backend.request(`/session/${root.sessionId}/message`)).at(-1).info.variant, 'high');
-  const rootRequests = requests.slice();
+  const rootRequests = requests.slice(beforeRoot);
   assert.ok(rootRequests.length >= 4, 'the native MCP tools must complete their model/tool round trips');
   assert.match(JSON.stringify(rootRequests), /EGO_TOOL_ROUNDTRIP/);
   assert.match(JSON.stringify(rootRequests), /HAIKU_TOOL_ROUNDTRIP/);

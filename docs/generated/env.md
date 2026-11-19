@@ -38,6 +38,7 @@ This is a usage inventory, not a promise that every variable is public configura
 | `RABBITHOLE_BRIDGE_OPENCODE_BIN` | `src/node/bridge/agents/opencode.js` |
 | `RABBITHOLE_DEV` | `src/node/shared/source-reader.js` |
 | `RABBITHOLE_DIR` | `src/node/bridge/token.js` |
+| `RABBITHOLE_IMAGE_DIR` | `src/node/shared/document-images.js` |
 | `RABBITHOLE_NO_BROWSER` | `src/node/shared/process.js` |
 | `RABBITHOLE_PROXY_URL` | `build.mjs` |
 | `XDG_CONFIG_HOME` | `src/node/bridge/agents/opencode-config.js` |

@@ -224,6 +224,14 @@ console.log("ok data boundaries: portable import normalizes attachment asset nam
   assert.equal(frozenAsk?.parent_id, null, "frozen hydration keeps standalone asks disconnected");
   assert.equal(frozenAsk?.markdown, "A disconnected answer.", "frozen hydration retains standalone ask answers");
   assert.equal(frozenAsk?.collapsed, true, "frozen hydration retains standalone ask collapse state");
+  const localFigure = structuredClone(noteHole);
+  const markdown = "![Figure][local]\n\n[local]: ./docs/chapter/figure.png";
+  localFigure.nodes[0].markdown = markdown;
+  await exportStore.saveHole(localFigure);
+  const localExport = await buildRabbitholeExport(exportStore, localFigure.hole_id);
+  assert.equal(localExport.hole.nodes[0].markdown, markdown);
+  assert.deepEqual(localExport.assets, {});
+  assert.throws(() => createSnapshotProjection(localFigure, localFigure.view_state, {}), /Cannot export frozen HTML with local/);
 }
 console.log("ok data boundaries parentless nodes: persisted, portable, and snapshot projections preserve notes and standalone asks");
 

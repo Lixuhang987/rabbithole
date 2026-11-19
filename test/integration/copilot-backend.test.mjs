@@ -118,7 +118,8 @@ try {
     assert.equal(body.model, 'vision'); assert.equal(body.reasoningEffort, 'max');
     assert.equal(body.enableConfigDiscovery, false); assert.equal(body.enableSkills, false); assert.equal(body.enableFileHooks, false);
     assert.match(body.systemMessage.content, /EGO_SKILL_BODY/);
-    assert.deepEqual(Object.keys(body.mcpServers).sort(), ['rabbithole_ego_browser', 'rabbithole_haiku_rag']);
+    assert.deepEqual(Object.keys(body.mcpServers).sort(), ['rabbithole_document_images', 'rabbithole_ego_browser', 'rabbithole_haiku_rag']);
+    assert.deepEqual(body.mcpServers.rabbithole_document_images.tools, ['read_image']);
     assert.ok(body.mcpServers.rabbithole_haiku_rag.tools.includes('get_document_section'));
     assert.equal(body.mcpServers.rabbithole_haiku_rag.tools.includes('delete_document'), false);
   }

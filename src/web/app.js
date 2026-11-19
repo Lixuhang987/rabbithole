@@ -21,6 +21,7 @@ import {
   getFrozenStylesheet,
 } from "./snapshot-runtime.js";
 import { currentCanvasRuntime, loadCanvasRuntime, warmCanvasRuntime } from "./canvas-runtime-loader.js";
+import { wireComposerFileImport } from "./ingest/composer-file-import.js";
 import { mountWebShell } from "./shell/shell.js";
 import {
   autoGrowTextarea,
@@ -38,6 +39,7 @@ const GITHUB_STARS_CACHE_KEY = "rh-github-stars-v1";
 const GITHUB_STARS_CACHE_TTL = 6 * 60 * 60 * 1000;
 
 let store = null;
+let composerFileImport = null;
 let currentHost = null;
 let currentHoleId = null;
 let currentUi = null;
@@ -400,6 +402,7 @@ function openHistoryLocation() {
 function initComposer() {
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
   const primary = document.getElementById("composer-primary");
+  composerFileImport = wireComposerFileImport({ input, status: setIngestStatus });
 
   input.addEventListener("input", () => {
     autoGrowTextarea(input, composerInputMaxHeight());
@@ -483,6 +486,7 @@ function openComposer({ source = "button", value = "", trigger } = {}) {
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
   const card = document.getElementById("composer-card");
 
+  composerDialog?.close("programmatic", { restoreFocus: false });
   composerPath = "";
   setIngestStatus("");
   card.removeAttribute("data-path");
@@ -492,7 +496,6 @@ function openComposer({ source = "button", value = "", trigger } = {}) {
   autoGrowTextarea(input, composerInputMaxHeight());
   document.getElementById("blank-start").hidden = true;
   if (value) selectComposerPath(isSingleHttpUrl(value) ? "url" : "ask", { value });
-  composerDialog?.close("programmatic", { restoreFocus: false });
   composerDialog = openDialog({
     backdrop: modal,
     dialog: card,
@@ -507,6 +510,8 @@ function finishClosingComposer() {
   const modal = document.getElementById("composer-modal");
   modal.hidden = true;
   modal.classList.remove("dragging");
+  composerFileImport.clear();
+  /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input")).value = "";
   composerDialog = null;
   if (!currentHoleId && lastHoleCount === 0) {
     document.getElementById("blank-start").hidden = false;
@@ -540,6 +545,7 @@ function selectComposerPath(path, { value = "" } = {}) {
   document.getElementById("composer-start").hidden = true;
   document.getElementById("composer-entry").hidden = false;
   document.getElementById("composer-card").dataset.path = path;
+  composerFileImport.show(path === "paste");
   document.getElementById("composer-entry-title").textContent = config.title;
   document.getElementById("composer-entry-copy").textContent = config.copy;
   input.placeholder = config.placeholder;
@@ -555,6 +561,7 @@ function selectComposerPath(path, { value = "" } = {}) {
 
 function showComposerStart() {
   composerPath = "";
+  composerFileImport.clear();
   setIngestStatus("");
   document.getElementById("composer-card").removeAttribute("data-path");
   document.getElementById("composer-entry").hidden = true;
@@ -568,7 +575,7 @@ async function runComposer() {
   const value = input.value.trim();
   if (composerPath === "url") return createFromUrl(value);
   if (composerPath === "ask") return createFromAsk(value);
-  if (composerPath === "paste") return createFromComposerDocument(input.value);
+  if (composerPath === "paste" && !composerFileImport.blocked()) return createFromComposerDocument(input.value);
 }
 
 async function createFromComposerDocument(markdown, { improveStructure = false } = {}) {

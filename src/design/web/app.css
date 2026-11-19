@@ -644,6 +644,36 @@ body.blank-dragging #viewport::after {
   justify-content: flex-end;
 }
 
+.composer-file-import {
+  color: var(--fg-dim);
+  font: var(--text-body)/var(--leading-body) var(--font-ui);
+}
+
+.composer-file-import p {
+  margin: 6px 0 0;
+}
+
+#composer-import-archive,
+.composer-import-choice {
+  margin-top: 8px;
+}
+
+.composer-import-choice:not([hidden]) {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#composer-download-images {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+#composer-import-detail {
+  max-height: 6em;
+  overflow: auto;
+}
+
 .composer-modal.dragging .composer-card,
 body.blank-dragging .composer-card {
   border-color: var(--accent);
