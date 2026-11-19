@@ -40,6 +40,11 @@ snapshots. Markdown source is not rewritten.
 
 ## Portable files and snapshots
 
+Local Markdown image paths under `/docs/` are references, not managed assets.
+Portable files retain the paths without including the files. Frozen HTML export
+refuses documents containing those images so the result remains self-contained.
+See [local document import](deploy/local-dev.md#import-a-local-document).
+
 Portable `.rabbithole` files use this envelope:
 
 ```json

@@ -35,7 +35,7 @@ try {
   const { server, entry } = await start({ RABBITHOLE_BRIDGE_HAIKU_RAG_URL: fixture.url });
   assert.ok(entry.includes("url=" + JSON.stringify(fixture.url)), "Codex connects to the service URL without a skill installation");
   assert.ok(entry.includes('"user_server"={enabled=false}'));
-  const nativeTools = JSON.parse(entry.match(/enabled_tools=(\[[^\]]*\])/)[1]);
+  const nativeTools = JSON.parse(entry.match(/"rabbithole_haiku_rag"=\{[^}]*enabled_tools=(\[[^\]]*\])/)[1]);
   assert.deepEqual(nativeTools, allowed);
   assert.equal(nativeTools.includes("delete_document"), false);
   assert.equal(fixture.calls.length, 0, "the bridge configures native transport without an intermediary connection");

@@ -6,6 +6,8 @@ import path from "node:path";
 import { CodexBackend } from "./agents/codex.js";
 import { CopilotBackend } from "./agents/copilot.js";
 import { OpenCodeBackend } from "./agents/opencode.js";
+import { documentImageInstructions } from "./agents/document-image-tool.js";
+import { DOCUMENT_IMAGE_PREFIX } from "../../core/document-image-path.js";
 import { applyCors, isAllowedOrigin } from "./cors.js";
 import { openEventStream } from "./events.js";
 import {
@@ -184,10 +186,12 @@ export async function createBridge({
       if (!modelEntry.reasoning.options.includes(effort)) {
         throw new BridgeError("Unsupported reasoning effort.", "input_invalid", 400);
       }
+      const mayReferenceLocalImage = generation.sourceSession || generation.input.some((part) => part.type === "text" && part.text.includes(DOCUMENT_IMAGE_PREFIX));
       const result = await backend.generate({
         model: generation.model,
+        modelImages: modelEntry.images === true,
         input: generation.input,
-        instructions: generation.instructions,
+        instructions: generation.instructions + (mayReferenceLocalImage ? documentImageInstructions(modelEntry.images) : ""),
         sourceSession: generation.sourceSession,
         reasoningEffort: effort,
         signal: controller.signal,

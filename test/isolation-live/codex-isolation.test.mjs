@@ -16,6 +16,7 @@ import { resolveExecutable } from "../../src/node/bridge/agents/isolation.js";
 import { BridgeError } from "../../src/node/bridge/errors.js";
 import { assertNoDeletedSubscriptionMechanisms } from "../support/subscription-source-guard.mjs";
 import { createHaikuFixture, haikuImage } from "../integration/fixtures/haiku-rag.mjs";
+import { receivedPng } from "../support/provider-images.mjs";
 
 const execFileAsync = promisify(execFile);
 await assertNoDeletedSubscriptionMechanisms();
@@ -63,6 +64,22 @@ const stub = http.createServer((req, res) => {
         }
         providerRequests.push(body);
         providerHeaders.push(req.headers);
+        const localImage = [...JSON.stringify(body.input).matchAll(/LOCAL-IMAGE:(chart|detail|text)/g)].at(-1)?.[1];
+        if (localImage) {
+          const imagePath = `/docs/${localImage}.png`;
+          const received = JSON.stringify(body.input).includes(`Local image source: ${imagePath}`);
+          const item = received || localImage === "text"
+            ? { type: "message", id: "msg-local", role: "assistant", content: [{ type: "output_text", text: localImage === "text" ? "Text-only answer." : `![Figure](${imagePath})` }] }
+            : { type: "function_call", call_id: `local-${localImage}`, namespace: "mcp__rabbithole_document_images", name: "read_image", arguments: JSON.stringify({ path: imagePath }) };
+          res.writeHead(200, { "Content-Type": "text/event-stream" });
+          for (const event of [
+            { type: "response.created", response: { id: `resp-local-${providerRequests.length}` } },
+            { type: "response.output_item.done", item },
+            { type: "response.completed", response: { id: `resp-local-${providerRequests.length}`, status: "completed", output: [] } },
+          ]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+          res.end();
+          return;
+        }
         if (JSON.stringify(body.input).includes("HAIKU-CHECK")) {
           const turn = JSON.stringify(body.input).match(/HAIKU-CHECK:(create|fork)/)?.[1];
           const step = haikuTurns.get(turn) || 0;
@@ -150,6 +167,7 @@ const baseEnv = {
   HOME: home,
   CODEX_HOME: path.join(home, ".codex"),
   RABBITHOLE_DIR: data,
+  RABBITHOLE_IMAGE_DIR: path.join(data, "images"),
   RABBITHOLE_ISOLATION_KEY: "offline-test-key",
 };
 const executable = resolveExecutable("codex", undefined, baseEnv);
@@ -157,6 +175,8 @@ assert.ok(executable, "acceptance A/C require an installed codex binary");
 const configPath = path.join(baseEnv.CODEX_HOME, "config.toml");
 const isolationFixture = '\n[mcp_servers.user_server]\ncommand = "should-never-start"\nenabled = true\n';
 await fs.writeFile(configPath, 'web_search = "disabled"\n' + providerConfig + isolationFixture);
+await fs.mkdir(baseEnv.RABBITHOLE_IMAGE_DIR, { recursive: true });
+for (const name of ["chart", "detail"]) await fs.writeFile(path.join(baseEnv.RABBITHOLE_IMAGE_DIR, `${name}.png`), Buffer.from(haikuImage, "base64"));
 const env = baseEnv;
 let appServer = new CodexAppServer({
   executable,
@@ -175,6 +195,24 @@ try {
       { cause: error }
     );
   });
+  let imageSession;
+  for (const name of ["chart", "detail", "text"]) {
+    const before = providerRequests.length;
+    const result = await appServer.turn({ model: "rabbithole-isolation-model", modelImages: name !== "text",
+      input: [{ type: "text", text: `LOCAL-IMAGE:${name}` }], instructions: "Reply directly.", reasoningEffort: "medium",
+      signal: AbortSignal.timeout(30_000), onDelta() {}, sourceSession: imageSession });
+    const requests = providerRequests.slice(before);
+    if (name === "text") {
+      assert.equal(result.text, "Text-only answer.");
+      assert.doesNotMatch(JSON.stringify(requests[0].tools), /read_image/);
+    } else {
+      assert.equal(result.text, `![Figure](/docs/${name}.png)`);
+      assert.match(JSON.stringify(requests.at(-1).input), new RegExp(`Local image source: /docs/${name}\\.png`));
+      assert.ok(receivedPng(requests.at(-1).input, haikuImage), "provider receives an input image rather than base64 text");
+    }
+    imageSession = result.session;
+  }
+  process.stdout.write("installed Codex: local read_image create/fork and text-only gating verified\n");
   const thread = await appServer.request("thread/start", {
     model: "rabbithole-isolation-model",
     cwd,

@@ -1,4 +1,5 @@
 import { resolveAssetMarkdownImageUrl } from "./assets.js";
+import { isDocumentImagePath } from "./document-image-path.js";
 
 const BASE_URL_KEYS = ["base_url", "canonical", "canonical_url", "source_url", "url", "source"];
 const VALID_BASE_SOURCES = new Set(["explicit", "frontmatter", "inherited"]);
@@ -154,6 +155,7 @@ function rewriteGithubImageUrl(value) {
 export function resolveMarkdownUrl(raw, { baseUrl = null, image = false, assetNames = null, resolveAssetUrl = undefined } = {}) {
   let value = String(raw ?? "");
   if (image) {
+    if (isDocumentImagePath(value)) return value;
     const assetUrl = resolveAssetMarkdownImageUrl(value, { assetNames, resolveAssetUrl });
     if (assetUrl !== undefined) return assetUrl;
   }

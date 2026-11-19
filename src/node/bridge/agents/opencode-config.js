@@ -8,6 +8,7 @@ import { parse } from "jsonc-parser";
 import { BridgeError } from "../errors.js";
 import { discoverEgoBrowser } from "./ego-browser.js";
 import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
+import { DOCUMENT_IMAGE_SERVER, documentImageCommand } from "./document-image-tool.js";
 
 const PROVIDER_FIELDS = ["provider", "enabled_providers", "disabled_providers", "model", "small_model"];
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
@@ -70,7 +71,7 @@ export async function prepareOpenCode(env, directory) {
   if (ego) ego.serverName = "rabbithole_ego_browser";
   const haiku = haikuRagMcpConfig(env);
   const permission = { "*": "deny", websearch: "allow", webfetch: "allow" };
-  const mcp = {};
+  const mcp = { [DOCUMENT_IMAGE_SERVER]: { type: "local", enabled: true, command: documentImageCommand(env) } };
   if (ego) {
     mcp[ego.serverName] = { type: "local", enabled: true,
       command: [process.execPath, fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), ego.executable, ego.skillPath] };

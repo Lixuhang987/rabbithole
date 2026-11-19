@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { startDevServer } from "../../scripts/dev.mjs";
+import { haikuImage } from "./fixtures/haiku-rag.mjs";
 
 test("local dev serves and reloads successful builds while retaining the last good build", { timeout: 120_000 }, async () => {
   const root = path.resolve(new URL("../..", import.meta.url).pathname);
@@ -17,8 +18,17 @@ test("local dev serves and reloads successful builds while retaining the last go
     }
     await fs.symlink(path.join(root, "node_modules"), path.join(workspace, "node_modules"), "dir");
     const messages = [];
-    dev = await startDevServer({ rootDir: workspace, port: 0, pollInterval: 50, log: (message) => messages.push(message) });
+    const imageRoot = path.join(workspace, "local-images");
+    dev = await startDevServer({ rootDir: workspace, imageRoot, port: 0, pollInterval: 50, log: (message) => messages.push(message) });
     const get = (name) => fetch(`${dev.url}${name}`);
+    await fs.mkdir(imageRoot);
+    await fs.writeFile(path.join(imageRoot, "chart.png"), Buffer.from(haikuImage, "base64"));
+    const chart = await get("/docs/chart.png");
+    assert.equal(chart.headers.get("content-type"), "image/png");
+    assert.equal(Buffer.from(await chart.arrayBuffer()).toString("base64"), haikuImage);
+    await fs.unlink(path.join(imageRoot, "chart.png"));
+    assert.equal((await get("/docs/chart.png")).status, 404);
+    assert.equal((await get("/docs/no-extension")).status, 404);
     const entry = await get("/");
     assert.equal(entry.headers.get("cache-control"), "no-store");
     const html = await entry.text();

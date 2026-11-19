@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { BridgeError } from "../errors.js";
 import { discoverEgoBrowser } from "./ego-browser.js";
 import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
+import { DOCUMENT_IMAGE_SERVER, DOCUMENT_IMAGE_TOOL, documentImageCommand } from "./document-image-tool.js";
 
 export const COPILOT_WEB_TOOLS = ["web_search", "web_fetch"];
 
@@ -69,9 +70,16 @@ export async function prepareCopilot(env) {
 }
 
 /** Apply on both create and cold resume; these are the SDK empty-mode gates. */
-export function copilotSessionConfig(prepared, cwd, instructions) {
+export function copilotSessionConfig(prepared, cwd, instructions, modelImages) {
+  const mcpServers = { ...prepared.mcpServers };
+  const availableTools = [...prepared.availableTools];
+  if (modelImages) {
+    const [command, ...args] = documentImageCommand(prepared.env);
+    mcpServers[DOCUMENT_IMAGE_SERVER] = { type: "local", command, args, tools: [DOCUMENT_IMAGE_TOOL], deferTools: "never", timeout: 15_000 };
+    availableTools.push(`${DOCUMENT_IMAGE_SERVER}/${DOCUMENT_IMAGE_TOOL}`);
+  }
   return { workingDirectory: cwd, systemMessage: { mode: "replace", content: instructions },
-    availableTools: prepared.availableTools, mcpServers: prepared.mcpServers, streaming: true,
+    availableTools, mcpServers, streaming: true,
     includeSubAgentStreamingEvents: false, requestPermission: false, requestUserInput: false,
     enableConfigDiscovery: false, enableSkills: false, enableFileHooks: false,
     enableOnDemandInstructionDiscovery: false, enableHostGitOperations: false, enableSessionStore: false,

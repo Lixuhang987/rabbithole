@@ -9,6 +9,7 @@ import { bridgeDirectory } from "../token.js";
 import { resolveExecutable, terminateChild } from "./isolation.js";
 import { egoBrowserInstructions } from "./ego-browser.js";
 import { prepareOpenCode, assertOpenCodeConfig, openCodeHistoryScope } from "./opencode-config.js";
+import { DOCUMENT_IMAGE_SERVER, DOCUMENT_IMAGE_TOOL } from "./document-image-tool.js";
 
 const INSTALL = "npm install -g opencode-ai";
 const LOGIN = "opencode auth login";
@@ -171,7 +172,7 @@ export class OpenCodeBackend {
     return models.sort((a, b) => Number(b.id === this.defaultModel) - Number(a.id === this.defaultModel));
   }
 
-  async generate({ model, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
     await this.ensureStarted();
     if (signal?.aborted) throw abortError(signal);
     const scopeId = await openCodeHistoryScope(this.env);
@@ -194,6 +195,7 @@ export class OpenCodeBackend {
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
     const permission = Object.entries(this.prepared.permission).map(([name, action]) => ({ permission: name, pattern: "*", action }));
+    permission.push({ permission: `${DOCUMENT_IMAGE_SERVER}_${DOCUMENT_IMAGE_TOOL}`, pattern: "*", action: modelImages ? "allow" : "deny" });
     const events = new AbortController();
     const cancelEvents = () => events.abort(cancellation.signal.reason);
     cancellation.signal.addEventListener("abort", cancelEvents, { once: true });

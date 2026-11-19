@@ -21,6 +21,7 @@ import {
   getFrozenStylesheet,
 } from "./snapshot-runtime.js";
 import { currentCanvasRuntime, loadCanvasRuntime, warmCanvasRuntime } from "./canvas-runtime-loader.js";
+import { wireComposerFileImport } from "./ingest/composer-file-import.js";
 import { mountWebShell } from "./shell/shell.js";
 import {
   autoGrowTextarea,
@@ -40,6 +41,7 @@ const NEW_FOLDER_OPTION = "new";
 const FOLDER_OPTION_PREFIX = "folder:";
 
 let store = null;
+let composerFileImport = null;
 let currentHost = null;
 let currentHoleId = null;
 let currentUi = null;
@@ -404,6 +406,7 @@ function initComposer() {
   const primary = document.getElementById("composer-primary");
   const folderSelect = /** @type {HTMLSelectElement} */ (document.getElementById("composer-folder"));
   const folderInput = /** @type {HTMLInputElement} */ (document.getElementById("composer-folder-name"));
+  composerFileImport = wireComposerFileImport({ input, status: setIngestStatus });
 
   folderSelect.addEventListener("change", () => {
     folderInput.hidden = folderSelect.value !== NEW_FOLDER_OPTION;
@@ -506,6 +509,7 @@ function openComposer({ source = "button", value = "", trigger } = {}) {
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
   const card = document.getElementById("composer-card");
 
+  composerDialog?.close("programmatic", { restoreFocus: false });
   composerPath = "";
   setIngestStatus("");
   resetComposerFolder();
@@ -516,7 +520,6 @@ function openComposer({ source = "button", value = "", trigger } = {}) {
   autoGrowTextarea(input, composerInputMaxHeight());
   document.getElementById("blank-start").hidden = true;
   if (value) selectComposerPath(isSingleHttpUrl(value) ? "url" : "ask", { value });
-  composerDialog?.close("programmatic", { restoreFocus: false });
   composerDialog = openDialog({
     backdrop: modal,
     dialog: card,
@@ -531,6 +534,8 @@ function finishClosingComposer() {
   const modal = document.getElementById("composer-modal");
   modal.hidden = true;
   modal.classList.remove("dragging");
+  composerFileImport.clear();
+  /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input")).value = "";
   composerDialog = null;
   if (!currentHoleId && lastHoleCount === 0) {
     document.getElementById("blank-start").hidden = false;
@@ -564,6 +569,7 @@ function selectComposerPath(path, { value = "" } = {}) {
   document.getElementById("composer-start").hidden = true;
   document.getElementById("composer-entry").hidden = false;
   document.getElementById("composer-card").dataset.path = path;
+  composerFileImport.show(path === "paste");
   document.getElementById("composer-entry-title").textContent = config.title;
   document.getElementById("composer-entry-copy").textContent = config.copy;
   input.placeholder = config.placeholder;
@@ -579,6 +585,7 @@ function selectComposerPath(path, { value = "" } = {}) {
 
 function showComposerStart() {
   composerPath = "";
+  composerFileImport.clear();
   setIngestStatus("");
   document.getElementById("composer-card").removeAttribute("data-path");
   document.getElementById("composer-entry").hidden = true;
@@ -588,6 +595,7 @@ function showComposerStart() {
 }
 
 async function runComposer() {
+  if (composerPath === "paste" && composerFileImport.blocked()) return;
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
   const folderSelect = /** @type {HTMLSelectElement} */ (document.getElementById("composer-folder"));
   const folderInput = /** @type {HTMLInputElement} */ (document.getElementById("composer-folder-name"));

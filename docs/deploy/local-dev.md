@@ -25,6 +25,28 @@ Keep the existing origin: `localhost:3000` and `127.0.0.1:3000` have separate
 pairing/preferences. Changing a port also changes the origin and needs pairing.
 Pairing to the same bridge exposes the same disk-backed documents.
 
+## Import a local document
+
+In **Paste text or Markdown**, choose **Import PDF, Word, or PowerPoint**.
+Parsing runs in the browser. Edit the draft before creating the article. Review
+any extraction warnings: PDF figures are placed approximately in reading order,
+and complex graphics can fall back to a page image. OCR and Office layout
+reproduction are not supported.
+
+Download the image ZIP, then extract it into `~/.rabbithole/images` (or
+`$RABBITHOLE_DIR/images` when set). Keep the subdirectories. To choose a different
+root, set the same absolute `RABBITHOLE_IMAGE_DIR` for the dev server and bridge,
+including the launch agent if used. `/docs/` paths in the draft are relative to
+that root; the dev server displays them, and image-capable models can read PNG,
+JPEG, and WebP through `read_image`. Moving or deleting the files breaks those
+references; deleting an article does not remove files.
+
+For a local static deployment, `npm run build -- --local-images` copies supported
+regular files into the `/docs/` mount in `web/dist/`. Keep the image root outside build outputs
+and serve `/docs/` as static files rather than falling back to the app page.
+Rebuild after changing the directory. Public builds omit these files, and
+frozen HTML export rejects articles containing local image references.
+
 ## Keep the bridge running
 
 The launch agent `~/Library/LaunchAgents/local.rabbithole.bridge.plist` runs this

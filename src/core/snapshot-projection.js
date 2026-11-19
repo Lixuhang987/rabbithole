@@ -1,5 +1,7 @@
+import { marked } from "marked";
 import { withoutLocalConversations } from "./conversation.js";
 import { getAssetContentType } from "./assets.js";
+import { isDocumentImageHref } from "./document-image-path.js";
 import { createPortableProjection, withoutGenerationDiagnostics } from "./portable-projection.js";
 
 /** @typedef {import("./contracts/artifact.js").PersistedHole} PersistedHole */
@@ -13,6 +15,14 @@ import { createPortableProjection, withoutGenerationDiagnostics } from "./portab
  */
 export function createSnapshotProjection(hole, viewState, assets) {
   const projection = createPortableProjection({ ...hole, view_state: viewState }, assets);
+  for (const node of projection.hole.nodes) {
+    if (!node.markdown?.includes("![")) continue;
+    marked.walkTokens(marked.lexer(node.markdown), (token) => {
+      if (token.type === "image" && isDocumentImageHref(token.href)) {
+        throw new Error("Cannot export frozen HTML with local /docs/ images. Remove those references or use managed images first.");
+      }
+    });
+  }
   // Shares exclude personal extension state. A note's docked flag and a card's canvas pin are how
   // the page is shaped, so a snapshot keeps those while clearing personal state.
   projection.hole = {

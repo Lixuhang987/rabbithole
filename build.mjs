@@ -9,6 +9,7 @@ import { faviconSvg } from "./src/core/html/icons.js";
 import { DEFAULT_FETCH_PROXY_URL } from "./policy/origins.js";
 import { webContentSecurityPolicy } from "./policy/csp.js";
 import { checkStylesheets, cssFilesUnder, formatCssIntegrityFailure } from "./scripts/check-css-integrity.mjs";
+import { containsLocalPath, copyDocumentImages, documentImageDirectory } from "./src/node/shared/document-images.js";
 
 const require = createRequire(import.meta.url);
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
@@ -18,6 +19,17 @@ const dev = Boolean(devDirectory);
 const outdir = parsed.outdir;
 const absOutdir = dev ? path.resolve(devDirectory, "dist") : path.resolve(rootDir, outdir);
 const webDist = dev ? path.resolve(devDirectory, "web") : path.join(rootDir, "web/dist");
+const localImageDirectory = !dev && !parsed.explicit && process.argv.includes("--local-images") ? documentImageDirectory() : null;
+if (localImageDirectory) {
+  const resolved = await fs.realpath(localImageDirectory).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+    return localImageDirectory;
+  });
+  if ([localImageDirectory, resolved].some((directory) => [webDist, absOutdir].some((output) =>
+    containsLocalPath(output, directory) || containsLocalPath(directory, output)))) {
+    throw new Error("The local image directory must not overlap build output.");
+  }
+}
 // Rabbithole's hosted link relay; RABBITHOLE_PROXY_URL overrides it, and an
 // empty value ships the app with no default relay.
 const proxyConfig = readProxyConfig(process.env.RABBITHOLE_PROXY_URL ?? DEFAULT_FETCH_PROXY_URL);
@@ -46,6 +58,7 @@ await Promise.all([
 
 if (dev || !parsed.explicit) {
   await buildWebApp(absOutdir);
+  if (localImageDirectory) await copyDocumentImages(localImageDirectory, webDist);
 }
 
 const builtCssFiles = await cssFilesUnder(absOutdir);
@@ -179,6 +192,15 @@ async function buildWebApp(assetDir) {
   const [, [katexCss, dompurify, mermaid, frozenClient, canvasCss]] = await Promise.all([
     Promise.all([appBuild, buildCss("index.web.css", path.join(webDist, "styles.css"))]),
     sources,
+  ]);
+  const pdfRoot = path.dirname(require.resolve("pdfjs-dist/package.json"));
+  const pdfTarget = path.join(webDist, "document-parser");
+  await fs.mkdir(pdfTarget, { recursive: true });
+  await Promise.all([
+    fs.copyFile(path.join(pdfRoot, "build/pdf.worker.min.mjs"), path.join(pdfTarget, "pdf.worker.min.mjs")),
+    fs.copyFile(path.join(pdfRoot, "LICENSE"), path.join(pdfTarget, "LICENSE")),
+    fs.copyFile(path.resolve(require.resolve("fflate"), "../../LICENSE"), path.join(pdfTarget, "fflate-LICENSE")),
+    ...["cmaps", "standard_fonts"].map((name) => fs.cp(path.join(pdfRoot, name), path.join(pdfTarget, name), { recursive: true })),
   ]);
   const frozenStyles = `${canvasCss}\n${katexCss}`;
 

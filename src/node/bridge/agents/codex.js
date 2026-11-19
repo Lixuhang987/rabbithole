@@ -15,6 +15,7 @@ import { SearchCitations, searchSources } from "./codex-search.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
 import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
 import { createCodexCacheProxy } from "./codex-cache-proxy.js";
+import { DOCUMENT_IMAGE_SERVER, DOCUMENT_IMAGE_TOOL, documentImageCommand } from "./document-image-tool.js";
 
 const INITIALIZE_TIMEOUT_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -53,23 +54,27 @@ async function launchArgs(executable, { env, cwd, egoBrowser, haikuRag }) {
   if (result.code !== 0 || !Array.isArray(servers) || servers.some((server) => typeof server?.name !== "string")) {
     throw new BridgeError("Could not read Codex MCP configuration for isolation.", "turn_failed", 500);
   }
-  if (servers.length || egoBrowser || haikuRag) {
-    const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`);
-    if (egoBrowser) {
-      let name = "rabbithole_ego_browser";
-      while (servers.some((server) => server.name === name)) name += "_";
-      egoBrowser.serverName = name;
-      const args = [fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), egoBrowser.executable, egoBrowser.skillPath];
-      entries.push(`${JSON.stringify(name)}={enabled=true,command=${JSON.stringify(process.execPath)},args=${JSON.stringify(args)},enabled_tools=["ego_browser"]}`);
-    }
-    if (haikuRag) {
-      let name = "rabbithole_haiku_rag";
-      while (servers.some((server) => server.name === name)) name += "_";
-      entries.push(`${JSON.stringify(name)}={enabled=true,url=${JSON.stringify(haikuRag.url)},enabled_tools=${JSON.stringify(HAIKU_TOOLS)},startup_timeout_sec=20,tool_timeout_sec=200,required=true}`);
-    }
-    overrides.push("-c", `mcp_servers={${entries.join(",")}}`);
+  const unusedName = (base) => {
+    let name = base;
+    while (servers.some((server) => server.name === name)) name += "_";
+    return name;
+  };
+  const documentImageServer = unusedName(DOCUMENT_IMAGE_SERVER);
+  const entries = servers.map((server) => `${JSON.stringify(server.name)}={enabled=false}`);
+  const [imageCommand, ...imageArgs] = documentImageCommand(env);
+  entries.push(`${JSON.stringify(documentImageServer)}={enabled=false,command=${JSON.stringify(imageCommand)},args=${JSON.stringify(imageArgs)},enabled_tools=[${JSON.stringify(DOCUMENT_IMAGE_TOOL)}]}`);
+  if (egoBrowser) {
+    const name = unusedName("rabbithole_ego_browser");
+    egoBrowser.serverName = name;
+    const args = [fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), egoBrowser.executable, egoBrowser.skillPath];
+    entries.push(`${JSON.stringify(name)}={enabled=true,command=${JSON.stringify(process.execPath)},args=${JSON.stringify(args)},enabled_tools=["ego_browser"]}`);
   }
-  return ["app-server", ...overrides, "--listen", "stdio://"];
+  if (haikuRag) {
+    const name = unusedName("rabbithole_haiku_rag");
+    entries.push(`${JSON.stringify(name)}={enabled=true,url=${JSON.stringify(haikuRag.url)},enabled_tools=${JSON.stringify(HAIKU_TOOLS)},startup_timeout_sec=20,tool_timeout_sec=200,required=true}`);
+  }
+  overrides.push("-c", `mcp_servers={${entries.join(",")}}`);
+  return { args: ["app-server", ...overrides, "--listen", "stdio://"], documentImageServer };
 }
 
 function turnError(value) {
@@ -198,6 +203,7 @@ export class CodexAppServer {
     this.closed = false;
     this.historyScopePromise = null;
     this.egoBrowser = null;
+    this.documentImageServer = null;
     this.cacheRoots = new Map();
     this.cacheProxy = null;
     this.providerOverrides = {};
@@ -221,7 +227,8 @@ export class CodexAppServer {
     }
     this.egoBrowser = await discoverEgoBrowser(this.env);
     const haikuRag = haikuRagMcpConfig(this.env);
-    const args = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser, haikuRag });
+    const { args, documentImageServer } = await launchArgs(this.executable, { env: this.env, cwd: this.cwd, egoBrowser: this.egoBrowser, haikuRag });
+    this.documentImageServer = documentImageServer;
     if (this.closed) throw new BridgeError("Codex is shutting down.", "turn_failed", 500);
     const child = spawn(this.executable, args, {
       cwd: this.cwd,
@@ -550,6 +557,7 @@ export class CodexAppServer {
 
   async turn({
     model,
+    modelImages = false,
     input,
     instructions,
     reasoningEffort,
@@ -579,7 +587,7 @@ export class CodexAppServer {
         approvalPolicy: "never",
         sandbox: "danger-full-access",
         ephemeral: false,
-        config: this.providerOverrides,
+        config: { ...this.providerOverrides, [`mcp_servers.${this.documentImageServer}.enabled`]: modelImages },
         developerInstructions: developerInstructions,
       });
       threadId = threadResult?.thread?.id;
@@ -756,10 +764,10 @@ export class CodexBackend {
   // The route (server.js handleChat) validates model, image capability, and
   // reasoning effort against the live catalog it fetches from this backend
   // immediately before calling generate — no re-validation here.
-  async generate({ model, input, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, sourceSession }) {
     if (signal?.aborted) throw abortError(signal);
     await this.appServer.ensureStarted();
-    return this.appServer.turn({ model, input, instructions, reasoningEffort, signal, onDelta, onSearch, sourceSession });
+    return this.appServer.turn({ model, modelImages, input, instructions, reasoningEffort, signal, onDelta, onSearch, sourceSession });
   }
 
   close() {

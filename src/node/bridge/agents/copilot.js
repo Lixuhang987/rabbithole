@@ -175,7 +175,7 @@ export class CopilotBackend {
     } catch (error) { turn.reject(error); }
   }
 
-  async generate({ model, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
     if (signal?.aborted) throw abortError(signal);
     await this.ensureStarted();
     const scopeId = await copilotHistoryScope(this.env);
@@ -186,7 +186,7 @@ export class CopilotBackend {
     const selection = this.models.get(model);
     if (!selection) throw new BridgeError("Unknown Copilot model.", "model_unknown", 400);
     const rpc = this.rpc;
-    const config = { ...copilotSessionConfig(this.prepared, this.cwd, instructions + egoBrowserInstructions(this.prepared.ego)),
+    const config = { ...copilotSessionConfig(this.prepared, this.cwd, instructions + egoBrowserInstructions(this.prepared.ego), modelImages),
       model: selection.model, ...(reasoningEffort && reasoningEffort !== "default" ? { reasoningEffort } : {}) };
     let sessionId;
     let completed = false;
@@ -218,7 +218,7 @@ export class CopilotBackend {
         coauthorEnabled: false, manageScheduleEnabled: false, installedPlugins: [], includedBuiltinSkills: [] });
       await rpc.request("session.permissions.configure", { sessionId, approveAllToolPermissionRequests: true, approveAllReadPermissionRequests: true });
       if (selection.autoTier) await rpc.request("session.model.switchAutoTier", { sessionId, autoTier: selection.autoTier });
-      assertCopilotTools(await rpc.request("session.tools.getCurrentMetadata", { sessionId }), this.prepared);
+      assertCopilotTools(await rpc.request("session.tools.getCurrentMetadata", { sessionId }), config);
       if (signal?.aborted) throw abortError(signal);
       await rpc.request("session.send", { sessionId, prompt: input.filter((part) => part.type === "text").map((part) => part.text).join("\n\n"),
         attachments: input.filter((part) => part.type === "image").map((part) => ({ type: "blob",

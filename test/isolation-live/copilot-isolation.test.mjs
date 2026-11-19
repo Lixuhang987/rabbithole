@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CopilotBackend } from '../../src/node/bridge/agents/copilot.js';
 import { createHaikuFixture, haikuImage } from '../integration/fixtures/haiku-rag.mjs';
+import { receivedPng } from '../support/provider-images.mjs';
 import { HAIKU_TOOLS } from '../../src/node/bridge/agents/haiku-rag.js';
 
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rabbithole-copilot-live-'));
@@ -23,7 +24,10 @@ const provider = http.createServer(async (req, res) => {
   requests.push(body);
   const latest = body.messages.findLastIndex((message) => message.role === 'user' && JSON.stringify(message.content).includes('LIVE-'));
   const toolCount = body.messages.slice(latest).filter((message) => message.role === 'tool').length;
-  const actions = [
+  const marker = JSON.stringify(body.messages[latest]).match(/LIVE-IMAGE:(chart|detail|text)/)?.[1];
+  const actions = marker ? (marker === 'text' ? [] : [
+    { name: 'rabbithole_document_images-read_image', arguments: { path: `/docs/${marker}.png` } },
+  ]) : [
     { name: 'rabbithole_ego_browser-ego_browser', arguments: { action: 'run', script: "console.log('EGO_TOOL_ROUNDTRIP')" } },
     { name: 'rabbithole_haiku_rag-search_documents', arguments: { query: '青鹭备份时间' } },
     { name: 'rabbithole_haiku_rag-get_document_asset', arguments: { document_id: 'manual', asset_id: 'img-timing', revision: 'parse-v1', source: 'notes' } },
@@ -73,11 +77,13 @@ const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) 
   COPILOT_PROVIDER_HEADERS: 'X-Fixture: native-overlay', COPILOT_PROVIDER_MAX_OUTPUT_TOKENS: '4096',
   COPILOT_GITHUB_TOKEN: undefined, GH_TOKEN: undefined, GITHUB_TOKEN: undefined, COPILOT_ALLOW_ALL: 'true',
   RABBITHOLE_BRIDGE_EGO_BIN: fileURLToPath(new URL('../integration/fixtures/fake-ego-browser.mjs', import.meta.url)),
-  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url };
+  RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url, RABBITHOLE_IMAGE_DIR: path.join(tmp, 'images') };
+await fs.mkdir(env.RABBITHOLE_IMAGE_DIR);
+for (const name of ['chart', 'detail']) await fs.writeFile(path.join(env.RABBITHOLE_IMAGE_DIR, `${name}.png`), Buffer.from(haikuImage, 'base64'));
 let backend = new CopilotBackend({ env });
-const generate = async (text, sourceSession = undefined) => {
+const generate = async (text, sourceSession = undefined, modelImages = true) => {
   const chunks = [];
-  const result = await backend.generate({ model: 'gpt-4.1', input: [{ type: 'text', text },
+  const result = await backend.generate({ model: 'gpt-4.1', modelImages, input: [{ type: 'text', text },
     ...(text.includes('LIVE-ROOT') ? [{ type: 'image', url: `data:image/png;base64,${haikuImage}` }] : [])],
     instructions: 'Answer the reader directly. Use the bridge tools when needed.', reasoningEffort: 'default',
     sourceSession, signal: AbortSignal.timeout(60000), onDelta: (delta) => chunks.push(delta) });
@@ -90,8 +96,20 @@ try {
   const models = await backend.listModels();
   assert.deepEqual(models.map((model) => model.id), ['gpt-4.1']);
   assert.equal(models[0].images, true);
+  let imageSession;
+  for (const name of ['chart', 'detail', 'text']) {
+    const before = requests.length;
+    imageSession = await generate(`LIVE-IMAGE:${name}`, imageSession, name !== 'text');
+    const turn = requests.slice(before);
+    if (name === 'text') assert.doesNotMatch(JSON.stringify(turn[0].tools), /read_image/);
+    else {
+      assert.match(JSON.stringify(turn.at(-1).messages), new RegExp(`Local image source: /docs/${name}\\.png`));
+      assert.ok(receivedPng(turn.at(-1).messages, haikuImage), 'provider receives an input image rather than base64 text');
+    }
+  }
+  const beforeRoot = requests.length;
   const root = await generate('LIVE-ROOT: use the browser and knowledge-base tools');
-  const rootRequests = requests.slice();
+  const rootRequests = requests.slice(beforeRoot);
   assert.ok(rootRequests.length >= 4, 'the native MCP tools must complete their model/tool round trips');
   assert.ok(JSON.stringify(rootRequests[0].messages).includes(haikuImage), 'native prompt image bytes reach the provider');
   assert.match(JSON.stringify(rootRequests), /EGO_TOOL_ROUNDTRIP/);
