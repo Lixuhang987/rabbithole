@@ -17,6 +17,11 @@ Missing, null, or unsupported schema versions are rejected. A version greater
 than the current version fails with the explicit update-to-open message before
 the record is mutated.
 
+Canvas records carry `folderName` as a string or `null`. A missing field in an
+older record means `null`, placing the canvas at the library root. Library
+summaries expose the same field. Folder names are single-level labels, not paths
+or separate records, and travel with the canvas in portable files and snapshots.
+
 Persisted nodes contain Markdown source, base-URL provenance, origin metadata,
 layout and read state, timestamps, and an `extensions` object. Rendered HTML is
 derived and is never persisted.

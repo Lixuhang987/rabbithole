@@ -11,6 +11,7 @@ import type { PersistedHole } from "./artifact.js";
 export interface HoleSummary {
   hole_id: string;
   title: string;
+  folderName: string | null;
   updated_at: string | null;
   node_count: number;
 }

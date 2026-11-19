@@ -52,6 +52,7 @@ export interface Ask {
 export interface HoleState {
   hole_id: string;
   title: string;
+  folderName: string | null;
   root_id: string | null;
   created_at: unknown;
   view_state: PersistedViewState | null | unknown;

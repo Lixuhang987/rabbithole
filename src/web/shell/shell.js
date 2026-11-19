@@ -35,6 +35,11 @@ export function mountWebShell() {
           <div class="composer-entry-actions"><${BUTTON_TAG} id="composer-primary" class="web-primary" type="button"></button></div>
         </section>
         <div id="ingest-status" class="ingest-status" aria-live="polite" aria-atomic="true"></div>
+        <div class="composer-folder">
+          <label for="composer-folder">Folder</label>
+          <select id="composer-folder"></select>
+          <input id="composer-folder-name" type="text" aria-label="Folder name" placeholder="Folder name" autocomplete="off" hidden>
+        </div>
       </div>
     </div>
     <div id="blank-start" class="blank-start" hidden>

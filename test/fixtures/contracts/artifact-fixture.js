@@ -6,6 +6,7 @@ export const persistedHoleFixture = {
   schema_version: 2,
   hole_id: "typed-artifact",
   title: "Typed artifact",
+  folderName: "Typed fixtures",
   root_id: "root",
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-02T00:00:00.000Z",

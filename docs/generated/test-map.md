@@ -62,6 +62,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/dev-server.test.mjs` — local frontend development serves complete builds and reloads after source edits and build recovery.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
+- `test/integration/markdown-import-rendering.test.mjs` — copied Markdown math typesets through import, storage, reload, and frozen snapshots.
 - `test/integration/mermaid-rendering.test.mjs` — mermaid rendering capability contracts.
 - `test/integration/opencode-backend.test.mjs` — OpenCode article generation, streaming, independent native forks and lifecycle through the real bridge.
 - `test/integration/url-ingestion.test.mjs` — URL article ingestion, relay fallback, and readable errors.
@@ -77,6 +78,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.
 - `test/e2e/ui-primitives-browsers.test.mjs` — ui primitives browsers capability contracts.
+- `test/e2e/web-app-folders.test.mjs` — folder selection on canvas creation, single-level library grouping and persistence through generation and reload.
 - `test/e2e/web-app-learning.test.mjs` — web app learning capability contracts.
 - `test/e2e/web-app-mobile.test.mjs` — Mobile canvas navigation, selection, reader layout, and Chromium/WebKit parity.
 - `test/e2e/web-app-setup.test.mjs` — backend selection, pairing, model/reasoning settings, connection recovery and unified article requests.

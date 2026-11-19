@@ -44,7 +44,10 @@ const BACKSLASH_OPEN_INLINE = "\\(";
 const BACKSLASH_CLOSE_INLINE = "\\)";
 const BACKSLASH_CLOSE_DISPLAY = "\\]";
 const TRAILING_NEWLINE = /\n$/;
-const BLOCK_MATH_START = /(?:^|\n) {0,3}(?:\$\$(?!\$)|\\\[)/;
+// Marked passes src.slice(1) to block start hints. Only a newline proves a
+// boundary here: anchoring to ^ could split \\[ after its first slash.
+// The tokenizer handles formulas at the actual beginning of the source.
+const BLOCK_MATH_START = /\n {0,3}(?:\$\$(?!\$)|\\{1,2}\[)/;
 
 /** Preserve offsets while relaxing punctuation boundaries for CJK strong text.
  * @param {string} source
@@ -130,6 +133,13 @@ function findDisplayBackslashClose(src, marker, from) {
     if (src.startsWith(marker, i) && !isEscapedAt(src, i)) return i;
   }
   return -1;
+}
+
+/** @param {string} tex */
+function unescapeCopiedMath(tex) {
+  // Copied Markdown escapes subscripts. Consume paired slashes unchanged so
+  // TeX row breaks survive, and leave commands such as \frac intact.
+  return tex.replace(/\\([\\_])/g, (raw, character) => character === "_" ? "_" : raw);
 }
 
 /** @param {string} src @param {number} index */
@@ -339,7 +349,7 @@ export function createMarkdownRenderer({ encodeBase64 = defaultEncodeBase64, res
         start(src) {
           const match = BLOCK_MATH_START.exec(src);
           if (!match) return undefined;
-          return match.index + (match[0][0] === "\n" ? 1 : 0);
+          return match.index + 1;
         },
         tokenizer(src) {
           const dollarOpen = /^(?: {0,3})\$\$(?!\$)[ \t]*/.exec(src);
@@ -356,17 +366,19 @@ export function createMarkdownRenderer({ encodeBase64 = defaultEncodeBase64, res
             };
           }
 
-          const backslashOpen = /^(?: {0,3})\\\[[ \t]*/.exec(src);
+          const backslashOpen = /^(?: {0,3})(\\{1,2})\[[ \t]*/.exec(src);
           if (!backslashOpen) return undefined;
+          const copiedMarkdown = backslashOpen[1]?.length === 2;
+          const closeMarker = copiedMarkdown ? `\\${BACKSLASH_CLOSE_DISPLAY}` : BACKSLASH_CLOSE_DISPLAY;
           const bodyStart = backslashOpen[0].length;
-          const close = findDisplayBackslashClose(src, BACKSLASH_CLOSE_DISPLAY, bodyStart);
+          const close = findDisplayBackslashClose(src, closeMarker, bodyStart);
           if (close === -1) {
             return { type: "mathBlock", raw: src, text: src.slice(bodyStart), pending: true };
           }
           return {
             type: "mathBlock",
-            raw: src.slice(0, close + BACKSLASH_CLOSE_DISPLAY.length),
-            text: src.slice(bodyStart, close),
+            raw: src.slice(0, close + closeMarker.length),
+            text: copiedMarkdown ? unescapeCopiedMath(src.slice(bodyStart, close)) : src.slice(bodyStart, close),
           };
         },
         renderer(token) {
@@ -493,7 +505,10 @@ export function createMarkdownRenderer({ encodeBase64 = defaultEncodeBase64, res
     };
     try {
       const html = /** @type {string} */ (marked.parse(String(markdown ?? "")));
-      return html.replace(/>\n+</g, "><").replace(/\n<\/code>/g, "</code>");
+      // Highlighted spans can straddle significant newlines inside code blocks.
+      return html.replace(/<pre\b[^>]*>[\s\S]*?<\/pre>|>\n+(?=<)/g,
+        (fragment) => fragment.startsWith("<pre") ? fragment : ">")
+        .replace(/\n<\/code>/g, "</code>");
     } finally {
       activeContext = previousContext;
     }

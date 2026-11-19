@@ -51,6 +51,7 @@ async function runHoleContract(store, hooks) {
   const loaded = await store.loadHole("contract-hole");
   assert.equal(loaded.schema_version, CURRENT_SCHEMA_VERSION);
   assert.equal(loaded.hole_id, "contract-hole");
+  assert.equal(loaded.folderName, null);
   assert.equal(loaded.nodes.length, 1);
   assert.deepEqual(loaded.nodes[0].extensions, node().extensions, "extension bag should survive save/load structurally");
 
@@ -58,8 +59,16 @@ async function runHoleContract(store, hooks) {
   assert.equal(raw.schema_version, CURRENT_SCHEMA_VERSION, "saveHole should stamp schema_version");
   assert.deepEqual(raw.nodes[0].extensions, node().extensions, "raw persisted record should carry the extension bag");
 
+  delete raw.folderName;
+  await hooks.writeRawHole("contract-hole", raw);
+  assert.equal((await store.loadHole("contract-hole")).hole_id, "contract-hole");
   const listed = await store.listHoles();
-  assert(listed.some((entry) => entry.hole_id === "contract-hole" && entry.node_count === 1));
+  assert(listed.some((entry) => entry.hole_id === "contract-hole" && entry.node_count === 1 && entry.folderName === null));
+
+  await store.saveHole({ ...loaded, folderName: "研究/笔记" });
+  assert.equal((await store.loadHole("contract-hole")).folderName, "研究/笔记");
+  assert.equal((await store.listHoles()).find((entry) => entry.hole_id === "contract-hole").folderName, "研究/笔记");
+  await assert.rejects(() => store.saveHole({ ...loaded, folderName: {} }), /folderName/);
 
   await store.saveHole(hole({ hole_id: "order-b" }), { updatedAt: "2026-01-02T00:00:00.000Z" });
   await store.saveHole(hole({ hole_id: "order-a" }), { updatedAt: "2026-01-02T00:00:00.000Z" });

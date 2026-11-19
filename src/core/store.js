@@ -69,11 +69,12 @@ export function createIngestId(mintId = shortId) {
   return `ingest-${mintId()}`;
 }
 
-/** @param {{ hole_id?: unknown, title?: unknown, updated_at?: unknown, nodes?: unknown[] }} hole */
+/** @param {{ hole_id?: unknown, title?: unknown, folderName?: string | null, updated_at?: unknown, nodes?: unknown[] }} hole */
 export function holeSummary(hole) {
   return {
     hole_id: String(hole.hole_id ?? ""),
     title: String(hole.title ?? ""),
+    folderName: hole.folderName ?? null,
     updated_at: hole.updated_at ?? null,
     node_count: Array.isArray(hole.nodes) ? hole.nodes.length : 0,
   };

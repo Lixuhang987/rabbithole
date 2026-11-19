@@ -19,6 +19,7 @@ async function storeAt(_label) { return { store: documentStore(), dir: null }; }
 function selectDir(_dir) {}
 function normalized(payload) {
   const copy = structuredClone(payload);
+  copy.hole.folderName ??= null;
   // Defined fixed-point normalization:
   // - updated_at is volatile at persistence boundaries and maps to one token.
   // - collision-generated hole_id values are identity-only and map to one token.
@@ -86,6 +87,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
 
 {
   const source = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
+  source.hole.folderName = "Reference notes";
   const bag = { future_primitive: { attempts: [0, null, "雪", { correct: false }] } };
   const conversation = { backend: "codex", sessionId: "local-thread", scopeId: "local-history" };
   source.hole.nodes[0].extensions = { ...bag, backend_conversation: conversation,
@@ -105,6 +107,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
   const portableStore = await storeAt("extensions-portable");
   const imported = await importRabbitholeFile(portableStore.store, JSON.stringify(source));
   const exported = await buildRabbitholeExport(portableStore.store, imported.hole_id);
+  assert.equal(exported.hole.folderName, source.hole.folderName);
   assert.deepEqual(exported.hole.nodes[0].extensions, bag, "portable backup carries learner progress with structural JSON fidelity");
 
   selectDir(portableStore.dir);
@@ -114,6 +117,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
   assert.deepEqual(payload.hole.nodes[0].extensions, {}, "snapshot normalization clears the personal extension bag");
   const snapshotStore = await storeAt("extensions-snapshot");
   const snapshotImported = await importSnapshotFile(snapshotStore.store, snapshot.html);
+  assert.equal((await snapshotStore.store.loadHole(snapshotImported.hole_id)).folderName, source.hole.folderName);
   assert.deepEqual((await snapshotStore.store.loadHole(snapshotImported.hole_id)).nodes[0].extensions, {}, "snapshot import preserves the cleared extension bag");
 
   // A docked note is not personal state — it is how the page is shaped — so a

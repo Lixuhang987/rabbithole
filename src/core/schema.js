@@ -21,6 +21,7 @@ export function toPersistedHole(hole, { updatedAt = new Date().toISOString(), cl
     schema_version: CURRENT_SCHEMA_VERSION,
     hole_id: String(hole?.hole_id ?? ""),
     title: String(hole?.title ?? ""),
+    folderName: hole?.folderName ?? null,
     root_id: String(hole?.root_id ?? ""),
     created_at: hole?.created_at ?? null,
     updated_at: updatedAt,
@@ -55,6 +56,7 @@ export function validatePersistedHole(hole) {
   if (hole.schema_version !== CURRENT_SCHEMA_VERSION) throw new Error(`Persisted Rabbithole must have schema_version ${CURRENT_SCHEMA_VERSION}`);
   if (typeof hole.hole_id !== "string" || !hole.hole_id) throw new Error("Persisted Rabbithole hole_id must be a non-empty string");
   if (typeof hole.title !== "string") throw new Error("Persisted Rabbithole title must be a string");
+  if (hole.folderName != null && typeof hole.folderName !== "string") throw new Error("Persisted Rabbithole folderName must be a string or null");
   if (typeof hole.root_id !== "string" || !hole.root_id) throw new Error("Persisted Rabbithole root_id must be a non-empty string");
   if (!Array.isArray(hole.nodes)) throw new Error("Persisted Rabbithole nodes must be an array");
   for (const node of hole.nodes) validatePersistedNode(node);

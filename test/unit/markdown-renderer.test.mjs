@@ -49,8 +49,10 @@ async function runMarkdownFixtures() {
       },
     },
     {
-      name: "all four math delimiters",
+      name: "standard and copied math delimiters",
       markdown: [
+        String.raw`\\[ ADC\_{value}\approx \frac{V\_{in}}{5.0}\times4095 \\]`,
+        "",
         "Inline dollar $a+b$ and paren \\(c+d\\).",
         "",
         "$$",
@@ -60,10 +62,27 @@ async function runMarkdownFixtures() {
         "\\[",
         "g=h",
         "\\]",
+        "",
+        String.raw`\\[`,
+        String.raw`\begin{aligned} a\_1 &= 1 \\ a\_2 &= 2 \end{aligned}`,
+        String.raw`\\]`,
+        "",
+        "Code: `" + String.raw`\\[ x\_1 \\]` + "`.",
+        "",
+        "```text",
+        String.raw`\\[ x\_1 \\]`,
+        "```",
+        "",
+        "After all formulas.",
       ].join("\n"),
       assert(html) {
-        assert.equal(count(html, 'class="katex"'), 4);
-        assert.equal(count(html, 'class="katex-display"'), 2);
+        assert.equal(count(html, 'class="katex"'), 6);
+        assert.equal(count(html, 'class="katex-display"'), 4);
+        assert(!html.includes('class="math-pending"'));
+        assert(html.includes(String.raw`ADC_{value}\approx \frac{V_{in}}{5.0}\times4095`));
+        assert(html.includes(String.raw`\begin{aligned} a_1 &amp;= 1 \\ a_2 &amp;= 2 \end{aligned}`), "copied math preserves TeX commands and row breaks");
+        assert.equal(count(html, String.raw`\\[ x\_1 \\]`), 2, "inline and fenced code retain literal delimiters");
+        assert(html.includes("After all formulas."));
       },
     },
     {

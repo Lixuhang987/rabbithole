@@ -72,6 +72,7 @@ export interface PersistedHole {
   schema_version: SchemaVersion;
   hole_id: string;
   title: string;
+  folderName?: string | null;
   root_id: string;
   created_at: string | null;
   updated_at: string | null;

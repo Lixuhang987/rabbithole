@@ -38,6 +38,10 @@
       "webkit"
     ]
   },
+  "web-app-folders.test.mjs": {
+    "ms": 1900,
+    "browsers": []
+  },
   "web-app-learning.test.mjs": {
     "ms": 36000,
     "browsers": []

@@ -1,9 +1,12 @@
 ---
-status: accepted
+status: superseded
 date: 2026-11-02
 ---
 
 # Inspect imported images on demand
+
+Superseded by [Fixed-directory image reading](0004-fixed-directory-document-images.md).
+The earlier scope and lifetime design below is retained as decision history.
 
 File import supplies editable text and managed images to the existing composer
 for pasted documents. Article image placeholders expose stable image IDs, and a

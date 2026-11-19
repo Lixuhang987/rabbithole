@@ -4,7 +4,7 @@ const URL_FETCH_CAP_BYTES = 25 * 1024 * 1024;
 const PASTE_FALLBACK = "Try another link or paste the text instead.";
 
 /** @param {any} [options] */
-export async function openUrlToStoredHole({ rawUrl, store, title = "", proxyBaseUrl = "", onProgress = null } = {}) {
+export async function openUrlToStoredHole({ rawUrl, store, title = "", folderName = null, proxyBaseUrl = "", onProgress = null } = {}) {
   const inputUrl = normalizeInputUrl(rawUrl);
   const preferred = preferredHtmlUrl(inputUrl) || inputUrl;
   onProgress?.({ phase: "fetch", url: preferred.href, via: "direct" });
@@ -22,7 +22,7 @@ export async function openUrlToStoredHole({ rawUrl, store, title = "", proxyBase
     throw new Error(`Couldn't extract readable article content from that URL. ${PASTE_FALLBACK}`);
   }
   const holeTitle = title || extracted.title || titleFromUrl(fetched.url) || "Web Document";
-  const hole = createHoleFromMarkdown({ title: holeTitle, markdown: extracted.markdown, baseUrl: fetched.url.href });
+  const hole = createHoleFromMarkdown({ title: holeTitle, markdown: extracted.markdown, baseUrl: fetched.url.href, folderName });
   await store.saveHole(hole);
   return { hole, result: { title: holeTitle, url: fetched.url.href, via: fetched.via } };
 }

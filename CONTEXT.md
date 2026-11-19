@@ -17,10 +17,14 @@ and images extracted from a source file.
 
 **Image placeholder**:
 A reference to an imported image at its position in an article, carrying the
-stable image ID used to request that image for model inspection.
+image path used for both reading and model inspection.
 
 **Import draft**:
 The reader-editable text and images prepared for creating an imported article.
+
+**File attachment**:
+An original file supplied as input to generation, distinct from an imported
+article created from the file's contents.
 
 **Source lineage**:
 The chain of ancestor article nodes from which an article descends through

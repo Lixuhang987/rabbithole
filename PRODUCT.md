@@ -22,14 +22,19 @@ Readers import PDF, Word, and PowerPoint content into the existing pasted-docume
 composer. Extracted text and images form an editable document; plain text is
 acceptable, and reproducing the source file's layout is not required. See
 [Local document import](docs/proposals/local-document-import.md) for the accepted
-workflow. Models inspect imported images on demand through a tool using
-the image IDs exposed in the document. Follow-up questions can inspect images
-referenced by the source article and its ancestors; answers can reuse those
-images with their provenance.
+workflow. This import workflow is for personal use on one computer: the browser
+parses documents, and readers maintain images in a fixed static directory.
+Models inspect images on demand through a tool using the same image paths shown
+in the document. Answers can reuse those paths; image files remain under the
+reader's control rather than following article deletion or automatic cleanup.
 
 Generation goes through a local bridge to a configured coding-agent backend.
 Direct model endpoints and MCP-driven answering are outside the product's
 intended usage.
+
+Readers can give generation original files as input without importing them as
+articles. A backend that cannot use the attached files must report that rather
+than generate without them.
 
 Every answer uses a new backend conversation. Questions on generated articles
 fork the source conversation; questions on imported Markdown or PDF articles
