@@ -726,7 +726,6 @@ body.blank-dragging #viewport::after {
   margin: 6px 0 0;
 }
 
-#composer-import-archive,
 .composer-import-choice {
   margin-top: 8px;
 }
@@ -735,11 +734,6 @@ body.blank-dragging #viewport::after {
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
-}
-
-#composer-download-images {
-  color: var(--fg);
-  text-decoration: underline;
 }
 
 #composer-import-detail {

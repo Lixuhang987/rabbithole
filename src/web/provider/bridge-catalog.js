@@ -17,8 +17,9 @@ export const BRIDGE_AGENT_COMMANDS = Object.freeze({
     install: "npm install -g @openai/codex",
   }),
   opencode: Object.freeze({ login: "opencode auth login", install: "npm install -g opencode-ai" }),
+  claude: Object.freeze({ login: "claude auth login", install: "npm install -g @anthropic-ai/claude-code" }),
 });
-export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot CLI" });
+export const BRIDGE_AGENT_LABELS = Object.freeze({ codex: "Codex", opencode: "OpenCode", copilot: "GitHub Copilot CLI", claude: "Claude Code" });
 
 export function nextBridgeReconnectDelay(currentDelay = 0) {
   const current = Number(currentDelay) || 0;

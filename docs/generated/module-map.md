@@ -52,8 +52,8 @@ This inventory is derived from the source tree.
 - `src/core/portable-import.js`
 - `src/core/portable-projection.js`
 - `src/core/prompts/answering-v1.js`
-- `src/core/prompts/authoring-v1.js`
 - `src/core/prompts/explainer-v1.js`
+- `src/core/prompts/generation-v1.js`
 - `src/core/schema.js`
 - `src/core/snapshot-html.js`
 - `src/core/snapshot-projection.js`
@@ -64,6 +64,9 @@ This inventory is derived from the source tree.
 ## src/node
 
 - `src/node/bridge/agents/agent.js`
+- `src/node/bridge/agents/cache-roots.js`
+- `src/node/bridge/agents/claude-cache-proxy.js`
+- `src/node/bridge/agents/claude.js`
 - `src/node/bridge/agents/codex-cache-proxy.js`
 - `src/node/bridge/agents/codex-search.js`
 - `src/node/bridge/agents/codex.js`
@@ -78,8 +81,10 @@ This inventory is derived from the source tree.
 - `src/node/bridge/agents/isolation.js`
 - `src/node/bridge/agents/opencode-config.js`
 - `src/node/bridge/agents/opencode.js`
+- `src/node/bridge/agents/provider-proxy.js`
 - `src/node/bridge/config.js`
 - `src/node/bridge/cors.js`
+- `src/node/bridge/document-image-import.js`
 - `src/node/bridge/errors.js`
 - `src/node/bridge/events.js`
 - `src/node/bridge/input.js`
@@ -197,6 +202,7 @@ This inventory is derived from the source tree.
 - `src/web/canvas-runtime-loader.js`
 - `src/web/canvas-runtime.js`
 - `src/web/hole-id.js`
+- `src/web/ingest/bridge-image-import.js`
 - `src/web/ingest/composer-file-import.js`
 - `src/web/ingest/local-document.js`
 - `src/web/ingest/office-document.js`

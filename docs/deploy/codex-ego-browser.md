@@ -24,13 +24,12 @@ For external information, answering instructions prioritize native web search.
 Ego is the fallback when search is unavailable, fails, or cannot retrieve the
 required content; this priority overrides the skill's browser-first preference.
 
-The tool launches `ego-browser nodejs` directly, without exposing a shell tool.
-Codex runs with full filesystem/network access and no approval prompts at
-process, thread, and turn boundaries, while skill/tool exposure remains restricted.
-Ego's embedded Node scripts also run locally with browser/account and filesystem
-access; the absence of a shell tool does not restrict this MCP subprocess.
-Calls have bounded output and
-duration; supporting-file and screenshot reads stay inside their owning
+The browser adapter launches `ego-browser nodejs` directly and is separate
+from [Codex's local shell](../06-deploy.md). It provides TaskSpace and signed-in
+browser access without asking the model to locate or invoke the CLI. Ego's
+embedded Node scripts run locally with
+browser/account and filesystem access. Calls have bounded output and duration;
+supporting-file and screenshot reads stay inside their owning
 directories. TaskSpace ownership, browser interactions, and completion follow
 the selected skill's instructions.
 

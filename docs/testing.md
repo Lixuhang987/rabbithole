@@ -14,7 +14,7 @@ Use the narrowest tier that can observe a behavior:
 4. End-to-end tests protect browser journeys, input ownership, accessibility, and document portability.
 5. Performance tests protect reviewed size and timing ceilings.
 6. Packaging tests protect clean installation and startup behavior.
-7. Isolation-live tests protect Codex, OpenCode and Copilot capability isolation against locally installed agent binaries. They are opt-in acceptance checks, never part of `npm test`.
+7. Isolation-live tests protect Codex, OpenCode, Copilot, and Claude Code capability isolation against locally installed agent binaries. They are opt-in acceptance checks, never part of `npm test`.
 
 Product interaction rules belong in product documentation. Avoid automated assertions that freeze menu inventories, title wording, or detailed interaction sequences. Keep browser tests focused on infrastructure boundaries such as persistence, network scope, document portability, and lifecycle cleanup, using accessible roles over private DOM structure. Format tests should prove both acceptance of supported data and clear refusal of unsupported data.
 

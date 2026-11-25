@@ -1,7 +1,16 @@
 export const DOCUMENT_IMAGE_PREFIX = "/docs/";
+export const DOCUMENT_IMAGE_TOOL = "read_image";
+export const DOCUMENT_IMAGE_IMPORT_ROUTE = "/bridge/document-images";
+export const MAX_DOCUMENT_IMPORT_IMAGES = 100;
+export const MAX_DOCUMENT_IMPORT_IMAGE_BYTES = 48 * 1024 * 1024;
 const types = new Map([
   ["png", "image/png"], ["jpg", "image/jpeg"], ["jpeg", "image/jpeg"], ["webp", "image/webp"],
 ]);
+
+/** @param {number} index @param {string} extension */
+export function importedDocumentImageName(index, extension) {
+  return `figure-${index + 1}.${extension}`;
+}
 
 /** @param {unknown} value */
 export function isDocumentImagePath(value) {

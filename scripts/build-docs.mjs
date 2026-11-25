@@ -159,12 +159,14 @@ ${reducerExcerpt}
 \`\`\``),
     tourNode("tour-hosts", "tour-root", "Browser host and local bridge", 700, 0, `# Browser host and local bridge
 
-The browser host owns the active document graph. Its HTTP store persists documents and attachments through the paired local bridge. Native Codex and OpenCode sessions own answer history and independent forks.
+The browser host owns the active document graph. Its HTTP store persists documents and attachments through the paired local bridge. Native backend sessions own answer history and independent forks.
 
 \`\`\`mermaid
 flowchart TB
   Bridge[Local bridge] --> Codex[Native Codex sessions]
   Bridge --> OpenCode[Native OpenCode sessions]
+  Bridge --> Copilot[Native Copilot sessions]
+  Bridge --> Claude[Native Claude Code sessions]
   Web[Web adapter] --> Engine
   Engine --> Store[HTTP store port]
   Store --> Bridge
@@ -177,7 +179,7 @@ ${engineExcerpt}
 \`\`\``),
     tourNode("tour-bridge", "tour-hosts", "Native session bridge", 1400, -100, `# Native session bridge
 
-The paired loopback bridge creates or forks persistent Codex and OpenCode sessions. Semantic task input has one protocol; authentication and origin policy remain at the HTTP boundary.
+The paired loopback bridge creates or forks persistent native sessions. Semantic task input has one protocol; authentication and origin policy remain at the HTTP boundary.
 
 \`\`\`js
 ${bridgeExcerpt}

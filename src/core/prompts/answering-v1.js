@@ -1,6 +1,6 @@
 import { parseBlockInfo } from "../blocks.js";
 
-export const LEARN = `
+export const LEARNING_GUIDANCE_V1 = `
 Your task is to build a knowledge framework that supports rigorous, in-depth study.
 Reader likes to keep asking follow-up questions about the current problem until understanding the underlying principles.
 Reader cares about why a piece of knowledge matters to the current problem than about learning concepts in isolation.
@@ -44,15 +44,11 @@ The first line must be a single # heading.
 Keep titles short, concrete, and useful as canvas node labels.
 `
 
-const ANSWERING_INSTRUCTIONS_V1 = [
-  LEARN,
-].join("\n");
-
 /** @param {any} context @param {{fork?: boolean}} [options] */
 export function buildAnswerInput(context, { fork = false } = {}) {
+  const articlePrefix = !fork && context.article ? ["Source article:", String(context.article.markdown || ""), "End of source article."].join("\n") : undefined;
   const text = [
-    ...(fork ? ["Continue from the source article in the inherited conversation. Answer only this new Ask."]
-      : ["Source article:", String(context.article?.markdown || ""), "End of source article."]),
+    ...(fork ? ["Continue from the source article in the inherited conversation. Answer only this new Ask."] : []),
     `Lens: ${context.lens || "none"}`,
     "Preset instruction:", context.instruction || "(none)",
     "Human selection:", context.selected_text || "(whole-article follow-up)",
@@ -63,7 +59,7 @@ export function buildAnswerInput(context, { fork = false } = {}) {
   const imageHint = attachments.length ? (attachments.every((/** @type {any} */ image) => image.source === "pasted_image")
     ? "Pasted images are attached as part of the question.\n"
     : "Selection region images are attached. Trust the image for math, tables, and figures.\n") : "";
-  return { instructions: ANSWERING_INSTRUCTIONS_V1, text: imageHint + text, images: attachments.map((/** @type {any} */ image) => image.data_url) };
+  return { articlePrefix, text: imageHint + text, images: attachments.map((/** @type {any} */ image) => image.data_url) };
 }
 
 /** @param {string} markdown @param {string} blockId */

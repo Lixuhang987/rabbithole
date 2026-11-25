@@ -5,9 +5,12 @@ import path from "node:path";
 
 import { CodexBackend } from "./agents/codex.js";
 import { CopilotBackend } from "./agents/copilot.js";
+import { ClaudeBackend } from "./agents/claude.js";
 import { OpenCodeBackend } from "./agents/opencode.js";
-import { documentImageInstructions } from "./agents/document-image-tool.js";
-import { DOCUMENT_IMAGE_PREFIX } from "../../core/document-image-path.js";
+import { DOCUMENT_IMAGE_IMPORT_ROUTE } from "../../core/document-image-path.js";
+import { GENERATION_SYSTEM_PROMPT_V1 } from "../../core/prompts/generation-v1.js";
+import { documentImageDirectory } from "../shared/document-images.js";
+import { MAX_IMPORT_REQUEST_BYTES, saveDocumentImageImport } from "./document-image-import.js";
 import { applyCors, isAllowedOrigin } from "./cors.js";
 import { openEventStream } from "./events.js";
 import {
@@ -107,7 +110,8 @@ export async function createBridge({
     version,
     backends: { codex,
       opencode: new OpenCodeBackend({ env: bridgeConfigEnv(config, env) }),
-      copilot: new CopilotBackend({ env: bridgeConfigEnv(config, env) }) },
+      copilot: new CopilotBackend({ env: bridgeConfigEnv(config, env) }),
+      claude: new ClaudeBackend({ env: bridgeConfigEnv(config, env), allowLocalRead: config.claude?.allow_local_read === true }) },
     logger,
     ...(stateRefreshMs ? { refreshMs: stateRefreshMs } : {}),
   });
@@ -186,12 +190,12 @@ export async function createBridge({
       if (!modelEntry.reasoning.options.includes(effort)) {
         throw new BridgeError("Unsupported reasoning effort.", "input_invalid", 400);
       }
-      const mayReferenceLocalImage = generation.sourceSession || generation.input.some((part) => part.type === "text" && part.text.includes(DOCUMENT_IMAGE_PREFIX));
       const result = await backend.generate({
         model: generation.model,
         modelImages: modelEntry.images === true,
         input: generation.input,
-        instructions: generation.instructions + (mayReferenceLocalImage ? documentImageInstructions(modelEntry.images) : ""),
+        articlePrefix: generation.articlePrefix,
+        instructions: GENERATION_SYSTEM_PROMPT_V1,
         sourceSession: generation.sourceSession,
         reasoningEffort: effort,
         signal: controller.signal,
@@ -276,6 +280,13 @@ export async function createBridge({
             "unsupported_media_type",
             415
           );
+        }
+        if (url.pathname === DOCUMENT_IMAGE_IMPORT_ROUTE) {
+          assertAvailable();
+          body = await parseRequestBody(req, { maxBytes: MAX_IMPORT_REQUEST_BYTES });
+          assertAvailable();
+          sendJson(res, 200, await saveDocumentImageImport(documentImageDirectory(env), body));
+          return;
         }
         body = await parseRequestBody(req, { maxBytes: Infinity });
       }

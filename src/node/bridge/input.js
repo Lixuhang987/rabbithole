@@ -1,6 +1,5 @@
 import { normalizeBackendConversation } from '../../core/conversation.js';
 import { buildAnswerInput } from '../../core/prompts/answering-v1.js';
-import { buildAuthorInput } from '../../core/prompts/authoring-v1.js';
 import { buildExplainerInput } from '../../core/prompts/explainer-v1.js';
 import { BridgeError } from './errors.js';
 
@@ -17,7 +16,7 @@ function fields(value, allowed) {
 export function generationRequest(body) {
   if (!object(body)) invalid('Request must be a JSON object.');
   fields(body, ['backend', 'model', 'reasoning', 'sourceSession', 'input']);
-  if (!['codex', 'opencode', 'copilot'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
+  if (!['codex', 'opencode', 'copilot', 'claude'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
   string(body.model, 'model', true);
   string(body.reasoning, 'reasoning');
   let sourceSession;
@@ -30,17 +29,11 @@ export function generationRequest(body) {
   const value = body.input;
   if (!object(value)) invalid('Task input is required.');
   let prepared;
+  let articlePrefix;
   switch (value.kind) {
     case 'explain':
       fields(value, ['kind', 'question']); string(value.question, 'question', true);
       prepared = buildExplainerInput(value); break;
-    case 'author':
-      fields(value, ['kind', 'source']);
-      if (!object(value.source)) invalid('Document source is required.');
-      fields(value.source, ['title', 'markdown', 'source_name', 'kind', 'base_url']);
-      string(value.source.markdown, 'source markdown', true);
-      for (const key of ['title', 'source_name', 'kind', 'base_url']) string(value.source[key], key);
-      prepared = buildAuthorInput(value.source); break;
     case 'ask':
       fields(value, ['kind', 'article', 'question', 'selected_text', 'lens', 'instruction', 'visual_source', 'attachments']);
       for (const key of ['question', 'selected_text', 'lens', 'instruction', 'visual_source']) string(value[key], key);
@@ -60,7 +53,9 @@ export function generationRequest(body) {
           string(image.data_url, 'image data', true); string(image.source, 'image source'); string(image.name, 'image name');
         }
       }
-      prepared = buildAnswerInput(value, { fork: !!sourceSession }); break;
+      prepared = buildAnswerInput(value, { fork: !!sourceSession });
+      articlePrefix = prepared.articlePrefix;
+      break;
     default: invalid('Unknown generation task.');
   }
   if (sourceSession && value.kind !== 'ask') invalid('Only article Asks can fork a source session.');
@@ -68,6 +63,7 @@ export function generationRequest(body) {
     if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(url)) invalid('Images must use embedded base64 data URLs.');
     return { type: 'image', url, detail: 'auto' };
   });
-  return { backend: body.backend, model: body.model, reasoning: body.reasoning, sourceSession,
-    instructions: prepared.instructions, input: [{ type: 'text', text: prepared.text }, ...images] };
+  const text = (part) => ({ type: 'text', text: part });
+  return { backend: body.backend, model: body.model, reasoning: body.reasoning, sourceSession, articlePrefix,
+    input: [...(articlePrefix ? [text(articlePrefix)] : []), text(prepared.text), ...images] };
 }

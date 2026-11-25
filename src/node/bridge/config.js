@@ -8,6 +8,7 @@ export async function readBridgeConfig(env) {
   try {
     const config = JSON.parse(await fs.readFile(path.join(bridgeDirectory(env), "bridge-config.json"), "utf8"));
     if (!config || typeof config !== "object" || Array.isArray(config)
+      || (config.claude !== undefined && (!config.claude || typeof config.claude.allow_local_read !== "boolean"))
       || (config.haiku_rag !== undefined && (!config.haiku_rag || typeof config.haiku_rag.enabled !== "boolean"))) {
       throw new Error("Invalid bridge configuration.");
     }

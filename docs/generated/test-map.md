@@ -55,6 +55,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/bridge-http.test.mjs` — native bridge requests, independent article sessions, persistence and isolation.
 - `test/integration/bridge-long-answer.test.mjs` — long subscribed answers complete while cancellation remains explicit.
 - `test/integration/bridge-process-restart.test.mjs` — CLI bridge process restart, fresh source loading, pairing and native fork history.
+- `test/integration/claude-backend.test.mjs` — Claude Code catalog, streamed generation, native forks and isolated tools through the HTTP bridge.
 - `test/integration/codex-cache-proxy.test.mjs` — private Codex cache affinity transport, streaming and lifecycle.
 - `test/integration/codex-ego-browser.test.mjs` — the Codex ego-browser skill's executable MCP adapter and reference/image round trips.
 - `test/integration/codex-haiku-rag.test.mjs` — direct haiku.rag HTTP MCP configuration, native tool allowlisting and skill-independent create/fork execution.
@@ -75,7 +76,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/enter-composition.test.mjs` — enter composition capability contracts.
 - `test/e2e/folded-hover-preview.test.mjs` — compact folds, inert full-document hover excerpts and Tab reader expansion.
 - `test/e2e/generation-controls.test.mjs` — Per-article generation stop, durable partial failures and explicit retry in canvas and reader.
-- `test/e2e/local-document-import.test.mjs` — local PDF, Word and PowerPoint drafts feed the paste composer and keep images outside saved artifacts.
+- `test/e2e/local-document-import.test.mjs` — PDF and Word drafts preserve text and figures, and save images through the bridge outside saved artifacts.
 - `test/e2e/reactions.test.mjs` — selection reaction composition, wash-only rendering, deletion, and frozen behavior.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.
@@ -95,6 +96,7 @@ _No tests in this tier._
 
 ## isolation-live
 
+- `test/isolation-live/claude-isolation.test.mjs` — installed Claude CLI's native forks and restricted tool roundtrips without upstream credentials.
 - `test/isolation-live/codex-isolation.test.mjs` — codex isolation capability contracts.
 - `test/isolation-live/copilot-isolation.test.mjs` — installed Copilot streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
 - `test/isolation-live/opencode-isolation.test.mjs` — installed OpenCode streaming, persisted forks and bridge-owned native tool isolation against a loopback model.

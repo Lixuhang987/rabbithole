@@ -1,15 +1,8 @@
-import { LEARN } from "./answering-v1.js";
-import { normalizePromptText } from "./authoring-v1.js";
-
-const EXPLAINER_SYSTEM_PROMPT_V1 = [
-  LEARN,
-].join("\n");
-
 /** @param {{question?: unknown}} [options] */
 export function buildExplainerInput({ question = "" } = {}) {
-  return { instructions: EXPLAINER_SYSTEM_PROMPT_V1, text: [
+  return { text: [
         "Question:",
-        normalizePromptText(question) || "(empty)",
+        String(question ?? "").replace(/\r\n?/g, "\n").trim() || "(empty)",
         "",
         "Write the root Rabbithole document.",
       ].join("\n"), images: [] };

@@ -612,21 +612,15 @@ async function runComposer() {
   if (composerPath === "paste") return createFromComposerDocument(input.value, { folderName });
 }
 
-async function createFromComposerDocument(markdown, { improveStructure = false, folderName = null } = {}) {
+async function createFromComposerDocument(markdown, { folderName = null } = {}) {
   const documentStore = store;
   if (!String(markdown || "").trim()) {
     setIngestStatus("Paste a document first.", "error");
     return;
   }
   try {
-    const hole = await maybeAuthorDocument(documentStore, {
-      title: "",
-      markdown,
-      folderName,
-      sourceName: "pasted text",
-      kind: "paste",
-      improveStructure,
-    });
+    const hole = (await loadWorkspaceRuntime()).createHoleFromMarkdown({ markdown, folderName });
+    await documentStore.saveHole(hole);
     setIngestStatus("");
     await startHole(await documentStore.loadHole(hole.hole_id) || hole, { sourceStore: documentStore });
   } catch (err) {
@@ -684,39 +678,6 @@ async function createFromUrl(rawUrl, folderName) {
   } catch (err) {
     setIngestStatus(err?.message || String(err), "error");
   }
-}
-
-async function maybeAuthorDocument(store, {
-  title = "",
-  markdown = "",
-  folderName = null,
-  sourceName = "",
-  kind = "source",
-  baseUrl = "",
-  improveStructure = false,
-} = {}) {
-  const runtime = await loadWorkspaceRuntime();
-  const hole = runtime.createHoleFromMarkdown({ title, markdown, baseUrl, folderName });
-  if (!improveStructure) {
-    await store.saveHole(hole);
-    return hole;
-  }
-  const settings = loadSettings();
-  setIngestStatus("Improving structure with the model...", "busy");
-  const provider = runtime.createProvider(settings);
-  const root = hole.nodes[0];
-  root.status = "pending";
-  root.markdown = "";
-  const host = new runtime.DirectRabbitholeHost({ store, hole, provider });
-  return host.authorDocument({
-    title,
-    markdown,
-    source_name: sourceName,
-    kind,
-    base_url: baseUrl,
-  }, { onProgress: (length) => {
-    if (length) setIngestStatus(`Improving structure... ${length.toLocaleString()} characters`, "busy");
-  } });
 }
 
 function startHole(hole, { sourceStore = store, replace = false, startGeneration = false } = {}) {

@@ -22,7 +22,7 @@ export function blobToDataUrl(blob) {
 }
 
 /** Narrow, browser-free branch wiring: GenerationEvent -> Run -> DocEvent. */
-export async function* generationDocEvents(generation, run, { nodeId, progressFields = {}, answeredFields = {}, beforeComplete = null, complete = null }) {
+export async function* generationDocEvents(generation, run, { nodeId, progressFields = {}, answeredFields = {}, beforeComplete = null }) {
   let conversation = null;
   for await (const event of generation) {
     if (event.type === "conversation") {
@@ -39,8 +39,7 @@ export async function* generationDocEvents(generation, run, { nodeId, progressFi
   }
   beforeComplete?.(run);
   const fields = typeof answeredFields === "function" ? answeredFields() : answeredFields;
-  const context = { nodeId, answeredFields: fields };
-  const answered = complete ? complete(run, context) : run.complete(context);
+  const answered = run.complete({ nodeId, answeredFields: fields });
   yield { ...answered, ...(conversation ? { backend_conversation: conversation } : {}) };
 }
 

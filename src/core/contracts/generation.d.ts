@@ -34,7 +34,6 @@ export type GenerationEvent = TextGenerationEvent | TitleGenerationEvent | Searc
 export interface Provider {
   answerBranch(context: unknown, signal: AbortSignal): AsyncIterable<GenerationEvent>;
   authorExplainer(context: unknown, signal: AbortSignal): AsyncIterable<GenerationEvent>;
-  authorDocument(source: unknown, signal: AbortSignal): AsyncIterable<GenerationEvent>;
 }
 
 export interface RunOptions {

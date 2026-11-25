@@ -23,7 +23,10 @@ Wait for active answers, then restart the bridge to load backend source changes.
 Ordinary restarts retain pairing; `--new-token` requires browsers to pair again.
 
 Codex inherits its normal provider, credentials and search configuration. The bridge
-overlays execution isolation without editing user files, with
+does not rewrite user configuration and exposes native local command execution.
+Commands run as the bridge's OS user without Codex sandboxing or approval prompts.
+Pair only trusted browser origins and use trusted inputs and providers. The bridge
+still limits MCP integrations, with
 [ego-browser](deploy/codex-ego-browser.md) and
 [haiku-rag](deploy/codex-haiku-rag.md) as explicitly selected capabilities. Restart Bridge
 in Model settings replaces the HTTP-serving bridge process, loading updated bridge
@@ -31,7 +34,8 @@ source and backend configuration. It retains pairing and refuses active generati
 The CLI launcher keeps foreground and service-manager ownership across restarts.
 [OpenCode](deploy/opencode.md) reuses provider/authentication settings with the
 same bridge-owned capabilities. [GitHub Copilot CLI](deploy/copilot.md) reuses
-local login through native JSON-RPC sessions. Claude Code execution remains a TODO.
+local login through native JSON-RPC sessions. [Claude Code](deploy/claude-code.md)
+uses the reader's local CLI authentication and native session store.
 
 Background services need explicit CLI paths, provider credential variables and
 network/proxy environment. They do not inherit terminal exports. Exclude loopback

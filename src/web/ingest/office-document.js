@@ -2,8 +2,13 @@ import { unzipSync } from "fflate";
 import { hasLocalImageSignature, localImageMimeType } from "../../core/document-image-path.js";
 
 const MAX_EXPANDED_BYTES = 64 * 1024 * 1024;
+const CONTENT_TYPES = "[Content_Types].xml";
+const OFFICE_DOCUMENT_TYPES = new Set([
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
+]);
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 const WORD_LIMITATIONS = new Set(["oMath", "oMathPara", "chart", "object", "pict", "txbxContent", "altChunk"]);
-const SLIDE_LIMITATIONS = new Set(["oMath", "oMathPara", "chart", "oleObj", "videoFile", "audioFile", "relIds", "cxnSp", "contentPart"]);
 
 function attr(element, name) {
   return [...element.attributes].find((attribute) => attribute.localName === name)?.value;
@@ -21,25 +26,37 @@ function descendants(element, name) {
   return [...element.getElementsByTagNameNS("*", name)];
 }
 
-function readOfficePackage(bytes, prefix) {
-  let expanded = 0;
-  let entries = 0;
-  const names = new Set();
-  let files;
+function resolvePartName(target, source = "") {
+  if (!target) return undefined;
   try {
-    files = unzipSync(bytes, { filter({ name, originalSize, size }) {
-      if (++entries > 4000) throw new RangeError("Office archive exceeds the 4,000-entry limit.");
-      if (!name.startsWith(prefix) || (!/\.(xml|rels)$/i.test(name) && !localImageMimeType(name))) return false;
-      if (names.has(name)) throw new Error("Duplicate Office archive entry.");
-      names.add(name);
-      expanded += Math.max(originalSize, size);
-      if (expanded > MAX_EXPANDED_BYTES) throw new RangeError("Office archive exceeds the 64 MiB expanded size limit.");
-      return true;
-    } });
-  } catch (error) {
-    if (error instanceof RangeError) throw error;
-    throw new Error("Unreadable Office archive. Check that the file is valid and not encrypted.");
+    const resolved = new URL(target, `https://office.invalid/${source}`);
+    if (resolved.origin === "https://office.invalid" && !resolved.search && !resolved.hash) {
+      return decodeURIComponent(resolved.pathname.slice(1));
+    }
+  } catch { return undefined; }
+}
+
+function readOfficePackage(bytes) {
+  let expanded = 0;
+  const names = new Set();
+  function readParts(include) {
+    let entries = 0;
+    try {
+      return unzipSync(bytes, { filter({ name, originalSize, size }) {
+        if (++entries > 4000) throw new RangeError("Office archive exceeds the 4,000-entry limit.");
+        if (!include(name)) return false;
+        if (names.has(name)) throw new Error("Duplicate Office archive entry.");
+        names.add(name);
+        expanded += Math.max(originalSize, size);
+        if (expanded > MAX_EXPANDED_BYTES) throw new RangeError("Office archive exceeds the 64 MiB expanded size limit.");
+        return true;
+      } });
+    } catch (error) {
+      if (error instanceof RangeError) throw error;
+      throw new Error("Unreadable Office archive. Check that the file is valid and not encrypted.");
+    }
   }
+  const files = readParts((name) => name === CONTENT_TYPES);
   const xml = (name) => {
     if (!Object.hasOwn(files, name)) throw new Error(`Missing Office part: ${name}.`);
     const content = new TextDecoder().decode(files[name]);
@@ -48,31 +65,44 @@ function readOfficePackage(bytes, prefix) {
     if (doc.getElementsByTagName("parsererror").length) throw new Error(`Invalid Office XML: ${name}.`);
     return doc.documentElement;
   };
-  const relationships = (name) => {
+  const overrides = new Map();
+  const defaults = new Map();
+  if (Object.hasOwn(files, CONTENT_TYPES)) {
+    const manifest = xml(CONTENT_TYPES);
+    for (const part of children(manifest, "Override")) {
+      overrides.set(resolvePartName(attr(part, "PartName")), attr(part, "ContentType"));
+    }
+    for (const part of children(manifest, "Default")) {
+      defaults.set(attr(part, "Extension")?.toLowerCase(), attr(part, "ContentType"));
+    }
+  }
+  const imageType = (name) => {
+    const extension = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase();
+    const mime = overrides.get(name) ?? defaults.get(extension) ?? localImageMimeType(name);
+    return IMAGE_TYPES.has(mime) ? mime : undefined;
+  };
+  Object.assign(files, readParts((name) => name !== CONTENT_TYPES && (/\.(xml|rels)$/i.test(name) || imageType(name))));
+
+  function* readRelationships(name) {
     const parts = name.split("/");
     const relsPath = [...parts.slice(0, -1), "_rels", `${parts.at(-1)}.rels`].join("/");
-    const map = new Map();
-    if (!Object.hasOwn(files, relsPath)) return map;
+    if (!Object.hasOwn(files, relsPath)) return;
     for (const relationship of children(xml(relsPath), "Relationship")) {
-      const target = attr(relationship, "Target");
-      if (!target || attr(relationship, "TargetMode") === "External") continue;
-      try {
-        const resolved = new URL(target, `https://office.invalid/${name}`);
-        if (resolved.origin === "https://office.invalid" && !resolved.search && !resolved.hash) {
-          map.set(attr(relationship, "Id"), decodeURIComponent(resolved.pathname.slice(1)));
-        }
-      } catch { continue; }
+      if (attr(relationship, "TargetMode") === "External") continue;
+      const path = resolvePartName(attr(relationship, "Target"), name);
+      if (path) yield { id: attr(relationship, "Id"), type: attr(relationship, "Type"), path };
     }
-    return map;
-  };
-  return { files, xml, relationships };
+  }
+  const relationships = (name) => new Map(Array.from(readRelationships(name), ({ id, path }) => [id, path]));
+  const mainDocument = () => [...readRelationships("")].find(({ type }) => OFFICE_DOCUMENT_TYPES.has(type))?.path;
+  return { files, xml, relationships, mainDocument, imageType };
 }
 
-function addPicture(element, relations, files, output, location) {
+function addPicture(element, relations, pkg, output, location) {
   const imageRef = attr(element, "embed");
   const name = relations.get(imageRef);
-  const mimeType = name && localImageMimeType(name);
-  const data = mimeType && Object.hasOwn(files, name) ? files[name] : null;
+  const mimeType = name && pkg.imageType(name);
+  const data = mimeType && Object.hasOwn(pkg.files, name) ? pkg.files[name] : null;
   if (!data?.length) {
     output.warn(`${location}: a linked, unsupported, or missing image was skipped.`);
     return "";
@@ -84,8 +114,9 @@ function addPicture(element, relations, files, output, location) {
   return output.image(data, mimeType.split("/")[1], location);
 }
 
-function parseWord(pkg, output) {
-  const path = "word/document.xml";
+export function parseWordDocument(bytes, output) {
+  const pkg = readOfficePackage(bytes);
+  const path = pkg.mainDocument() ?? "word/document.xml";
   const document = pkg.xml(path);
   const body = first(document, "body");
   if (!body) throw new Error("The Word file has no document body.");
@@ -123,7 +154,7 @@ function parseWord(pkg, output) {
         for (const image of images) {
           const label = descendants(item, "docPr")[0]?.getAttribute("descr");
           flush();
-          parts.push(addPicture(image, relations, pkg.files, output, label ? `${label} (${location})` : location));
+          parts.push(addPicture(image, relations, pkg, output, label ? `${label} (${location})` : location));
         }
       } else {
         for (const child of children(item)) visit(child);
@@ -163,63 +194,4 @@ function parseWord(pkg, output) {
     }
   }
   return sections.filter(Boolean).join("\n\n");
-}
-
-function parseSlides(pkg, output) {
-  const path = "ppt/presentation.xml";
-  const order = children(first(pkg.xml(path), "sldIdLst"), "sldId");
-  const index = pkg.relationships(path);
-  if (order.length > 250) throw new RangeError("The presentation exceeds the 250-slide import limit.");
-  return order.map((entry, position) => {
-    const label = `Slide ${position + 1}`;
-    try {
-      const relationship = [...entry.attributes].find((attribute) => attribute.localName === "id" && attribute.namespaceURI?.endsWith("/relationships"));
-      const name = index.get(relationship?.value);
-      const slide = pkg.xml(name);
-      if (["0", "false"].includes(slide.getAttribute("show"))) return "";
-      const relations = pkg.relationships(name);
-      const tree = first(first(slide, "cSld"), "spTree");
-      const parts = [];
-      function visit(shape) {
-        const tag = shape.localName;
-        if (SLIDE_LIMITATIONS.has(tag)) {
-          output.warn(`${label}: some charts, formulas, media, or drawing objects were skipped.`);
-          return;
-        }
-        if (tag === "p") {
-          const runs = children(shape).map((run) => run.localName === "br" ? "\n" : first(run, "t")?.textContent || "");
-          const text = output.escapeText(runs.join(""));
-          if (text) parts.push(text);
-          if (descendants(shape, "oMath").length) output.warn(`${label}: some formulas were skipped.`);
-          return;
-        }
-        if (tag === "pic") {
-          const alt = descendants(shape, "cNvPr")[0]?.getAttribute("descr");
-          const images = descendants(shape, "blip");
-          if (!images.length) output.warn(`${label}: a picture could not be extracted.`);
-          for (const image of images) parts.push(addPicture(image, relations, pkg.files, output, alt ? `${alt} (${label})` : label));
-          return;
-        }
-        if (tag === "sp" && (!descendants(shape, "t").length || descendants(shape, "custGeom").length)) {
-          output.warn(`${label}: some vector shapes were not preserved.`);
-        }
-        for (const child of children(shape)) visit(child);
-      }
-      if (tree) visit(tree);
-      const body = parts.filter(Boolean).join("\n\n");
-      if (!body) output.warn(`${label}: no extractable text or images.`);
-      return body ? `## ${label}\n\n${body}` : "";
-    } catch (error) {
-      if (error instanceof RangeError) throw error;
-      output.warn(`${label}: could not read this slide.`);
-      return "";
-    }
-  }).filter(Boolean).join("\n\n");
-}
-
-const officeFormats = { docx: { prefix: "word/", parse: parseWord }, pptx: { prefix: "ppt/", parse: parseSlides } };
-
-export function parseOfficeDocument(bytes, format, output) {
-  const { prefix, parse } = officeFormats[format];
-  return parse(readOfficePackage(bytes, prefix), output);
 }

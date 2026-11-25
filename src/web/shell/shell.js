@@ -33,16 +33,12 @@ export function mountWebShell() {
           <header class="composer-entry-head"><h2 id="composer-entry-title"></h2><p id="composer-entry-copy"></p></header>
           <textarea id="composer-input" rows="1" aria-labelledby="composer-entry-title" autocomplete="off" spellcheck="true"></textarea>
           <div id="composer-file-import" class="composer-file-import" hidden>
-            <${BUTTON_TAG} id="composer-pick-file" class="provider-retry" type="button">Import PDF, Word, or PowerPoint</button>
-            <input id="composer-local-file" type="file" aria-label="Local document file" accept=".pdf,.docx,.pptx" hidden>
+            <${BUTTON_TAG} id="composer-pick-file" class="provider-retry" type="button">Import PDF or Word</button>
+            <input id="composer-local-file" type="file" aria-label="Local document file" accept=".pdf,.docx" hidden>
             <div id="composer-import-choice" class="composer-import-choice" hidden>
               <${BUTTON_TAG} id="composer-import-append" class="provider-retry" type="button">Append to draft</button>
               <${BUTTON_TAG} id="composer-import-replace" class="provider-retry" type="button">Replace draft</button>
               <${BUTTON_TAG} id="composer-import-cancel" class="provider-retry" type="button">Keep current draft</button>
-            </div>
-            <div id="composer-import-archive" hidden>
-              <a id="composer-download-images" href="#" download="rabbithole-images.zip"></a>
-              <p>Unzip into your local Rabbithole images folder (default: ~/.rabbithole/images). Keep the folders inside the ZIP.</p>
             </div>
             <p id="composer-import-detail" role="status" hidden></p>
           </div>

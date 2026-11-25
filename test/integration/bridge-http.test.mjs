@@ -1,5 +1,6 @@
 /** @protects native bridge requests, independent article sessions, persistence and isolation. */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { createPortableProjection } from '../../src/core/portable-projection.js'
 import { createSnapshotProjection } from '../../src/core/snapshot-projection.js';
 import { createBridge } from '../../src/node/bridge/server.js';
 import { HttpStore } from '../../src/web/store/http-store.js';
-import { createHaikuFixture } from './fixtures/haiku-rag.mjs';
+import { createHaikuFixture, haikuImage } from './fixtures/haiku-rag.mjs';
 
 const root = path.resolve(new URL('../..', import.meta.url).pathname);
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rabbithole-native-'));
@@ -18,6 +19,7 @@ const record = path.join(tmp, 'turns.ndjson');
 const protocol = path.join(tmp, 'protocol.ndjson');
 const launches = path.join(tmp, 'launches.ndjson');
 const history = path.join(tmp, 'history.json');
+const imageRoot = path.join(tmp, 'images');
 const haiku = await createHaikuFixture();
 await fs.mkdir(path.join(home, '.codex'), { recursive: true });
 await fs.writeFile(path.join(home, '.codex/auth.json'), '{}');
@@ -27,6 +29,7 @@ const skill = path.join(home, '.agents/skills/ego-browser/SKILL.md');
 await fs.mkdir(path.dirname(skill), { recursive: true });
 await fs.writeFile(skill, '---\nname: ego-browser\ndescription: Browse with Ego.\n---\n\nEGO_BROWSER_SKILL_BODY\n');
 const env = { ...process.env, HOME: home, CODEX_HOME: undefined, RABBITHOLE_DIR: path.join(tmp, 'data'),
+  RABBITHOLE_IMAGE_DIR: imageRoot,
   RABBITHOLE_BRIDGE_CODEX_BIN: path.join(root, 'test/integration/fixtures/fake-codex.mjs'),
   RABBITHOLE_BRIDGE_EGO_BIN: path.join(root, 'test/integration/fixtures/fake-ego-browser.mjs'),
   RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url,
@@ -78,8 +81,29 @@ try {
   const stateResponse = await request('/bridge/events');
   const stateReader = stateResponse.body.getReader();
   const stateText = new TextDecoder().decode((await stateReader.read()).value);
-  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex', 'opencode', 'copilot']);
+  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex', 'opencode', 'copilot', 'claude']);
   await stateReader.cancel();
+
+  const imports = path.join(imageRoot, 'imports');
+  const outside = path.join(tmp, 'outside');
+  const png = { extension: 'png', data: haikuImage };
+  const importId = randomUUID();
+  const postImages = (body, options = {}) => request('/bridge/document-images', { method: 'POST', body, ...options });
+  assert.equal((await postImages({ importId, images: [png] }, { authenticated: false })).status, 401);
+  assert.equal((await postImages({ importId, images: [png] }, { headers: { Origin: 'https://attacker.example' } })).status, 403);
+  assert.equal((await postImages({ importId: '../outside', images: [png] })).status, 400);
+  assert.equal((await postImages({ importId, images: Array(101).fill(png) })).status, 413);
+  assert.equal((await postImages({ importId, images: [png, { ...png, extension: 'jpeg' }] })).status, 400);
+  await assert.rejects(fs.stat(imageRoot), { code: 'ENOENT' });
+  await fs.mkdir(imageRoot);
+  await fs.mkdir(outside);
+  await fs.symlink(outside, imports, 'dir');
+  assert.equal((await postImages({ importId, images: [png] })).status, 500);
+  assert.deepEqual(await fs.readdir(outside), []);
+  await fs.unlink(imports);
+  assert.deepEqual(await (await postImages({ importId, images: [png] })).json(), { saved: 1 });
+  assert.equal((await postImages({ importId, images: [png] })).status, 409);
+  assert.deepEqual(await fs.readFile(path.join(imports, importId, 'figure-1.png')), Buffer.from(haikuImage, 'base64'));
 
   const large = 'ECHO_LARGE ' + '文'.repeat(6 * 1024 * 1024) + ' ARTICLE_TAIL';
   const echoed = await generate({ kind: 'explain', question: large });
@@ -140,7 +164,10 @@ try {
   for (const importedTurn of importedTurns) {
     assert.deepEqual(importedTurn.inheritedHistory, []);
     assert.ok(importedTurn.input[0].text.includes(importedBody));
+    assert.doesNotMatch(importedTurn.input[0].text, /imported Ask/);
+    assert.match(importedTurn.input[1].text, /imported Ask/);
   }
+  assert.deepEqual(importedTurns[0].input[0], importedTurns[1].input[0]);
   assert.equal(importedHost.state.nodes.get(imported.root_id).extensions.backend_conversation, undefined);
   assert.notEqual(first.extensions.backend_conversation.sessionId, second.extensions.backend_conversation.sessionId);
   await ask(importedHost, 'import-deeper', first.id, 'Follow up on imported answer');

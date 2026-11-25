@@ -1,6 +1,7 @@
 /** @protects codex isolation capability contracts. */
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -30,12 +31,10 @@ const haiku = await createHaikuFixture();
 await fs.mkdir(path.join(home, ".codex"), { recursive: true, mode: 0o700 });
 await fs.mkdir(cwd, { mode: 0o700 });
 
-let resolveCaptured;
-let rejectCaptured;
-const captured = new Promise((resolve, reject) => {
-  resolveCaptured = resolve;
-  rejectCaptured = reject;
-});
+const localFile = path.join(temporaryRoot, "local-command-input.txt");
+const localContent = randomUUID();
+await fs.writeFile(localFile, localContent);
+const integrationTools = (tools) => tools.map((tool) => tool.name).filter((name) => !["exec_command", "write_stdin", "view_image"].includes(name));
 const providerRequests = [];
 const providerHeaders = [];
 const searchRequests = [];
@@ -64,6 +63,25 @@ const stub = http.createServer((req, res) => {
         }
         providerRequests.push(body);
         providerHeaders.push(req.headers);
+        const localTurn = [...JSON.stringify(body.input).matchAll(/LOCAL-COMMAND:(create|fork)/g)].at(-1)?.[1];
+        if (localTurn) {
+          const callId = `local-command-${localTurn}`;
+          const output = body.input.find((entry) => entry.type === "function_call_output" && entry.call_id === callId)?.output;
+          const outputFile = `${localFile}.${localTurn}`;
+          const command = `/bin/cat "${localFile}" > "${outputFile}" && /bin/cat "${outputFile}"`;
+          const item = output === undefined
+            ? { type: "function_call", call_id: callId, name: "exec_command", arguments: JSON.stringify({ cmd: command }) }
+            : { type: "message", id: "msg-local-command", role: "assistant", content: [{ type: "output_text", text: String(output).includes(localContent) ? "Local command verified." : String(output) }] };
+          const responseId = `resp-local-command-${providerRequests.length}`;
+          res.writeHead(200, { "Content-Type": "text/event-stream" });
+          for (const event of [
+            { type: "response.created", response: { id: responseId } },
+            { type: "response.output_item.done", item },
+            { type: "response.completed", response: { id: responseId, status: "completed", output: [] } },
+          ]) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+          res.end();
+          return;
+        }
         const localImage = [...JSON.stringify(body.input).matchAll(/LOCAL-IMAGE:(chart|detail|text)/g)].at(-1)?.[1];
         if (localImage) {
           const imagePath = `/docs/${localImage}.png`;
@@ -135,13 +153,14 @@ const stub = http.createServer((req, res) => {
           res.end();
           return;
         }
-        resolveCaptured(body);
       } catch (error) {
-        rejectCaptured(error);
+        res.writeHead(500, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: { message: error.message } }));
+        return;
       }
     }
     res.writeHead(500, { "Content-Type": "application/json" });
-    res.end('{"error":{"message":"offline isolation capture complete"}}');
+    res.end('{"error":{"message":"unexpected offline provider request"}}');
   });
 });
 await new Promise((resolve, reject) => {
@@ -213,47 +232,23 @@ try {
     imageSession = result.session;
   }
   process.stdout.write("installed Codex: local read_image create/fork and text-only gating verified\n");
-  const thread = await appServer.request("thread/start", {
-    model: "rabbithole-isolation-model",
-    cwd,
-    approvalPolicy: "never",
-    sandbox: "read-only",
-    ephemeral: true,
-    developerInstructions: "",
-    environments: [],
-    dynamicTools: [],
-    selectedCapabilityRoots: [],
-  }).catch((error) => {
-    throw new Error(
-      `thread/start failed: ${JSON.stringify(appServer.lastProtocolError)}`,
-      { cause: error }
-    );
-  });
-  assert.ok(thread?.thread?.id);
-  await appServer.request("turn/start", {
-    threadId: thread.thread.id,
-    input: [{ type: "text", text: "Reply with OK." }],
-    cwd,
-    environments: [],
-    approvalPolicy: "never",
-    sandboxPolicy: { type: "readOnly", networkAccess: false },
-    model: "rabbithole-isolation-model",
-    effort: "medium",
-    summary: "none",
-    collaborationMode: appServer.executionMode({
-      model: "rabbithole-isolation-model",
-      effort: "medium",
-      developerInstructions: "",
-    }),
-  });
-  const timeout = new Promise((_, reject) => {
-    setTimeout(() => reject(new Error("Codex did not contact the loopback provider")), 10_000);
-  });
-  const providerRequest = await Promise.race([captured, timeout]);
-  const capturedToolNames = providerRequest.tools.map((tool) => tool.name);
-  assert.deepEqual(capturedToolNames, [], "search-off generation exposes no tools");
-  assert.equal(/mcp__|tool_search/i.test(JSON.stringify(providerRequest)), false);
-  process.stdout.write(`acceptance A tools=${JSON.stringify(capturedToolNames)}\n`);
+  let localSource = null;
+  for (const kind of ["create", "fork"]) {
+    const beforeLocal = providerRequests.length;
+    const result = await appServer.turn({
+      model: "rabbithole-isolation-model", input: [{ type: "text", text: `LOCAL-COMMAND:${kind}` }],
+      instructions: "Reply directly.", reasoningEffort: "medium", signal: AbortSignal.timeout(10_000), onDelta() {}, sourceSession: localSource,
+    });
+    assert.equal(result.text, "Local command verified.");
+    assert.equal(await fs.readFile(`${localFile}.${kind}`, "utf8"), localContent);
+    const localRequests = providerRequests.slice(beforeLocal);
+    assert.equal(localRequests.length, 2);
+    assert.ok(localRequests[0].tools.some((tool) => tool.name === "exec_command"));
+    assert.deepEqual(integrationTools(localRequests[0].tools), [], "search-off generation exposes only local tools");
+    assert.doesNotMatch(JSON.stringify(localRequests), /mcp__|tool_search/i);
+    localSource = result.session;
+  }
+  process.stdout.write("installed Codex: local command reads and writes outside the turn directory on create and fork\n");
 
   await appServer.close();
   await fs.writeFile(configPath, 'web_search = "live"\n' + providerConfig + isolationFixture + '\n[features]\nstandalone_web_search = true\n');
@@ -273,10 +268,10 @@ try {
   assert.equal(searchRequests[0].body.settings.external_web_access, true);
   assert.equal(answer.text, "Found [Example](<https://example.com/result>).");
   assert.equal(streamed, answer.text);
-  assert.deepEqual(providerRequests.at(-1).tools.map((tool) => tool.name), ["web"]);
+  assert.deepEqual(integrationTools(providerRequests.at(-1).tools), ["web"]);
   assert.equal(providerRequests.at(-1).tools.find((tool) => tool.name === "web").type, "namespace");
   assert.equal(providerRequests.at(-1).tools.some((tool) => tool.type === "web_search"), false);
-  process.stdout.write("native search: alpha/search roundtrip, source citations, isolated tools=web\n");
+  process.stdout.write("native search: alpha/search roundtrip and source citations alongside local tools\n");
 
 
   const beforeArticle = providerRequests.length;
@@ -306,7 +301,7 @@ try {
   assert.equal(providerHeaders.at(-1)["thread-id"], child.session.sessionId);
   assert.notEqual(child.session.sessionId, article.session.sessionId);
   assert.match(JSON.stringify(providerRequests.at(-1).input), /IMPORTED-ARTICLE/);
-  assert.deepEqual(providerRequests.at(-1).tools, [], "fork uses current search-off configuration");
+  assert.deepEqual(integrationTools(providerRequests.at(-1).tools), [], "fork uses current search-off configuration");
   await appServer.close();
   await fs.writeFile(configPath, 'web_search = "live"\n' + providerConfig + isolationFixture + '\n[features]\nstandalone_web_search = true\n');
   appServer = new CodexAppServer({ executable, env, cwd, version: "0.4.0-test" });
@@ -323,7 +318,7 @@ try {
   assert.equal(providerRequests.at(-1).prompt_cache_key, rootCacheKey);
   assert.match(JSON.stringify(providerRequests.at(-1).input), /first child/);
   assert.match(JSON.stringify(providerRequests.at(-1).input), /Fork verified/);
-  assert.deepEqual(providerRequests.at(-1).tools.map((tool) => tool.name), ["web"], "descendant uses current search-on configuration");
+  assert.deepEqual(integrationTools(providerRequests.at(-1).tools), ["web"], "descendant uses current search-on configuration");
   const sibling = await appServer.turn({
     model: "rabbithole-isolation-model", input: [{ type: "text", text: "FORK-CHECK: sibling." }], instructions: "Reply directly.",
     reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {}, sourceSession: article.session,
@@ -359,10 +354,11 @@ try {
   const egoToolNames = egoTools.map((tool) => tool.name);
   const egoNamespace = egoTools.find((tool) => tool.name === "mcp__rabbithole_ego_browser");
   assert.deepEqual(egoNamespace?.tools?.map((tool) => tool.name), ["ego_browser"], JSON.stringify(egoToolNames));
-  assert.equal(egoToolNames.some((name) => /exec_command|shell|user_server/.test(name)), false);
+  assert.ok(egoToolNames.includes("exec_command"));
+  assert.equal(egoToolNames.some((name) => /user_server/.test(name)), false);
   assert.match(JSON.stringify(egoRequests[1].input), /EGO_TOOL_ROUNDTRIP/);
   assert.equal(await fs.readFile(configPath, "utf8"), 'web_search = "disabled"\n' + providerConfig + isolationFixture);
-  process.stdout.write(`ego-browser: one skill, no shell/user MCP, article fork tool round trip; tools=${JSON.stringify(egoToolNames)}\n`);
+  process.stdout.write(`ego-browser: one skill, no user MCP, article fork tool round trip; tools=${JSON.stringify(egoToolNames)}\n`);
 
   await appServer.close();
   appServer = new CodexAppServer({ executable, env: { ...env, RABBITHOLE_BRIDGE_EGO_BIN: egoExecutable, RABBITHOLE_BRIDGE_HAIKU_RAG_URL: haiku.url }, cwd, version: "test" });
@@ -389,7 +385,8 @@ try {
     assert.ok(nativeTools.some((tool) => tool.name === "get_document_asset"));
     assert.equal(nativeTools.some((tool) => tool.name === "delete_document"), false);
     assert.deepEqual(tools.find((tool) => tool.name === "mcp__rabbithole_ego_browser")?.tools?.map((tool) => tool.name), ["ego_browser"]);
-    assert.equal(tools.some((tool) => /exec_command|shell|user_server/.test(tool.name)), false);
+    assert.ok(tools.some((tool) => tool.name === "exec_command"));
+    assert.equal(tools.some((tool) => /user_server/.test(tool.name)), false);
     assert.doesNotMatch(JSON.stringify(requests), /UNRELATED_SKILL_(?:DESCRIPTION|BODY)/);
     if (sourceSession) assert.notEqual(result.session.sessionId, sourceSession.sessionId);
   }
@@ -442,6 +439,28 @@ try {
   assert.equal(providerHeaders.at(-1).authorization, "Bearer offline-test-key");
   assert.equal(await fs.readFile(configPath, "utf8"), builtinConfig);
   process.stdout.write("builtin OpenAI: private runtime endpoint, independent fork and shared cache identity\n");
+  const articlePrefix = "Source article:\n# Imported fixture\nEnd of source article.";
+  const importedAsk = (text, sourceSession) => appServer.turn({
+    model: "rabbithole-isolation-model", reasoningEffort: "medium", instructions: "Reply directly.",
+    input: [...(sourceSession ? [] : [{ type: "text", text: articlePrefix }]), { type: "text", text }],
+    articlePrefix: sourceSession ? undefined : articlePrefix, sourceSession, signal: AbortSignal.timeout(30_000), onDelta() {},
+  });
+  const firstImport = await importedAsk("FORK-CHECK: first independent Ask.");
+  const importKey = providerRequests.at(-1).prompt_cache_key;
+  assert.notEqual(importKey, firstImport.session.sessionId);
+  assert.equal(providerHeaders.at(-1)["session-id"], importKey);
+  const message = providerRequests.at(-1).input.find((item) => item.role === "user" && item.content.some((part) => part.text === articlePrefix));
+  assert.deepEqual(message.content, [{ type: "input_text", text: articlePrefix }, { type: "input_text", text: "FORK-CHECK: first independent Ask." }]);
+  await appServer.close();
+  appServer = new CodexAppServer({ executable, env, cwd, version: "0.4.0-test" });
+  await appServer.ensureStarted();
+  const secondImport = await importedAsk("FORK-CHECK: second independent Ask.");
+  assert.notEqual(firstImport.session.sessionId, secondImport.session.sessionId);
+  assert.equal(providerRequests.at(-1).prompt_cache_key, importKey);
+  assert.doesNotMatch(JSON.stringify(providerRequests.at(-1).input), /first independent Ask/);
+  await importedAsk("FORK-CHECK: fork an imported Ask after restart.", firstImport.session);
+  assert.equal(providerRequests.at(-1).prompt_cache_key, importKey);
+  assert.match(JSON.stringify(providerRequests.at(-1).input), /first independent Ask/);
   process.stdout.write(
       `acceptance C mcp=${JSON.stringify(mcpList)} elapsed_ms=${elapsedMs.toFixed(1)} `
     + `cache_exists=${cacheExists} source_guard=clean\n`

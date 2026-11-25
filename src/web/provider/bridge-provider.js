@@ -22,12 +22,6 @@ export class BridgeProvider {
       body: { backend: this.backend, model: this.model, reasoning: this.reasoning,
         ...(sourceSession ? { sourceSession } : {}), input } });
   }
-  /** @param {any} source @param {AbortSignal} [signal] @param {{nodeId?:string}} [options] */
-  async *authorDocument(source, signal, { nodeId } = {}) {
-    const document = Object.fromEntries(['title', 'markdown', 'source_name', 'kind', 'base_url']
-      .filter((key) => source[key] != null).map((key) => [key, source[key]]));
-    yield* withNode(adaptTextGeneration(this.generate({ kind: 'author', source: document }, signal)), nodeId);
-  }
   /** @param {{question?: string, nodeId?:string}} [context] @param {AbortSignal} [signal] */
   async *authorExplainer({ question, nodeId } = {}, signal) {
     yield* withNode(adaptTextGeneration(this.generate({ kind: 'explain', question }, signal)), nodeId);

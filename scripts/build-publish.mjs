@@ -156,11 +156,11 @@ function headersText() {
 }
 
 function llmsText() {
-  return ["# Rabbithole", "", "A browser canvas for learning with a paired local Codex bridge.", "",
+  return ["# Rabbithole", "", "A browser canvas for learning with a paired local agent bridge.", "",
     "Run: npx @shlokkhemani/rabbithole bridge", "Open its private pairing link, choose a model and reasoning, and keep the bridge running.",
     "Generated article Asks fork native sessions; imported article Asks create independently.",
-    "Documents live in the browser. Native history stays with Codex. Portable exports omit local history references.",
-    "Claude Code and OpenCode execution are TODOs.", "", "- App: https://rabbithole.ing/",
+    "Documents live in the browser. Each backend owns its native history. Portable exports omit local history references.",
+    "Supported backends: Codex, OpenCode, GitHub Copilot CLI, and Claude Code.", "", "- App: https://rabbithole.ing/",
     "- About: https://rabbithole.ing/about/",
     "- Source and setup: https://github.com/shlokkhemani/rabbithole",
     "- Local browser: https://github.com/shlokkhemani/rabbithole#run-the-browser-version-locally", ""].join("\n");

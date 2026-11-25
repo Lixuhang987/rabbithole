@@ -7,17 +7,23 @@ data directory. Browser preferences and pairing remain local to each origin.
 All generation entry surfaces converge on semantic task input through
 `/bridge/generate`. Backend, model and reasoning are explicit configuration.
 The frontend never builds system messages or serializes native conversation history.
+The Bridge uses one static product prompt for explain and Ask, including
+document-image guidance. Keep per-request context in the user message so native
+forks can keep a stable cache prefix. Imports save the readable source without
+model rewriting.
 
-Codex, OpenCode and GitHub Copilot CLI implement native sessions. Creates start
+Codex, OpenCode, GitHub Copilot CLI, and Claude Code implement native sessions. Creates start
 persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no
 baseline: every Ask creates independently with the full readable body. Only a
 successful current completion binds the resulting session to its answer node.
 Unavailable or cross-backend history fails rather than being reconstructed.
-Claude Code is a TODO. OpenCode runs as a bridge-owned, authenticated loopback
+OpenCode runs as a bridge-owned, authenticated loopback
 `opencode serve` child; its events provide text deltas while the final native
 assistant response establishes completion. Copilot runs as a bridge-owned stdio
-JSON-RPC child, using native create/fork and explicit turn completion. Each backend retains its own history.
+JSON-RPC child. Claude Code runs one non-interactive CLI process per attempt,
+uses native resume-with-fork, and requires an explicit successful result.
+Each backend retains its own history.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -25,6 +31,15 @@ thread identity and history remain independent. Codex ancestry metadata restores
 this cache affinity after restart; the browser stores no additional identity.
 Runtime endpoint overrides leave user configuration unchanged. Shared identity
 permits cache reuse but cannot guarantee an upstream cache hit.
+Claude Messages forks use the same private transport but group only the upstream
+metadata ID. Their root mappings are local to the Bridge and never part of
+document or session references. See [Claude Code operation](deploy/claude-code.md#fork-cache-reuse).
+
+Asks on imported articles split the exact readable body from the changing
+question before backend adaptation. Codex Responses and Claude Messages use a
+history-scoped cache identity for that body starting with the first Ask, without
+sharing native histories. Completed answers retain the identity for descendant
+forks in local Bridge storage. Opening an article does not prewarm the model.
 
 The shared kernel owns documents, anchors, tree relationships, asset ownership,
 rendering and artifact projections. It remains independent of Node, the DOM and
@@ -41,10 +56,10 @@ Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all
 needed assets/runtimes; live document assets load from authenticated bridge fetches
 and render through browser object URLs. Static runtimes load from the app's origin.
-Unmanaged local document images are the exception: the local frontend serves
-`/docs/` from a reader-owned directory. The bridge's `read_image` tool uses
-the same paths on vision-capable turns. The images are not stored or exported
-as document assets. See [local operation](deploy/local-dev.md#import-a-local-document).
+Local document images are the exception: the browser parses the source and the
+paired Bridge saves only the extracted images. The local frontend serves
+`/docs/` from the same fixed root used by `read_image`. Files are not managed or
+exported as document assets. See [local operation](deploy/local-dev.md#import-a-local-document).
 
 The bridge is the sole document store. Pairing precedes library loading, while
 Backend authentication/model readiness gates generation only. Completed saves survive browser

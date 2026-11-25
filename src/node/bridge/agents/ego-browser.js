@@ -45,7 +45,7 @@ Use the MCP ego_browser tool on server ${browser.serverName} for all skill opera
 - action=run, script=<JavaScript> runs the equivalent of ego-browser nodejs -e <script>. Pass JavaScript directly, without a shell command or heredoc. The script uses Ego's embedded Node runtime and its documented browser APIs.
 - action=read_reference, path=<relative path> reads supporting files within this skill's directory, including references/api.md and references/install.md.
 - action=view_image, path=<screenshot path> returns an image for visual inspection. Save screenshots in process.cwd(); this tool's temporary directory persists across rounds of the thread.
-Follow the skill's one TaskSpace per user goal, user-control and finish rules. Retain its spaceId across tool calls. No shell or general installed-skill catalog is available.\n`;
+Follow the skill's one TaskSpace per user goal, user-control and finish rules. Retain its spaceId across tool calls.\n`;
 }
 
 /** @param {string} file @param {number} limit */

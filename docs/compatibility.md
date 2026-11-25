@@ -99,8 +99,8 @@ controls. See [generation controls](proposals/generation-interruption-retry.md).
 ## Generation protocol
 
 The authenticated loopback `/bridge/generate` endpoint accepts backend, model,
-reasoning, optional sourceSession and semantic input. Tasks are explain, author,
-and ask. The bridge owns product instructions. Every request creates a
+reasoning, optional sourceSession and semantic input. Tasks are explain and ask.
+The bridge owns product instructions. Every request creates a
 persistent session or forks its source; completion carries the new session apart
 from article text. Text, search, completed and error are native SSE event types.
 EOF alone fails. Missing history, scope and backend mismatch fail explicitly.

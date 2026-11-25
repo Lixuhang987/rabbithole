@@ -27,19 +27,24 @@ Pairing to the same bridge exposes the same disk-backed documents.
 
 ## Import a local document
 
-In **Paste text or Markdown**, choose **Import PDF, Word, or PowerPoint**.
+In **Paste text or Markdown**, choose **Import PDF or Word**. Export PowerPoint
+presentations as PDF before importing; keep the original if you need notes,
+hidden slides, or animations. PDF pages with complex graphics keep a page image
+alongside any selectable text. Scanned pages keep a page image without OCR.
+Identical text lines found on at least half of the pages (and at least two pages)
+are omitted from the draft regardless of position. Page images are unchanged.
 Parsing runs in the browser. Edit the draft before creating the article. Review
 any extraction warnings: PDF figures are placed approximately in reading order,
 and complex graphics can fall back to a page image. OCR and Office layout
 reproduction are not supported.
 
-Download the image ZIP, then extract it into `~/.rabbithole/images` (or
-`$RABBITHOLE_DIR/images` when set). Keep the subdirectories. To choose a different
-root, set the same absolute `RABBITHOLE_IMAGE_DIR` for the dev server and bridge,
-including the launch agent if used. `/docs/` paths in the draft are relative to
-that root; the dev server displays them, and image-capable models can read PNG,
-JPEG, and WebP through `read_image`. Moving or deleting the files breaks those
-references; deleting an article does not remove files.
+The paired local Bridge automatically saves extracted images under
+`~/.rabbithole/images/imports/` (or `$RABBITHOLE_DIR/images/imports/`). No ZIP or
+confirmation is needed. Set the same absolute `RABBITHOLE_IMAGE_DIR` in the dev
+server and Bridge environments to use a different root. `/docs/` paths are
+relative to that root and work in both the local frontend and `read_image`.
+Moving or deleting the files breaks those references; deleting a draft or
+article does not remove the files. If saving fails, the existing draft is kept.
 
 For a local static deployment, `npm run build -- --local-images` copies supported
 regular files into the `/docs/` mount in `web/dist/`. Keep the image root outside build outputs
@@ -78,8 +83,9 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.rabbithole.bridg
 Open Model settings, paste the pairing link or token, and click Connect. For this
 installation, copy the token with `cat ~/.rabbithole/bridge-token | pbcopy`.
 Pairing is separate from Codex authentication; providers requiring login use
-`codex login`, `opencode auth login` or `copilot login`. Choose the backend in Model settings.
-See [Codex isolation](codex-ego-browser.md) and [OpenCode setup](opencode.md), and [Copilot setup](copilot.md).
+`codex login`, `opencode auth login`, `copilot login`, or `claude auth login`.
+Choose the backend in Model settings. See [Codex isolation](codex-ego-browser.md),
+[OpenCode setup](opencode.md), [Copilot setup](copilot.md), and [Claude Code setup](claude-code.md).
 
 Ordinary restarts retain pairing and disk documents under `~/.rabbithole/`.
 `--new-token` invalidates pairings. Preserve that data directory and native backend

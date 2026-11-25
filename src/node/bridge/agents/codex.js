@@ -11,6 +11,7 @@ import { startingAgent } from "../state.js";
 import { resolveExecutable, terminateChild, runCaptured } from "./isolation.js";
 import { createNdjsonReader } from "../../shared/ndjson.js";
 import { tokenUsage, probeAgent } from "./agent.js";
+import { articleCacheRoot, PersistedCacheRoots } from "./cache-roots.js";
 import { SearchCitations, searchSources } from "./codex-search.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
 import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
@@ -205,6 +206,7 @@ export class CodexAppServer {
     this.egoBrowser = null;
     this.documentImageServer = null;
     this.cacheRoots = new Map();
+    this.persistedCacheRoots = new PersistedCacheRoots(env, "codex");
     this.cacheProxy = null;
     this.providerOverrides = {};
     this.modelProvider = null;
@@ -523,7 +525,7 @@ export class CodexAppServer {
     };
   }
 
-  async cacheRoot(threadId) {
+  async cacheRoot(scopeId, threadId) {
     const lineage = [];
     const visited = new Set();
     let current = threadId;
@@ -538,7 +540,7 @@ export class CodexAppServer {
         throw new BridgeError("Codex fork ancestry is unavailable.", "conversation_unavailable", 409);
       }
       if (!thread.forkedFromId) {
-        this.cacheRoots.set(current, thread.sessionId || current);
+        this.cacheRoots.set(current, (await this.persistedCacheRoots.get(scopeId, current)) || thread.sessionId || current);
         break;
       }
       current = thread.forkedFromId;
@@ -559,6 +561,7 @@ export class CodexAppServer {
     model,
     modelImages = false,
     input,
+    articlePrefix = undefined,
     instructions,
     reasoningEffort,
     signal,
@@ -570,6 +573,7 @@ export class CodexAppServer {
 
     const requestCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-codex-turn-"));
     await fs.chmod(requestCwd, 0o700);
+    const environments = [{ environmentId: "local", cwd: requestCwd }];
     let threadId;
     try {
       const scopeId = await this.historyScope();
@@ -578,9 +582,10 @@ export class CodexAppServer {
       }
       if (signal?.aborted) throw abortError(signal);
       const fork = !!sourceSession;
-      const root = fork && this.cacheProxy ? await this.cacheRoot(sourceSession.sessionId) : null;
+      const articleRoot = !fork && this.cacheProxy && articlePrefix ? articleCacheRoot(scopeId, articlePrefix) : null;
+      const root = fork && this.cacheProxy ? await this.cacheRoot(scopeId, sourceSession.sessionId) : articleRoot;
       const threadResult = await this.request(fork ? "thread/fork" : "thread/start", {
-        ...(fork ? { threadId: sourceSession.sessionId, excludeTurns: true } : { environments: [], dynamicTools: [], selectedCapabilityRoots: [] }),
+        ...(fork ? { threadId: sourceSession.sessionId, excludeTurns: true } : { environments, dynamicTools: [], selectedCapabilityRoots: [] }),
         model,
         modelProvider: this.modelProvider,
         cwd: requestCwd,
@@ -643,7 +648,7 @@ export class CodexAppServer {
           threadId,
           input: input,
           cwd: requestCwd,
-          environments: [],
+          environments,
           approvalPolicy: "never",
           sandboxPolicy: {
             type: "dangerFullAccess",
@@ -661,6 +666,9 @@ export class CodexAppServer {
         turn.resolveStarted?.();
         if (turn.aborted) void this.interrupt(turn);
         const result = await completion;
+        if (articleRoot && !signal?.aborted) {
+          await this.persistedCacheRoots.set(scopeId, threadId, articleRoot);
+        }
         return { ...result, session: reference };
       } finally {
         turn.resolveStarted?.();
@@ -764,10 +772,10 @@ export class CodexBackend {
   // The route (server.js handleChat) validates model, image capability, and
   // reasoning effort against the live catalog it fetches from this backend
   // immediately before calling generate — no re-validation here.
-  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, articlePrefix = undefined, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, sourceSession }) {
     if (signal?.aborted) throw abortError(signal);
     await this.appServer.ensureStarted();
-    return this.appServer.turn({ model, modelImages, input, instructions, reasoningEffort, signal, onDelta, onSearch, sourceSession });
+    return this.appServer.turn({ model, modelImages, input, articlePrefix, instructions, reasoningEffort, signal, onDelta, onSearch, sourceSession });
   }
 
   close() {

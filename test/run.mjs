@@ -103,6 +103,7 @@ async function run(command, args) {
           ...(options.tier !== "isolation-live" ? {
             RABBITHOLE_BRIDGE_COPILOT_BIN: process.env.RABBITHOLE_BRIDGE_COPILOT_BIN || path.join(storeDir, "missing-copilot"),
             RABBITHOLE_BRIDGE_OPENCODE_BIN: process.env.RABBITHOLE_BRIDGE_OPENCODE_BIN || path.join(storeDir, "missing-opencode"),
+            RABBITHOLE_BRIDGE_CLAUDE_BIN: process.env.RABBITHOLE_BRIDGE_CLAUDE_BIN || path.join(storeDir, "missing-claude"),
           } : {}) },
         stdio: "inherit",
       });

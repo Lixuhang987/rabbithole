@@ -16,8 +16,4 @@ export const brainFixture = {
   async *authorExplainer(_context, _signal) {
     yield { type: "text", delta: "An explanation." };
   },
-  async *authorDocument(_source, _signal) {
-    yield { type: "text", delta: "An authored document." };
-    yield { type: "title", title: "Authored" };
-  },
 };

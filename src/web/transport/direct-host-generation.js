@@ -3,7 +3,6 @@ import { MAX_ASK_ATTACHMENTS } from "../../core/attachments.js";
 import { validateImageAssetName } from "../../core/assets.js";
 import { isNoteNode } from "../../core/hole/ask.js";
 import { Run } from "../../core/hole/run.js";
-import { holeStateToHole } from "../../core/hole/reduce.js";
 import { buildNodeAnsweredEvent } from "../../core/hole-host.js";
 import { ProviderError, normalizeProviderError } from "../provider/errors.js";
 import { DirectHostBase } from "./direct-host-base.js";
@@ -320,45 +319,6 @@ export class DirectHostGeneration extends DirectHostBase {
       initialMarkdown: resetMarkdownForRun(node),
       fallbackTitle,
     });
-  }
-
-  async authorDocument(source, { onProgress = null } = {}) {
-    const nodeId = this.state.root_id;
-    const node = this.state.nodes.get(nodeId);
-    if (!node || !this.provider) throw new Error("Document authoring requires a pending root and provider.");
-    const controller = new AbortController();
-    this.abortByNode.get(nodeId)?.abort();
-    this.abortByNode.set(nodeId, controller);
-    const run = this.createRun({ ...node, markdown: "" }, node.title || "Untitled");
-    const generation = this.provider.authorDocument(source, controller.signal, { nodeId });
-    try {
-      for await (const docEvent of generationDocEvents(generation, run, {
-        nodeId,
-        progressFields: { base_url: node.base_url, base_url_source: node.base_url_source },
-        answeredFields: () => rootAnsweredFields(this.state.nodes.get(nodeId)),
-        beforeComplete: (activeRun) => {
-          activeRun.accept({ type: "title", title: titleFromMarkdown(activeRun.snapshot().markdown) || node.title || "Untitled" });
-        },
-        complete: (activeRun, context) => ({
-          ...activeRun.complete(context),
-          // Authoring replaces its source, falling back to that source when the model returns no text.
-          markdown: activeRun.snapshot().markdown.trim() || String(source.markdown || ""),
-        }),
-      })) {
-        if (controller.signal.aborted || this.disposed) throw new DOMException("Aborted", "AbortError");
-        this.dispatch(docEvent);
-        if (docEvent.type === "node_progress") {
-          onProgress?.(this.state.nodes.get(nodeId).markdown.length);
-        }
-      }
-      this.title = this.state.nodes.get(nodeId).title;
-      this.dispatch({ type: "hole_title", title: this.title });
-      await this.flushSave();
-      return holeStateToHole(this.state);
-    } finally {
-      this.saveChain.cancel();
-      if (this.abortByNode.get(nodeId) === controller) this.abortByNode.delete(nodeId);
-    }
   }
 
   handleAnswerError(nodeId, err, signal) {

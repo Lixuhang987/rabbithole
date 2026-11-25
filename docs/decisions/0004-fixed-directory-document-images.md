@@ -14,8 +14,9 @@ root, including after resolving symbolic links.
 This replaces the per-article asset ownership, separate image identity, and
 per-attempt access manifests in [0003](0003-on-demand-document-images.md).
 It favors a small single-user feature over managed image lifetimes and portable
-image bundles. Files remain until the reader removes them; frontend extraction
-can offer downloads without adding a backend upload or parsing service.
+image bundles. The paired Bridge saves browser-extracted images under a fresh
+import directory, never an arbitrary path. Files remain until the reader
+removes them. The original document and parsing stay in the browser.
 
 The [import spec](../proposals/local-document-import.md) owns the workflow and
 acceptance boundaries. This decision does not alter existing managed-asset

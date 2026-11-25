@@ -18,12 +18,12 @@ the canvas repairs card overlaps, without guaranteeing that connectors never
 cross or pass through unrelated cards. See
 [Branch organization](docs/proposals/branch-layout.md).
 
-Readers import PDF, Word, and PowerPoint content into the existing pasted-document
-composer. Extracted text and images form an editable document; plain text is
-acceptable, and reproducing the source file's layout is not required. See
+Readers import PDF and Word into the existing pasted-document composer. They
+export presentations to PDF first. Extracted text and images form an editable
+document; plain text is acceptable, and reproducing the source layout is not required. See
 [Local document import](docs/proposals/local-document-import.md) for the accepted
 workflow. This import workflow is for personal use on one computer: the browser
-parses documents, and readers maintain images in a fixed static directory.
+parses documents, and the paired Bridge saves extracted images in a fixed local directory.
 Models inspect images on demand through a tool using the same image paths shown
 in the document. Answers can reuse those paths; image files remain under the
 reader's control rather than following article deletion or automatic cleanup.
@@ -41,8 +41,9 @@ fork the source conversation; questions on imported Markdown or PDF articles
 start fresh conversations. Native conversation history cannot cross backends.
 
 Readers choose a backend, model, and reasoning effort. Connection pairing is
-separate from model choice. Codex and OpenCode are backend choices; see
-[OpenCode integration](docs/proposals/opencode-backend.md) for the latter's scope.
+separate from model choice. Backend choices include Codex, OpenCode, GitHub
+Copilot CLI, and Claude Code. Claude Code uses the reader's local CLI setup
+and supports the same article generation and reading workflows as Codex.
 
 Readers can stop generation of a new article or an answer to an article Ask,
 ending that attempt and retrying later. Failed attempts expose an explicit Retry

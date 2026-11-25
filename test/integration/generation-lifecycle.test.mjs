@@ -143,15 +143,15 @@ assert.equal(abortedEvent, false, "abort routes to no product failure or node er
 console.log("ok generation lifecycle: local network failures have a dedicated recover-and-retry hook");
 
 async function* fixtureChunks(parts) { yield* parts; }
-const rawAuthor = "# Heading\r\n\r\nByte-exact body ☃";
+const rawExplanation = "# Heading\r\n\r\nByte-exact body ☃";
 for (const events of [
   await collect(adaptTextGeneration(fixtureChunks(["# Head", "ing\r\n", "\r\nByte-exact body ☃"]))),
-  await collect(adaptTextGeneration(fixtureChunks([rawAuthor]))),
+  await collect(adaptTextGeneration(fixtureChunks([rawExplanation]))),
 ]) {
   assert.equal(events.some((event) => event.type === "title"), false);
-  assert.equal(events.map((event) => event.delta).join(""), rawAuthor);
+  assert.equal(events.map((event) => event.delta).join(""), rawExplanation);
 }
-console.log("ok generation lifecycle: pure branch and author adapters preserve exact text bytes");
+console.log("ok generation lifecycle: text adapter preserves exact text bytes");
 
 const bridgeProvider = new BridgeProvider({ backend: "codex", model: "test", baseUrl: "http://bridge", token: "paired" });
 try {
@@ -159,9 +159,8 @@ try {
     const input = JSON.parse(options.body).input;
     return responseFromChunks(chunksOf(sse([input.kind === "ask" ? "# Branch\nBranch body." : "# Root\nRoot body."]), [12]));
   };
-  const authored = await collect(bridgeProvider.authorDocument({ markdown: "Source" }, new AbortController().signal, { nodeId: "root" }));
-  assert.equal(authored.filter((event) => event.type === "text").map((event) => event.delta).join(""), "# Root\nRoot body.");
   const explained = await collect(bridgeProvider.authorExplainer({ question: "Why?", nodeId: "root" }, new AbortController().signal));
+  assert.equal(explained.filter((event) => event.type === "text").map((event) => event.delta).join(""), "# Root\nRoot body.");
   assert.equal(explained.at(-1).type, "conversation");
   const branch = await collect(bridgeProvider.answerBranch({ parent_markdown: "Source", question: "Why?", node_id: "child" }, new AbortController().signal));
   assert.equal(branch.filter((event) => event.type === "text").map((event) => event.delta).join(""), "# Branch\nBranch body.");
@@ -385,53 +384,6 @@ try {
   await rootQuestionHost.dispose();
 }
 console.log("ok generation lifecycle: original question displays before streamed root answer and survives reload, deep requests, and retry");
-
-const authoringHole = createHoleFromMarkdown({ title: "Source", markdown: "Original source" });
-authoringHole.nodes[0].status = "pending";
-authoringHole.nodes[0].markdown = "";
-const authoringSaves = [];
-/** @type {undefined | (() => void)} */
-let continueAuthoring;
-const authoringGate = new Promise((resolve) => { continueAuthoring = () => resolve(); });
-const authoringHost = new DirectRabbitholeHost({
-  store: { saveHole: async (hole) => authoringSaves.push(structuredClone(hole)) },
-  hole: authoringHole,
-  provider: { async *authorDocument() { yield { type: "text", delta: "# Better\n" }; await authoringGate; yield { type: "text", delta: "Body" }; } },
-  mintRunId: () => "author-run",
-});
-const progressLengths = [];
-const authorDocumentPromise = authoringHost.authorDocument({ markdown: "Original source" }, {
-  onProgress: (length) => progressLengths.push(length),
-});
-await new Promise((resolve) => setTimeout(resolve, 0));
-assert.deepEqual(progressLengths, [9]);
-const savesWhileStreaming = authoringSaves.length;
-continueAuthoring?.();
-const authoredHole = await authorDocumentPromise;
-assert.deepEqual(progressLengths, [9, 13]);
-assert.equal(authoredHole.title, "Better");
-assert.equal(authoredHole.nodes[0].markdown, "# Better\nBody");
-assert.equal(authoredHole.nodes[0].status, "answered");
-assert.equal(authoringSaves.length, 1);
-assert.equal(authoringSaves[0].nodes[0].markdown, "# Better\nBody");
-assert.equal(savesWhileStreaming, 0);
-assert.equal(authoringHost.abortByNode.size, 0);
-
-const failedAuthoringSaves = [];
-const captureFailedAuthoringSave = async (hole) => failedAuthoringSaves.push(structuredClone(hole));
-await captureFailedAuthoringSave(authoringHole);
-assert.equal(failedAuthoringSaves.length, 1);
-failedAuthoringSaves.length = 0;
-const failedAuthoringHost = new DirectRabbitholeHost({
-  store: { saveHole: captureFailedAuthoringSave },
-  hole: structuredClone(authoringHole),
-  provider: { async *authorDocument() { yield { type: "text", delta: "Partial" }; throw new Error("provider failed"); } },
-});
-await assert.rejects(() => failedAuthoringHost.authorDocument({ markdown: "Original source" }), /provider failed/);
-await new Promise((resolve) => setTimeout(resolve, 450));
-assert.equal(failedAuthoringSaves.length, 0);
-assert.equal(failedAuthoringHost.saveTimer, 0);
-console.log("ok generation lifecycle: document authoring saves only once on completion and saves nothing on failure");
 
 const appSource = await fs.readFile(new URL("../../src/web/app.js", import.meta.url), "utf8");
 assert.match(appSource, /document\.addEventListener\("visibilitychange"[\s\S]*document\.visibilityState === "hidden"[\s\S]*currentHost\?\.flushSave\(\)/);
