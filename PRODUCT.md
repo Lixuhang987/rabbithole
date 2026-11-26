@@ -3,6 +3,32 @@
 Rabbithole is a branching reading canvas. Questions on documents produce child
 documents that readers can explore independently.
 
+## Learning Atlas
+
+Opening Learning Atlas takes the reader directly to a relationship graph generated
+from their saved Rabbithole question history. A reader can start anywhere on
+the graph, follow a connection, and return to the question that explains it.
+Derivation runs one way, from the saved record to the Atlas. The original
+questions and canvas tree remain the source of truth.
+
+Each Atlas node has a `kind`. The initial vocabulary follows Third Brain:
+`excerpt` (原文摘录), `idea` (想法), `method` (方法), `concept` (概念),
+`observation` (观察), `question` (问题), and `quote` (引文).
+Each node also has a `facets` object with three lists of labels:
+`topics`, `concepts`, and `mechanisms`.
+
+The first version connects nodes in two ways:
+
+- A directed edge follows a recorded question from the concept it arose from
+  to the concept it asks about. The question explains the direction.
+- A shared-facet edge connects two nodes with a common value in the same
+  facet field. The field and value explain the connection, for example
+  `topics` containing `分布式系统` on both nodes. Either end can be explored first.
+
+See the [Learning Atlas proposal](docs/proposals/learning-atlas.md).
+
+## Canvas and generation
+
 Answers retain the complete quoted content and question at their beginning.
 Folded cards show a truncated title. Hovering a folded card reveals an enlarged,
 display-only document preview centered in the browser viewport. Only hovering

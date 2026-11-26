@@ -22,6 +22,7 @@ export async function handleStoreRequest(req, res, url, store, sendJson) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "GET") {
+    if (kind === "atlas" && parts.length === 1) return sendJson(res, 200, await store.loadAtlas());
     if (kind === "folders" && parts.length === 1) return sendJson(res, 200, await store.folders.list());
     if (kind === "folders" && parts.length === 2) return sendJson(res, 200, await store.folders.load(id));
     if (kind === "holes" && parts.length === 1) return sendJson(res, 200, await store.listHoles());

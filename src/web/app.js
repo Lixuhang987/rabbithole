@@ -91,6 +91,13 @@ function consumeInitialBridgePairing() {
 
 async function boot() {
   document.body.classList.add("web-app");
+  if (location.pathname === "/atlas") {
+    const { mountAtlas } = await import("./atlas/page.js");
+    await mountAtlas();
+    return;
+  }
+  const requestedNode = new URLSearchParams(location.search).get("node");
+  const requestedHole = holeIdFromPathname(location.pathname);
   renderShell();
   initAppChrome();
   initComposer();
@@ -98,6 +105,10 @@ async function boot() {
 
   showBlankCanvas();
   await syncLibrary().catch(showStorageError);
+  if (requestedNode && requestedHole && currentHoleId === requestedHole) {
+    if (currentHost.hydration().nodes.some(node => node.id === requestedNode)) (await loadCanvasRuntime()).openNode(requestedNode);
+    else showToast({ message: "This source node is no longer available." });
+  }
   if (initialBridgePairing) beginBridgePairingSetup();
   warmSettingsRuntime();
   installTestSeam({
@@ -948,7 +959,20 @@ async function renderRail({ refresh = true, firstHoleId = null } = {}) {
     create.className = "rail-new-folder";
     create.type = "button";
     create.innerHTML = `${iconSvg("plus")}New folder`;
-    inner.append(create, list); rail.replaceChildren(inner);
+    const atlas = document.createElement("a");
+    atlas.className = "rail-atlas";
+    atlas.href = "/atlas";
+    atlas.textContent = "Learning Atlas";
+    atlas.addEventListener("click", async event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      try {
+        await currentUi?.flush();
+        await currentHost?.flushSave();
+        location.assign(atlas.href);
+      } catch (error) { showStorageError(error); }
+    });
+    inner.append(atlas, create, list); rail.replaceChildren(inner);
   }
   /** @type {HTMLElement} */ (inner.querySelector(".rail-new-folder")).hidden = !store;
   const rows = new Map(Array.from(/** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll(".rail-row")), (row) => [row.dataset.hole, row]));

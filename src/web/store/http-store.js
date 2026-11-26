@@ -47,6 +47,7 @@ export class HttpStore {
   async createFolder(input) { return this.request("/folders", { body: input }); }
   /** @param {string} folderId @param {import("../../core/contracts/store.js").FolderInput} input @returns {Promise<import("../../core/contracts/store.js").FolderDetails>} */
   async saveFolder(folderId, input) { return this.request(this.folderPath(folderId), { body: input }); }
+  async loadAtlas() { return this.request("/atlas"); }
   async listHoles() { return this.request("/holes"); }
   async loadHole(holeId) {
     const hole = await this.request(this.holePath(holeId));

@@ -64,6 +64,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/document-image-tool.test.mjs` — native read_image returns bounded image content from the fixed local directory.
 - `test/integration/generation-lifecycle.test.mjs` — generation lifecycle capability contracts.
 - `test/integration/image-experience.test.mjs` — image experience capability contracts.
+- `test/integration/learning-atlas.test.mjs` — Building a source-linked Atlas from saved questions across canvases.
 - `test/integration/markdown-import-rendering.test.mjs` — copied Markdown math typesets through import, storage, reload, and frozen snapshots.
 - `test/integration/mermaid-rendering.test.mjs` — mermaid rendering capability contracts.
 - `test/integration/opencode-backend.test.mjs` — OpenCode article generation, streaming, independent native forks and lifecycle through the real bridge.
@@ -76,6 +77,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/enter-composition.test.mjs` — enter composition capability contracts.
 - `test/e2e/folded-hover-preview.test.mjs` — compact folds, inert full-document hover excerpts and Tab reader expansion.
 - `test/e2e/generation-controls.test.mjs` — Per-article generation stop, durable partial failures and explicit retry in canvas and reader.
+- `test/e2e/learning-atlas.test.mjs` — Library to Atlas exploration and return to the recorded question.
 - `test/e2e/local-document-import.test.mjs` — PDF and Word drafts preserve text and figures, and save images through the bridge outside saved artifacts.
 - `test/e2e/reactions.test.mjs` — selection reaction composition, wash-only rendering, deletion, and frozen behavior.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.

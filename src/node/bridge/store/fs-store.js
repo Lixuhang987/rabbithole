@@ -1,3 +1,4 @@
+import { buildAtlas } from "../atlas/graph.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -32,6 +33,16 @@ export class FsStore {
 
   holeDirectory(holeId) { return path.join(this.documents, assertSafeHoleId(holeId)); }
   stagingDirectory(ingestId) { return path.join(this.staging, assertSafeIngestId(ingestId)); }
+
+  async loadAtlas() {
+    const holes = [];
+    for (const entry of await entries(this.documents)) {
+      if (!entry.isDirectory()) continue;
+      const hole = await this.loadHole(entry.name);
+      if (hole) holes.push(hole);
+    }
+    return buildAtlas(holes);
+  }
 
   async listHoles() {
     const directories = (await entries(this.documents)).filter((entry) => entry.isDirectory());
