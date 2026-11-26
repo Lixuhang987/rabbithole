@@ -5,6 +5,7 @@ import {
   createPortableProjection,
 } from "../core/portable-projection.js";
 import { parsePersistedHole } from "../core/schema.js";
+import { ROOT_HOLE_SCHEMA_VERSION, CURRENT_SCHEMA_VERSION } from "../core/schema.js";
 import { normalizeBlockIds } from "../core/blocks.js";
 import { slugifyTitle } from "../core/utils.js";
 import { createWhimsicalHoleId } from "./hole-id.js";
@@ -68,7 +69,7 @@ async function persistPortableImport(store, parsed, { mintHoleId = null, folderI
   for (const node of imported.nodes) node.markdown = normalizeBlockIds(node.markdown).markdown;
   removeCredentialShapedKeys(imported);
   const assets = await decodeAssets(parsed.assets);
-  let hole = { ...imported, folderId };
+  let hole = { ...imported, folderId, schema_version: folderId ? CURRENT_SCHEMA_VERSION : ROOT_HOLE_SCHEMA_VERSION };
   let collision = false;
   if (mintHoleId) {
     hole = { ...hole, hole_id: await freshHoleId(store, mintHoleId) };
