@@ -53,6 +53,10 @@ export class HttpStore {
     return hole === null ? null : parsePersistedHole(hole, { clone: false });
   }
   async saveHole(hole, options = {}) { await this.request(this.holePath(hole?.hole_id), { body: { hole, options } }); }
+  async moveHoleToFolder(holeId, folderId = null) {
+    const hole = await this.request(`${this.holePath(holeId)}/folder`, { body: { folderId } });
+    return parsePersistedHole(hole, { clone: false });
+  }
   async deleteHole(holeId) { await this.request(`${this.holePath(holeId)}/delete`, { body: {} }); }
   async listAssets(holeId) { return this.request(`${this.holePath(holeId)}/assets`); }
   async getAsset(holeId, name) { return this.request(this.assetPath(holeId, name), { binary: true }); }

@@ -369,6 +369,12 @@ body.blank-dragging #viewport::after {
   color: var(--fg-bold);
 }
 
+.rail-folder.drag-over > summary,
+.rail-list.drag-over {
+  background: color-mix(in srgb, var(--fg) 10%, var(--hl));
+  color: var(--fg-bold);
+}
+
 .rail-folder > summary::-webkit-details-marker {
   display: none;
 }
@@ -407,6 +413,11 @@ body.blank-dragging #viewport::after {
   --rail-action-surface: var(--surface-popover-bg);
   border-radius: var(--radius-control-lg);
   transition: background-color var(--duration-instant) var(--ease-out);
+  cursor: grab;
+}
+
+.rail-row.dragging {
+  opacity: 0.45;
 }
 
 .rail-row.current {

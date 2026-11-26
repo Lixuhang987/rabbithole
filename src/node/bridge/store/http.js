@@ -52,7 +52,12 @@ export async function handleStoreRequest(req, res, url, store, sendJson) {
       return sendJson(res, 200, await store.folders.save(id, body));
     }
     const body = await parseRequestBody(req, { maxBytes: Infinity });
-    if (kind === "holes" && parts.length === 2) {
+    if (kind === "holes" && action === "folder" && parts.length === 3) {
+      if (body.folderId !== null && typeof body.folderId !== "string") {
+        throw new BridgeError("Folder id must be a string or null.", "input_invalid", 400);
+      }
+      return sendJson(res, 200, await store.moveHoleToFolder(id, body.folderId ?? null));
+    } else if (kind === "holes" && parts.length === 2) {
       if (body.hole?.hole_id !== id) throw new BridgeError("Document id does not match its URL.", "turn_failed", 400);
       await store.saveHole(body.hole, body.options);
     } else if (kind === "holes" && action === "delete" && parts.length === 3) {

@@ -62,6 +62,14 @@ export class FsStore {
     return hole.folderId ? (await this.folders.load(hole.folderId)).directory : undefined;
   }
 
+  async moveHoleToFolder(holeId, folderId = null) {
+    const hole = await this.loadHole(holeId);
+    if (!hole) throw new BridgeError("That Rabbithole no longer exists.", "hole_missing", 404);
+    if (folderId !== null) await this.folders.require(folderId);
+    await this.saveHole({ ...hole, folderId });
+    return this.loadHole(holeId);
+  }
+
   async deleteHole(holeId) { await fs.rm(this.holeDirectory(holeId), { recursive: true, force: true }); }
   async listAssets(holeId) { return names(path.join(this.holeDirectory(holeId), "assets")); }
 

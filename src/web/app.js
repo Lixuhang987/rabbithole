@@ -64,6 +64,8 @@ let lastHoleCount = 0;
 let railSummaries = null;
 /** @type {import("../core/contracts/store.js").FolderSummary[]} */
 let railFolders = [];
+let railDragHoleId = null;
+let railDropTarget = null;
 let toastNotice = null;
 let initialBridgePairing = false;
 consumeInitialBridgePairing();
@@ -277,6 +279,45 @@ function initAppChrome() {
       const hole = await documentStore.loadHole(id);
       if (hole) await startHole(hole, { sourceStore: documentStore });
     }
+  });
+  rail?.addEventListener("dragstart", (event) => {
+    const row = closestEl(event.target, ".rail-row");
+    if (!row?.dataset.hole) return;
+    railDragHoleId = row.dataset.hole;
+    row.classList.add("dragging");
+    event.dataTransfer?.setData("text/plain", railDragHoleId);
+    if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  });
+  rail?.addEventListener("dragend", (event) => {
+    closestEl(event.target, ".rail-row")?.classList.remove("dragging");
+    railDragHoleId = null;
+    clearRailDropTarget();
+  });
+  rail?.addEventListener("dragover", (event) => {
+    if (!railDragHoleId) return;
+    const target = closestEl(event.target, ".rail-folder, .rail-list");
+    if (!target) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+    if (railDropTarget === target) return;
+    clearRailDropTarget();
+    railDropTarget = target;
+    target.classList.add("drag-over");
+  });
+  rail?.addEventListener("dragleave", (event) => {
+    if (!railDropTarget || railDropTarget.contains(event.relatedTarget)) return;
+    clearRailDropTarget();
+  });
+  rail?.addEventListener("drop", async (event) => {
+    const folder = closestEl(event.target, ".rail-folder");
+    const list = closestEl(event.target, ".rail-list");
+    if (!railDragHoleId || (!folder && !list)) return;
+    event.preventDefault();
+    const holeId = railDragHoleId;
+    const folderId = folder?.dataset.folderId || null;
+    railDragHoleId = null;
+    clearRailDropTarget();
+    await moveCanvasToFolder(holeId, folderId);
   });
   rail?.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
@@ -997,6 +1038,7 @@ function createRailIconButton(className, label, iconName) {
 
 function createRailRow(holeId) {
   const row = document.createElement("article"); row.className = "rail-row"; row.dataset.hole = holeId;
+  row.draggable = true;
   const open = document.createElement("button"); open.className = "rail-open"; open.type = "button";
   const copy = document.createElement("span"); copy.className = "rail-row-copy";
   const title = document.createElement("span"); title.className = "rail-title"; copy.appendChild(title); open.appendChild(copy);
@@ -1004,6 +1046,27 @@ function createRailRow(holeId) {
   actions.append(createRailIconButton("rail-delete", "Delete", "delete"));
   row.append(open, actions);
   return row;
+}
+
+function clearRailDropTarget() {
+  railDropTarget?.classList.remove("drag-over");
+  railDropTarget = null;
+}
+
+function moveCanvasToFolder(holeId, folderId) {
+  const documentStore = store;
+  const transition = holeTransition.then(async () => {
+    if (!documentStore || documentStore !== store || typeof documentStore.moveHoleToFolder !== "function") return;
+    const summary = railSummaries?.find((entry) => entry.hole_id === holeId);
+    if (!summary || (summary.folderId || null) === folderId) return;
+    if (holeId === currentHoleId) await currentHost?.flushSave();
+    await documentStore.moveHoleToFolder(holeId, folderId);
+    if (documentStore !== store) return;
+    if (holeId === currentHoleId) currentHost?.setFolderId(folderId);
+    await renderRail({ refresh: true });
+  });
+  holeTransition = transition.catch((error) => showToast({ message: error?.message || "Could not move the Rabbithole." }));
+  return transition;
 }
 
 function patchRailRow(row, summary) {

@@ -35,6 +35,11 @@ export class HoleEngine {
 
   toHole() { return holeStateToHole(this.state); }
 
+  setFolderId(folderId) {
+    this.state = { ...this.state, folderId: folderId ?? null };
+    this.saveChain.markDirty();
+  }
+
   /** @param {{lastEventId?: number, suppressRootOrigin?: boolean, cloneExtensions?: boolean}} [options] */
   hydration(options = {}) {
     return {

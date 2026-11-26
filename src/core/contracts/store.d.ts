@@ -49,6 +49,7 @@ export interface RabbitholeStore {
   listHoles(): Promise<HoleSummary[]>;
   loadHole(holeId: string): Promise<PersistedHole | null>;
   saveHole(hole: HoleForPersistence, options?: SaveHoleOptions): Promise<void>;
+  moveHoleToFolder?(holeId: string, folderId: string | null): Promise<PersistedHole>;
   deleteHole(holeId: string): Promise<void>;
   listAssets(holeId: string): Promise<string[]>;
   /**

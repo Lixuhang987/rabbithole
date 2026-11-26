@@ -136,6 +136,12 @@ export class DirectHostBase {
     }
   }
 
+  setFolderId(folderId) {
+    this.engine.setFolderId(folderId);
+    this.state = this.engine.state;
+    this.scheduleSave();
+  }
+
 
   handleBranchRequest(_event) { return Promise.resolve({ ok: false }); }
   handleNodeCreate(_event) { return Promise.resolve({ ok: false }); }
