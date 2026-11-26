@@ -6,9 +6,9 @@ carry format-upgrade paths.
 
 ## Persisted holes
 
-Root canvases and portable documents use `schema_version: 2`. A local canvas
-assigned to a folder uses schema 3 so older bridges refuse the record before
-they can discard folder membership. The runtime authority is `src/core/schema.js`:
+Local canvases use the current schema and carry a nullable `folderId`. A null
+`folderId` places the canvas in the library root. Portable documents use the
+portable envelope schema. The runtime authority is `src/core/schema.js`:
 
 - `toPersistedHole` creates the canonical record written by the bridge store.
 - `parsePersistedHole` clones and validates untrusted records.
@@ -18,8 +18,8 @@ Missing, null, or unsupported schema versions are rejected. A version greater
 than the current version fails with the explicit update-to-open message before
 the record is mutated.
 
-Local records in schema 3 require a `folderId`. Library summaries report
-`null` for root canvases. Folder membership belongs to the local library.
+Library summaries report `null` for root canvases. Folder membership belongs
+to the local library.
 Portable files and snapshots omit it, and readers can assign a local folder
 when importing a canvas.
 

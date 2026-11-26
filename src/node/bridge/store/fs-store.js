@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { MAX_ASSET_BYTES, validateAssetName } from "../../../core/assets.js";
-import { CURRENT_SCHEMA_VERSION, ROOT_HOLE_SCHEMA_VERSION, parsePersistedHole, toPersistedHole } from "../../../core/schema.js";
+import { parsePersistedHole, toPersistedHole } from "../../../core/schema.js";
 import { assertSafeHoleId, assertSafeIngestId, createIngestId, holeSummary } from "../../../core/store.js";
 import { errorCode } from "../../shared/errno.js";
 import { BridgeError } from "../errors.js";
@@ -66,11 +66,7 @@ export class FsStore {
     const hole = await this.loadHole(holeId);
     if (!hole) throw new BridgeError("That Rabbithole no longer exists.", "hole_missing", 404);
     if (folderId !== null) await this.folders.require(folderId);
-    await this.saveHole({
-      ...hole,
-      schema_version: folderId ? CURRENT_SCHEMA_VERSION : ROOT_HOLE_SCHEMA_VERSION,
-      folderId,
-    });
+    await this.saveHole({ ...hole, folderId });
     return this.loadHole(holeId);
   }
 

@@ -21,7 +21,7 @@ export function toPersistedHole(hole, { updatedAt = new Date().toISOString(), cl
   const nodes = Array.isArray(hole?.nodes) ? hole.nodes : [];
   /** @type {PersistedHole} */
   const persisted = {
-    schema_version: hole?.folderId == null ? ROOT_HOLE_SCHEMA_VERSION : CURRENT_SCHEMA_VERSION,
+    schema_version: CURRENT_SCHEMA_VERSION,
     hole_id: String(hole?.hole_id ?? ""),
     title: String(hole?.title ?? ""),
     folderId: hole?.folderId ?? null,
@@ -61,7 +61,7 @@ export function validatePersistedHole(hole) {
   }
   if (typeof hole.hole_id !== "string" || !hole.hole_id) throw new Error("Persisted Rabbithole hole_id must be a non-empty string");
   if (typeof hole.title !== "string") throw new Error("Persisted Rabbithole title must be a string");
-  if (hole.schema_version === CURRENT_SCHEMA_VERSION ? !isFolderId(hole.folderId) : hole.folderId != null) {
+  if (hole.folderId != null && !isFolderId(hole.folderId)) {
     throw new Error("Invalid folder id in persisted Rabbithole.");
   }
   if (typeof hole.root_id !== "string" || !hole.root_id) throw new Error("Persisted Rabbithole root_id must be a non-empty string");

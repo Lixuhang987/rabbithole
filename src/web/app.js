@@ -1059,14 +1059,19 @@ function moveCanvasToFolder(holeId, folderId) {
     if (!documentStore || documentStore !== store || typeof documentStore.moveHoleToFolder !== "function") return;
     const summary = railSummaries?.find((entry) => entry.hole_id === holeId);
     if (!summary || (summary.folderId || null) === folderId) return;
-    if (holeId === currentHoleId) await currentHost?.flushSave();
+    if (holeId === currentHoleId) {
+      await currentUi?.flush();
+      await currentHost?.flushSave();
+    }
     await documentStore.moveHoleToFolder(holeId, folderId);
     if (documentStore !== store) return;
     if (holeId === currentHoleId) currentHost?.setFolderId(folderId);
     await renderRail({ refresh: true });
   });
-  holeTransition = transition.catch((error) => showToast({ message: error?.message || "Could not move the Rabbithole." }));
-  return transition;
+  holeTransition = transition.catch((error) => {
+    showToast({ message: error?.message || "Could not move the Rabbithole." });
+  });
+  return holeTransition;
 }
 
 function patchRailRow(row, summary) {
