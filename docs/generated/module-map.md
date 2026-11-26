@@ -93,6 +93,7 @@ This inventory is derived from the source tree.
 - `src/node/bridge/models.js`
 - `src/node/bridge/server.js`
 - `src/node/bridge/state.js`
+- `src/node/bridge/store/folders.js`
 - `src/node/bridge/store/fs-store.js`
 - `src/node/bridge/store/http.js`
 - `src/node/bridge/token.js`
@@ -224,6 +225,7 @@ This inventory is derived from the source tree.
 - `src/web/settings/settings-runtime.js`
 - `src/web/settings/settings.js`
 - `src/web/settings/setup-readiness.js`
+- `src/web/shell/folder-editor.js`
 - `src/web/shell/shell.js`
 - `src/web/snapshot-runtime.js`
 - `src/web/store/http-store.js`

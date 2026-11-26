@@ -559,6 +559,7 @@ export class CodexAppServer {
     model,
     modelImages = false,
     input,
+    cwd = undefined,
     articlePrefix = undefined,
     instructions,
     reasoningEffort,
@@ -571,8 +572,7 @@ export class CodexAppServer {
   }) {
     const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser);
 
-    const requestCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-codex-turn-"));
-    await fs.chmod(requestCwd, 0o700);
+    const requestCwd = cwd ?? await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-codex-turn-"));
     const environments = [{ environmentId: "local", cwd: requestCwd }];
     let threadId;
     try {
@@ -687,7 +687,7 @@ export class CodexAppServer {
       }
     } finally {
       await this.releaseThread(threadId);
-      await fs.rm(requestCwd, { recursive: true, force: true });
+      if (cwd === undefined) await fs.rm(requestCwd, { recursive: true, force: true });
     }
   }
 
@@ -782,10 +782,10 @@ export class CodexBackend {
   // The route (server.js handleChat) validates model, image capability, and
   // reasoning effort against the live catalog it fetches from this backend
   // immediately before calling generate — no re-validation here.
-  async generate({ model, modelImages = false, input, articlePrefix = undefined, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, onSession = (_session) => {}, sourceSession, resumeSession }) {
+  async generate({ model, modelImages = false, input, cwd = undefined, articlePrefix = undefined, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, onSession = (_session) => {}, sourceSession, resumeSession }) {
     if (signal?.aborted) throw abortError(signal);
     await this.appServer.ensureStarted();
-    return this.appServer.turn({ model, modelImages, input, articlePrefix, instructions, reasoningEffort, signal, onDelta, onSearch, onSession, sourceSession, resumeSession });
+    return this.appServer.turn({ model, modelImages, input, cwd, articlePrefix, instructions, reasoningEffort, signal, onDelta, onSearch, onSession, sourceSession, resumeSession });
   }
 
   close() {

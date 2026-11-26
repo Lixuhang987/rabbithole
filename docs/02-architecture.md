@@ -12,6 +12,11 @@ document-image guidance. Keep per-request context in the user message so native
 forks can keep a stable cache prefix. Imports save the readable source without
 model rewriting.
 
+The Bridge owns canvas folders and their working directories. It resolves the
+directory from the stored canvas for each generation attempt. Folder instructions
+live in native instruction files and follow each backend's discovery and reload
+behavior. See [Local canvas folders](decisions/0005-local-canvas-folders.md).
+
 Codex, OpenCode, GitHub Copilot CLI, and Claude Code implement native sessions. Creates start
 persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no

@@ -6,7 +6,7 @@ export const persistedHoleFixture = {
   schema_version: 2,
   hole_id: "typed-artifact",
   title: "Typed artifact",
-  folderName: "Typed fixtures",
+  folderId: null,
   root_id: "root",
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-02T00:00:00.000Z",
@@ -21,10 +21,12 @@ export const persistedHoleFixture = {
   }],
 };
 
+const { folderId, ...portableHole } = persistedHoleFixture;
+
 /** @type {PortableArtifact} */
 export const portableArtifactFixture = {
   format: "rabbithole",
   format_version: 1,
-  hole: persistedHoleFixture,
+  hole: portableHole,
   assets: { "pixel.png": "iVBORw==" },
 };

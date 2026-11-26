@@ -52,6 +52,7 @@ try {
     await fs.writeFile(path.join(documents, "unrelated-file"), "Not a document directory");
     assert.deepEqual(await candidate.listHoles(), []);
     await runStoreContract(candidate, {
+      createFolder: () => store.createFolder({ name: "研究/笔记", instructions: "" }),
       readRawHole: async (id) => JSON.parse(await fs.readFile(path.join(fixture.directory, "documents", id, "hole.json"), "utf8")),
       writeRawHole: async (id, value) => {
         const folder = path.join(fixture.directory, "documents", id);

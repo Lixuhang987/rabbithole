@@ -6,8 +6,9 @@ carry format-upgrade paths.
 
 ## Persisted holes
 
-Backend document records use `schema_version: 2`. The runtime authority
-is `src/core/schema.js`:
+Root canvases and portable documents use `schema_version: 2`. A local canvas
+assigned to a folder uses schema 3 so older bridges refuse the record before
+they can discard folder membership. The runtime authority is `src/core/schema.js`:
 
 - `toPersistedHole` creates the canonical record written by the bridge store.
 - `parsePersistedHole` clones and validates untrusted records.
@@ -17,10 +18,10 @@ Missing, null, or unsupported schema versions are rejected. A version greater
 than the current version fails with the explicit update-to-open message before
 the record is mutated.
 
-Canvas records carry `folderName` as a string or `null`. A missing field in an
-older record means `null`, placing the canvas at the library root. Library
-summaries expose the same field. Folder names are single-level labels, not paths
-or separate records, and travel with the canvas in portable files and snapshots.
+Local records in schema 3 require a `folderId`. Library summaries report
+`null` for root canvases. Folder membership belongs to the local library.
+Portable files and snapshots omit it, and readers can assign a local folder
+when importing a canvas.
 
 Persisted nodes contain Markdown source, base-URL provenance, origin metadata,
 layout and read state, timestamps, and an `extensions` object. Rendered HTML is
@@ -84,6 +85,11 @@ IndexedDB document adapter, data migration, offline cache or synchronization.
 Whimsical `hole_id` values locate documents within that bridge, not network share
 tokens.
 
+Folders live under `folders/<folderId>/`. Folder metadata and instruction text
+are available through authenticated `/bridge/store/folders` routes. See
+[Local canvas folders](decisions/0005-local-canvas-folders.md) for workspace
+identity and instruction ownership.
+
 Model choices and bridge pairing use `rh-web-settings`, separate from document
 storage. The local `backend_conversation` extension stores backend, sessionId and
 scopeId only after successful generation. Portable projections remove it without
@@ -100,7 +106,8 @@ controls. See [generation controls](proposals/generation-interruption-retry.md).
 ## Generation protocol
 
 The authenticated loopback `/bridge/generate` endpoint accepts backend, model,
-reasoning and semantic input. Explain creates a persistent session. Ask creates
+reasoning, semantic input, and an optional `holeId` to resolve a stored canvas's
+working directory. Explain creates a persistent session. Ask creates
 or forks using `sourceSession`. Continue requires the node's `resumeSession` and
 sends only `继续` to that session. The bridge owns product instructions.
 The `session` SSE event identifies the native turn's session before text or

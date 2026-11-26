@@ -1,6 +1,7 @@
 import { normalizeBackendConversation } from '../../core/conversation.js';
 import { buildAnswerInput } from '../../core/prompts/answering-v1.js';
 import { buildExplainerInput } from '../../core/prompts/explainer-v1.js';
+import { assertSafeHoleId } from '../../core/store.js';
 import { BridgeError } from './errors.js';
 
 function invalid(message) { throw new BridgeError(message, 'input_invalid', 400); }
@@ -23,10 +24,14 @@ function sessionReference(value, backend) {
 /** Validate semantic task input before touching native history. */
 export function generationRequest(body) {
   if (!object(body)) invalid('Request must be a JSON object.');
-  fields(body, ['backend', 'model', 'reasoning', 'sourceSession', 'resumeSession', 'input']);
+  fields(body, ['backend', 'model', 'reasoning', 'holeId', 'sourceSession', 'resumeSession', 'input']);
   if (!['codex', 'opencode', 'copilot', 'claude'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
   string(body.model, 'model', true);
   string(body.reasoning, 'reasoning');
+  string(body.holeId, 'hole id');
+  if (body.holeId !== undefined) {
+    try { assertSafeHoleId(body.holeId); } catch { invalid('Invalid hole id.'); }
+  }
   const sourceSession = sessionReference(body.sourceSession, body.backend);
   const resumeSession = sessionReference(body.resumeSession, body.backend);
   const value = body.input;
@@ -72,6 +77,6 @@ export function generationRequest(body) {
     return { type: 'image', url, detail: 'auto' };
   });
   const text = (part) => ({ type: 'text', text: part });
-  return { backend: body.backend, model: body.model, reasoning: body.reasoning, sourceSession, resumeSession, articlePrefix,
+  return { backend: body.backend, model: body.model, reasoning: body.reasoning, holeId: body.holeId, sourceSession, resumeSession, articlePrefix,
     input: [...(articlePrefix ? [text(articlePrefix)] : []), text(prepared.text), ...images] };
 }

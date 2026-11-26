@@ -253,7 +253,7 @@ export class ClaudeBackend {
     return { signedIn: code === 0 && status.loggedIn, plan: status.authMethod };
   }
 
-  async run(args, signal, handler, cacheIdentity) {
+  async run(args, signal, handler, { cacheIdentity = undefined, cwd = this.cwd } = {}) {
     if (signal?.aborted) throw abortError(signal);
     if (this.closed) throw new BridgeError("Claude Code backend is shutting down.", "turn_failed", 503);
     if (!this.executable) throw new BridgeError("Claude Code is not installed.", "agent_missing", 503);
@@ -269,7 +269,7 @@ export class ClaudeBackend {
       }
       if (signal?.aborted) throw abortError(signal);
       if (this.closed) throw new BridgeError("Claude Code backend is shutting down.", "turn_failed", 503);
-      const cli = new ClaudeProcess(this.executable, ["--tools", this.builtinTools.join(","), ...args], { cwd: this.cwd, env, signal });
+      const cli = new ClaudeProcess(this.executable, ["--tools", this.builtinTools.join(","), ...args], { cwd, env, signal });
       this.processes.add(cli);
       const timer = setTimeout(() => { cli.timedOut = true; cli.stop(); }, STARTUP_MS);
       try { return await handler(cli, () => clearTimeout(timer)); } finally {
@@ -302,20 +302,20 @@ export class ClaudeBackend {
     return models;
   }
 
-  async historyScope() {
-    if (!this.scope) this.scope = (async () => {
+  async historyScope(cwd) {
+    if (!this.scopeMarker) this.scopeMarker = (async () => {
       await fs.mkdir(this.configDirectory, { recursive: true, mode: 0o700 });
       const filename = path.join(this.configDirectory, "rabbithole-history-scope");
       await fs.writeFile(filename, randomUUID(), { flag: "wx", mode: 0o600 }).catch((error) => { if (error.code !== "EEXIST") throw error; });
       const marker = (await fs.readFile(filename, "utf8")).trim();
       if (!CACHE_ROOT_ID.test(marker)) throw unavailableHistory();
-      return createHash("sha256").update(marker).update(await fs.realpath(this.cwd)).digest("hex");
-    })().catch((error) => { this.scope = null; throw error; });
-    return this.scope;
+      return marker;
+    })().catch((error) => { this.scopeMarker = null; throw error; });
+    return createHash("sha256").update(await this.scopeMarker).update(await fs.realpath(cwd)).digest("hex");
   }
 
-  async generate({ model, modelImages, input, articlePrefix = undefined, instructions, reasoningEffort, sourceSession, resumeSession = undefined, signal, onDelta, onSearch, onSession = (_session) => {} }) {
-    const scopeId = await this.historyScope();
+  async generate({ model, modelImages, input, cwd = this.cwd, articlePrefix = undefined, instructions, reasoningEffort, sourceSession, resumeSession = undefined, signal, onDelta, onSearch, onSession = (_session) => {} }) {
+    const scopeId = await this.historyScope(cwd);
     const history = resumeSession || sourceSession;
     if (history && (history.backend !== BACKEND || history.scopeId !== scopeId || !CACHE_ROOT_ID.test(history.sessionId))) {
       throw unavailableHistory();
@@ -360,7 +360,7 @@ export class ClaudeBackend {
           onSession(reference);
         });
         return { ...result, session: reference };
-      }, cacheIdentity);
+      }, { cacheIdentity, cwd });
     } finally {
       await fs.rm(promptFile, { force: true });
     }

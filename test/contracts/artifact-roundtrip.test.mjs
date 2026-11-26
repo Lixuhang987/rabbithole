@@ -9,6 +9,7 @@ import { createSnapshotProjection } from "../../src/core/snapshot-projection.js"
 import { snapshotProjectionToFrozenHydration } from "../../src/core/snapshot-projection.js";
 import { buildSnapshotHtml, snapshotProjectionUsesMermaid } from "../../src/core/snapshot-html.js";
 import { createPortableProjection, binaryToBase64 } from "../../src/core/portable-projection.js";
+import { toPersistedHole } from "../../src/core/schema.js";
 import { buildRabbitholeExport, importRabbitholeFile, importSnapshotFile } from "../../src/web/portable.js";
 
 const corpusDir = new URL("../fixtures/corpus/", import.meta.url);
@@ -19,7 +20,7 @@ async function storeAt(_label) { return { store: documentStore(), dir: null }; }
 function selectDir(_dir) {}
 function normalized(payload) {
   const copy = structuredClone(payload);
-  copy.hole.folderName ??= null;
+  delete copy.hole.folderName;
   // Defined fixed-point normalization:
   // - updated_at is volatile at persistence boundaries and maps to one token.
   // - collision-generated hole_id values are identity-only and map to one token.
@@ -87,30 +88,36 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
 
 {
   const source = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
-  source.hole.folderName = "Reference notes";
+  const localStore = await storeAt("conversation-local");
+  const folder = await localStore.store.folders.create({ name: "Reference notes", instructions: "Private instructions" });
+  source.hole.folderId = folder.folderId;
   const bag = { future_primitive: { attempts: [0, null, "雪", { correct: false }] } };
   const conversation = { backend: "codex", sessionId: "local-thread", scopeId: "local-history" };
   const pendingSession = { ...conversation, sessionId: "pending-local-thread" };
   source.hole.nodes[0].extensions = { ...bag, backend_conversation: conversation,
     generation: { state: "failed", code: "network", message: "Machine-local failure diagnostic", session: pendingSession } };
-  const local = structuredClone(source.hole);
+  const local = toPersistedHole(source.hole);
   const directExport = createPortableProjection(local, source.assets);
   assert.deepEqual(directExport.hole.nodes[0].extensions, bag, "portable projection strips local conversation references and generation diagnostics");
   assert.deepEqual(local.nodes[0].extensions.backend_conversation, conversation, "projection leaves local state intact");
   assert.equal(local.nodes[0].extensions.generation.message, "Machine-local failure diagnostic");
   assert.deepEqual(snapshotProjectionToFrozenHydration(source).nodes[0].extensions, bag, "frozen hydration strips local references even from raw old snapshots");
-  const localStore = await storeAt("conversation-local");
   await localStore.store.saveHole(local);
   const saved = await localStore.store.loadHole(local.hole_id);
+  assert.equal(saved.folderId, folder.folderId, "local persistence retains folder membership");
   assert.deepEqual(saved.nodes[0].extensions.backend_conversation, conversation, "local persistence retains history association");
   assert.deepEqual(saved.nodes[0].extensions.generation.session, pendingSession);
   const localSnapshot = await exporterSnapshot(localStore.store, await localStore.store.loadHole(local.hole_id));
   assert.equal(localSnapshot.html.includes("local-thread"), false, "shared HTML has no completed or pending session reference");
   assert.equal(localSnapshot.html.includes("Machine-local failure diagnostic"), false, "shared HTML excludes private errors");
+  assert.equal(localSnapshot.html.includes(folder.folderId), false, "shared HTML omits the local folder id");
   const portableStore = await storeAt("extensions-portable");
   const imported = await importRabbitholeFile(portableStore.store, JSON.stringify(source));
   const exported = await buildRabbitholeExport(portableStore.store, imported.hole_id);
-  assert.equal(exported.hole.folderName, source.hole.folderName);
+  assert.equal((await portableStore.store.loadHole(imported.hole_id)).folderId, null);
+  assert.equal(exported.hole.folderId, undefined);
+  assert.equal(directExport.hole.folderId, undefined);
+  assert.equal(directExport.hole.schema_version, source.hole.schema_version);
   assert.deepEqual(exported.hole.nodes[0].extensions, bag, "portable backup carries learner progress with structural JSON fidelity");
 
   selectDir(portableStore.dir);
@@ -119,8 +126,9 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
   const payload = JSON.parse(snapshot.html.match(/<script type="application\/vnd\.rabbithole\+json" id="rabbithole-portable">([\s\S]*?)<\/script>/)[1]);
   assert.deepEqual(payload.hole.nodes[0].extensions, {}, "snapshot normalization clears the personal extension bag");
   const snapshotStore = await storeAt("extensions-snapshot");
-  const snapshotImported = await importSnapshotFile(snapshotStore.store, snapshot.html);
-  assert.equal((await snapshotStore.store.loadHole(snapshotImported.hole_id)).folderName, source.hole.folderName);
+  const target = await snapshotStore.store.folders.create({ name: "Incoming", instructions: "" });
+  const snapshotImported = await importSnapshotFile(snapshotStore.store, snapshot.html, { folderId: target.folderId });
+  assert.equal((await snapshotStore.store.loadHole(snapshotImported.hole_id)).folderId, target.folderId);
   assert.deepEqual((await snapshotStore.store.loadHole(snapshotImported.hole_id)).nodes[0].extensions, {}, "snapshot import preserves the cleared extension bag");
 
   // A docked note is not personal state — it is how the page is shaped — so a

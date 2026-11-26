@@ -11,7 +11,7 @@
  * `validatePortableProjection`).
  */
 
-export type SchemaVersion = 2;
+export type SchemaVersion = 2 | 3;
 export type BaseUrlSource = "explicit" | "frontmatter" | "inherited";
 export type NodeStatus = "pending" | "answered";
 
@@ -68,12 +68,12 @@ export interface PersistedNode {
   [field: string]: unknown;
 }
 
-/** Canonical schema-v2 document accepted by `validatePersistedHole`. */
+/** Canonical local document accepted by `validatePersistedHole`. */
 export interface PersistedHole {
   schema_version: SchemaVersion;
   hole_id: string;
   title: string;
-  folderName?: string | null;
+  folderId?: string | null;
   root_id: string;
   created_at: string | null;
   updated_at: string | null;

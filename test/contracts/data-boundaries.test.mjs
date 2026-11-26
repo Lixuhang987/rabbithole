@@ -124,10 +124,10 @@ console.log("ok data boundaries: typed content fixtures distinguish extension, h
 
   const parsed = parseRabbitholeFile(JSON.stringify(portableArtifactFixture));
   const portableHole = parsePersistedHole(parsed.hole);
-  const normalizedPortable = {
-    ...parsed,
-    hole: toPersistedHole(portableHole, { updatedAt: portableHole.updated_at }),
-  };
+  const normalizedPortable = createPortableProjection(
+    toPersistedHole(portableHole, { updatedAt: portableHole.updated_at }),
+    parsed.assets,
+  );
   assert.deepEqual(normalizedPortable, portableArtifactFixture, "portable fixture survives parse and re-persist");
 }
 console.log("ok data boundaries: typed persisted and portable artifacts are canonical fixed points");

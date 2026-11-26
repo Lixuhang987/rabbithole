@@ -8,6 +8,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../../src/node/bridge/server.js';
+import { HttpStore } from '../../src/web/store/http-store.js';
+import { createHoleFromMarkdown } from '../../src/web/transport/direct-host.js';
 
 test('Claude streams independent, tool-enabled native answers without binding cancelled or truncated turns', async (testContext) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'rabbithole-claude-'));
@@ -43,9 +45,10 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   let bridge = await createBridge({ port: 0, env });
   testContext.after(async () => { await bridge.close(); await fs.rm(directory, { recursive: true, force: true }); });
   const start = async () => { await bridge.start(); return bridge.refreshState(); };
+  let holeId;
   const request = (input, sourceSession, signal, resumeSession = undefined) => fetch(`${bridge.url}/bridge/generate`, {
     method: 'POST', signal, headers: { Authorization: `Bearer ${bridge.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession, resumeSession }),
+    body: JSON.stringify({ backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession, resumeSession, holeId }),
   });
   const events = async (input, sourceSession, resumeSession = undefined) => {
     const response = await request(input, sourceSession, undefined, resumeSession);
@@ -58,6 +61,11 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   assert.equal(agent?.state, 'ready');
   assert.deepEqual(agent.models.map((model) => model.id), ['sonnet', 'haiku']);
   assert.ok(agent.models[0].reasoning.options.includes('high'));
+  const canvasStore = new HttpStore({ base_url: bridge.url, token: bridge.token });
+  const folder = await canvasStore.createFolder({ name: 'Research', instructions: 'Use examples.\n' });
+  const canvas = createHoleFromMarkdown({ markdown: '# Research', folderId: folder.folderId });
+  await canvasStore.saveHole(canvas);
+  holeId = canvas.hole_id;
   const root = await events({ kind: 'explain', question: 'ROOT_CONTEXT' });
   assert.equal(root.filter(({ type }) => type === 'text').map(({ delta }) => delta).join(''), '# Claude\n\nAnswer.');
   assert.deepEqual(root.filter(({ type }) => type === 'search').map(({ status }) => status), ['searching', 'completed']);
@@ -89,6 +97,7 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   assert.match(JSON.stringify(assertCacheRoot(child.at(-1).session, source)), /CHILD_CONTEXT/);
   assertCacheRoot(sibling.at(-1).session, source);
   const [rootCall, ...branches] = await records();
+  assert.ok([rootCall, ...branches].every((call) => call.cwd === folder.directory));
   const tools = (call, flag) => call.args[call.args.indexOf(flag) + 1].split(',');
   const localTools = ['Read', 'Glob', 'Grep'];
   assert.ok(!tools(rootCall, '--tools').some((name) => localTools.includes(name)));
@@ -155,6 +164,7 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   const retry = await events({ kind: 'continue' }, undefined, stoppedSession);
   assert.deepEqual(retry.at(-1).session, stoppedSession);
   const continuation = (await records()).at(-1);
+  assert.equal(continuation.cwd, folder.directory);
   assert.match(continuation.inherited.join(''), /STOP_TEST/);
   assert.deepEqual(continuation.parts, [{ type: 'text', text: '继续' }]);
   assert.equal(continuation.args.includes('--fork-session'), false);

@@ -331,11 +331,32 @@ body.blank-dragging #viewport::after {
   padding: var(--panel-padding-block) var(--panel-padding-inline);
 }
 
+.rail-new-folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-lg);
+  margin: var(--panel-padding-block) var(--panel-padding-inline) 0;
+  padding-inline: var(--space-4);
+  border: var(--border-default);
+  border-radius: var(--radius-control-lg);
+  background: transparent;
+  color: var(--fg-dim);
+  font: var(--weight-semibold) var(--text-ui)/1.25 var(--font-ui);
+  cursor: pointer;
+}
+
+.rail-new-folder:hover {
+  background: var(--hl);
+  color: var(--fg-bold);
+}
+
 .rail-folder > summary {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--row-padding-block) var(--space-4);
+  min-height: var(--control-h-lg);
+  padding-inline: var(--space-4) var(--space-2);
   border-radius: var(--radius-control-lg);
   color: var(--fg-dim);
   font: var(--weight-semibold) var(--text-ui)/1.25 var(--font-ui);
@@ -352,20 +373,26 @@ body.blank-dragging #viewport::after {
   display: none;
 }
 
-.rail-folder > summary svg {
+.rail-folder-toggle {
+  display: flex;
   flex: none;
   transform: rotate(-90deg);
 }
 
-.rail-folder[open] > summary svg {
+.rail-folder[open] .rail-folder-toggle {
   transform: none;
 }
 
-.rail-folder > summary span {
+.rail-folder-name {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rail-folder > summary .rail-icon {
+  flex: none;
 }
 
 .rail-folder-rows {
@@ -698,8 +725,8 @@ body.blank-dragging #viewport::after {
   font: var(--weight-semibold) var(--text-ui)/var(--leading-ui) var(--font-ui);
 }
 
-.composer-folder :is(select, input) {
-  grid-column: 2;
+.composer-folder :is(select, input),
+.folder-editor :is(input, textarea) {
   width: 100%;
   min-width: 0;
   min-height: var(--control-h-lg);
@@ -711,10 +738,49 @@ body.blank-dragging #viewport::after {
   font: var(--text-ui)/var(--leading-ui) var(--font-ui);
 }
 
-.composer-folder :is(select, input):focus-visible {
+.composer-folder :is(select, input) {
+  grid-column: 2;
+}
+
+.composer-folder :is(select, input):focus-visible,
+.folder-editor :is(input, textarea):focus-visible {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: var(--focus-field-shadow);
+}
+
+.folder-editor {
+  gap: var(--space-2);
+}
+
+.folder-editor-location {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.folder-editor label,
+#composer-portable-file {
+  color: var(--fg-dim);
+  font: var(--text-ui)/var(--leading-ui) var(--font-ui);
+}
+
+.folder-editor label small {
+  margin-inline-start: var(--space-2);
+  color: var(--fg-faint);
+}
+
+.folder-editor textarea {
+  min-height: 130px;
+  padding-block: var(--space-2);
+  resize: vertical;
+}
+
+.folder-editor-actions {
+  gap: var(--space-2);
+}
+
+#folder-editor-status:empty {
+  display: none;
 }
 
 .composer-file-import {

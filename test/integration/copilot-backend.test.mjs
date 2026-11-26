@@ -39,7 +39,7 @@ async function waitFor(read) {
 }
 async function start() { bridge = await createBridge({ port: 0, env }); await bridge.start(); return bridge.refreshState(); }
 function hostFor(hole) {
-  const host = new DirectRabbitholeHost({ hole, provider: createProvider(settings()), store: new HttpStore(settings()) });
+  const host = new DirectRabbitholeHost({ hole, provider: createProvider(settings(), { holeId: hole.folderId ? hole.hole_id : undefined }), store: new HttpStore(settings()) });
   hosts.push(host); return host;
 }
 async function ask(host, id, parent, question, attachments) {
@@ -56,7 +56,10 @@ try {
   assert.equal(open.models.find((model) => model.id === 'vision').images, true);
   assert.ok(open.models.find((model) => model.id === 'vision').reasoning.options.includes('max'));
   assert.deepEqual(open.models.find((model) => model.id === 'auto').reasoning.options, ['default']);
-  const hole = createPendingHoleFromQuestion('root context');
+  const canvasStore = new HttpStore(settings());
+  const folder = await canvasStore.createFolder({ name: 'Research', instructions: 'Use examples.\n' });
+  const hole = createPendingHoleFromQuestion('root context', { folderId: folder.folderId });
+  await canvasStore.saveHole(hole);
   const host = hostFor(hole);
   host.startRootAnswer();
   await waitFor(() => host.state.nodes.get(hole.root_id)?.markdown?.includes('# Copilot'));
@@ -121,6 +124,8 @@ try {
   assert.equal(restarted.extensions.backend_conversation.scopeId, source.scopeId);
   assert.match(JSON.stringify((await calls()).find((call) => call.prompt?.includes('after restart')).inherited), /first child/);
   const sessions = (await calls()).filter((call) => ['session.create', 'session.resume'].includes(call.method));
+  assert.equal(sessions.find((call) => call.method === 'session.create').body.workingDirectory, folder.directory);
+  assert.equal(sessions.find((call) => call.method === 'session.resume' && call.sessionID === stoppedSession).body.workingDirectory, folder.directory);
   for (const { body } of sessions) {
     assert.equal(body.model, 'vision'); assert.equal(body.reasoningEffort, 'max');
     assert.equal(body.enableConfigDiscovery, false); assert.equal(body.enableSkills, false); assert.equal(body.enableFileHooks, false);

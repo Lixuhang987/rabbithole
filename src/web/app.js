@@ -23,6 +23,7 @@ import {
 import { currentCanvasRuntime, loadCanvasRuntime, warmCanvasRuntime } from "./canvas-runtime-loader.js";
 import { wireComposerFileImport } from "./ingest/composer-file-import.js";
 import { mountWebShell } from "./shell/shell.js";
+import { openFolderEditor } from "./shell/folder-editor.js";
 import {
   autoGrowTextarea,
   formatRelativeDate,
@@ -38,7 +39,6 @@ const GITHUB_REPO_API_URL = "https://api.github.com/repos/shlokkhemani/rabbithol
 const GITHUB_STARS_CACHE_KEY = "rh-github-stars-v1";
 const GITHUB_STARS_CACHE_TTL = 6 * 60 * 60 * 1000;
 const NEW_FOLDER_OPTION = "new";
-const FOLDER_OPTION_PREFIX = "folder:";
 
 let store = null;
 let composerFileImport = null;
@@ -59,8 +59,11 @@ let workspaceWarmScheduled = false;
 let projectMenuPopover = null;
 let githubStarsPromise = null;
 let composerPath = "";
+let composerSubmitting = false;
 let lastHoleCount = 0;
 let railSummaries = null;
+/** @type {import("../core/contracts/store.js").FolderSummary[]} */
+let railFolders = [];
 let toastNotice = null;
 let initialBridgePairing = false;
 consumeInitialBridgePairing();
@@ -125,6 +128,7 @@ function syncLibrary() {
         await disposeCurrentHole();
         store = null;
         railSummaries = [];
+        railFolders = [];
         await renderRail({ refresh: false });
         showBlankCanvas();
       }
@@ -137,9 +141,10 @@ function syncLibrary() {
     }
     if (currentHost || currentUi) await disposeCurrentHole();
     store = null;
-    const summaries = await next.listHoles();
+    const [summaries, folders] = await Promise.all([next.listHoles(), next.listFolders()]);
     store = next;
     railSummaries = summaries;
+    railFolders = folders;
     lastHoleCount = summaries.length;
     const initial = await chooseInitialHole(Promise.resolve(summaries));
     await renderRail({ refresh: false });
@@ -246,6 +251,14 @@ function initAppChrome() {
   document.getElementById("blank-start-setup")?.addEventListener("click", (event) => openModelSetup({ trigger: /** @type {HTMLElement} */ (event.currentTarget) }));
   syncGenerationSetupUi();
   rail?.addEventListener("click", async (event) => {
+    const folderAction = /** @type {HTMLElement | null} */ (closestEl(event.target, ".rail-new-folder, .rail-folder-edit, .rail-folder-add"));
+    if (folderAction) {
+      event.preventDefault();
+      const folderId = folderAction.closest(".rail-folder")?.getAttribute("data-folder-id") || null;
+      if (folderAction.matches(".rail-folder-add")) requestNewRabbithole({ folderId, trigger: folderAction });
+      else await editLibraryFolder(folderAction, folderId);
+      return;
+    }
     const row = closestEl(event.target, ".rail-row");
     if (!row) return;
     const id = row.dataset.hole;
@@ -427,19 +440,18 @@ function initComposer() {
   document.getElementById("composer-path-ask").addEventListener("click", () => selectComposerPath("ask"));
   document.getElementById("composer-path-paste").addEventListener("click", () => selectComposerPath("paste"));
   document.getElementById("composer-path-url").addEventListener("click", () => selectComposerPath("url"));
+  document.getElementById("composer-path-portable").addEventListener("click", () => selectComposerPath("portable"));
 }
 
-function resetComposerFolder() {
+function resetComposerFolder(folderId = null) {
   const folderSelect = /** @type {HTMLSelectElement} */ (document.getElementById("composer-folder"));
   const folderInput = /** @type {HTMLInputElement} */ (document.getElementById("composer-folder-name"));
-  const names = [...new Set((railSummaries || []).map((summary) => summary.folderName).filter(Boolean))];
-  names.sort((first, second) => first.localeCompare(second));
   folderSelect.replaceChildren(
     new Option("No folder", ""),
-    ...names.map((name) => new Option(name, `${FOLDER_OPTION_PREFIX}${name}`)),
+    ...railFolders.map(({ folderId, name }) => new Option(name, folderId)),
     new Option("New folder…", NEW_FOLDER_OPTION),
   );
-  folderSelect.value = "";
+  folderSelect.value = railFolders.some((folder) => folder.folderId === folderId) ? folderId : "";
   folderInput.value = "";
   folderInput.hidden = true;
 }
@@ -448,13 +460,13 @@ function initGlobalDrops() {
   const viewport = document.getElementById("viewport");
 }
 
-/** @param {{source?: string, value?: string, trigger?: HTMLElement | null}} [options] */
-function requestNewRabbithole({ source = "button", value = "", trigger } = {}) {
-  if (!store || !getGenerationSetupStatus().ready) {
+/** @param {{source?: string, value?: string, folderId?: string | null, trigger?: HTMLElement | null}} [options] */
+function requestNewRabbithole({ source = "button", value = "", folderId = null, trigger } = {}) {
+  if (!store) {
     openModelSetup({ trigger });
     return;
   }
-  openComposer({ source, value, trigger });
+  openComposer({ source, value, folderId, trigger });
 }
 
 /** @param {{trigger?: HTMLElement | null, status?: string, onReady?: Function | null}} [options] */
@@ -482,29 +494,25 @@ async function beginBridgePairingSetup() {
 
 function syncGenerationSetupUi() {
   const setup = getGenerationSetupStatus();
-  const ready = !!store && setup.ready;
+  const paired = !!store;
   const blankNew = document.getElementById("blank-start-new");
   const blankNewWrap = document.getElementById("blank-start-new-wrap");
   const setupButton = document.getElementById("blank-start-setup");
   const status = document.getElementById("blank-start-status");
   if (blankNew) {
-    if (ready) blankNew.removeAttribute("aria-describedby");
+    if (paired) blankNew.removeAttribute("aria-describedby");
     else blankNew.setAttribute("aria-describedby", "blank-start-status");
   }
-  if (blankNewWrap) blankNewWrap.toggleAttribute("data-setup-required", !ready);
+  if (blankNewWrap) blankNewWrap.toggleAttribute("data-setup-required", !paired);
   if (setupButton) setupButton.textContent = !store ? "Connect local bridge" : setup.ready ? "Model settings" : "Set up AI";
   if (status) {
-    status.textContent = !store ? "Connect the local bridge to open your documents." : "Set up AI before starting a Rabbithole.";
-    status.hidden = ready;
+    status.textContent = "Connect the local bridge to open your documents.";
+    status.hidden = paired;
   }
 }
 
-/** @param {{source?: string, value?: string, trigger?: HTMLElement | null}} [options] */
-function openComposer({ source = "button", value = "", trigger } = {}) {
-  if (!store || !getGenerationSetupStatus().ready) {
-    openModelSetup({ trigger });
-    return;
-  }
+/** @param {{source?: string, value?: string, folderId?: string | null, trigger?: HTMLElement | null}} [options] */
+function openComposer({ source = "button", value = "", folderId = null, trigger } = {}) {
   const modal = document.getElementById("composer-modal");
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
   const card = document.getElementById("composer-card");
@@ -512,7 +520,7 @@ function openComposer({ source = "button", value = "", trigger } = {}) {
   composerDialog?.close("programmatic", { restoreFocus: false });
   composerPath = "";
   setIngestStatus("");
-  resetComposerFolder();
+  resetComposerFolder(folderId);
   card.removeAttribute("data-path");
   document.getElementById("composer-start").hidden = false;
   document.getElementById("composer-entry").hidden = true;
@@ -536,6 +544,7 @@ function finishClosingComposer() {
   modal.classList.remove("dragging");
   composerFileImport.clear();
   /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input")).value = "";
+  /** @type {HTMLInputElement} */ (document.getElementById("composer-portable-file")).value = "";
   composerDialog = null;
   if (!currentHoleId && lastHoleCount === 0) {
     document.getElementById("blank-start").hidden = false;
@@ -562,25 +571,32 @@ function selectComposerPath(path, { value = "" } = {}) {
       placeholder: "https://…",
       primary: "Open in Rabbithole",
     },
+    portable: {
+      title: "Import a Rabbithole",
+      copy: "Choose a .rabbithole file or an HTML snapshot.",
+      primary: "Import",
+    },
   }[path];
   if (!config) return;
   composerPath = path;
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
+  const portableFile = /** @type {HTMLInputElement} */ (document.getElementById("composer-portable-file"));
   document.getElementById("composer-start").hidden = true;
   document.getElementById("composer-entry").hidden = false;
   document.getElementById("composer-card").dataset.path = path;
   composerFileImport.show(path === "paste");
+  input.hidden = path === "portable";
+  portableFile.hidden = path !== "portable";
   document.getElementById("composer-entry-title").textContent = config.title;
   document.getElementById("composer-entry-copy").textContent = config.copy;
-  input.placeholder = config.placeholder;
+  input.placeholder = config.placeholder || "";
   input.spellcheck = path !== "url";
   input.value = value;
   document.getElementById("composer-primary").textContent = config.primary;
-  document.getElementById("composer-primary").title = path === "paste"
-    ? "Create (Ctrl/⌘+Enter)"
-    : "Submit (Enter) · New line (Shift+Enter)";
+  document.getElementById("composer-primary").title = path === "portable" ? ""
+    : path === "paste" ? "Create (Ctrl/⌘+Enter)" : "Submit (Enter) · New line (Shift+Enter)";
   autoGrowTextarea(input, composerInputMaxHeight());
-  input.focus({ preventScroll: true });
+  (path === "portable" ? portableFile : input).focus({ preventScroll: true });
 }
 
 function showComposerStart() {
@@ -591,35 +607,80 @@ function showComposerStart() {
   document.getElementById("composer-entry").hidden = true;
   document.getElementById("composer-start").hidden = false;
   /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input")).value = "";
+  /** @type {HTMLInputElement} */ (document.getElementById("composer-portable-file")).value = "";
   document.getElementById("composer-card").focus({ preventScroll: true });
 }
 
 async function runComposer() {
-  if (composerPath === "paste" && composerFileImport.blocked()) return;
+  const path = composerPath;
+  const documentStore = store;
+  if (!path || !documentStore || composerSubmitting || (path === "paste" && composerFileImport.blocked())) return;
   const input = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-input"));
+  const portableFile = /** @type {HTMLInputElement} */ (document.getElementById("composer-portable-file")).files?.[0];
   const folderSelect = /** @type {HTMLSelectElement} */ (document.getElementById("composer-folder"));
   const folderInput = /** @type {HTMLInputElement} */ (document.getElementById("composer-folder-name"));
+  const primary = /** @type {HTMLButtonElement} */ (document.getElementById("composer-primary"));
   const newFolder = folderSelect.value === NEW_FOLDER_OPTION;
-  const folderName = (newFolder ? folderInput.value.trim() : folderSelect.value.slice(FOLDER_OPTION_PREFIX.length)) || null;
-  if (newFolder && !folderName) {
+  const name = folderInput.value.trim();
+  const text = input.value;
+  const value = text.trim();
+  if (newFolder && !name) {
     setIngestStatus("Enter a folder name or select No folder.", "error");
     folderInput.focus();
     return;
   }
-  const value = input.value.trim();
-  if (composerPath === "url") return createFromUrl(value, folderName);
-  if (composerPath === "ask") return createFromAsk(value, folderName);
-  if (composerPath === "paste") return createFromComposerDocument(input.value, { folderName });
+  if (path === "portable" ? !portableFile : !value) {
+    setIngestStatus({
+      ask: "Ask a question first.", url: "Enter a URL first.", paste: "Paste a document first.", portable: "Choose a Rabbithole file.",
+    }[path], "error");
+    return;
+  }
+  if (path === "ask" && !getGenerationSetupStatus().ready) {
+    const dialog = composerDialog;
+    await openModelSetup({ trigger: primary, status: "Choose a model to ask a question.", onReady: () => {
+      if (dialog === composerDialog) void runComposer();
+    } });
+    return;
+  }
+
+  primary.disabled = composerSubmitting = true;
+  try {
+    let folderId = folderSelect.value || null;
+    if (newFolder) {
+      const folder = await documentStore.createFolder({ name, instructions: "" });
+      if (documentStore !== store) return;
+      await rememberFolder(folder);
+      folderId = folder.folderId;
+      resetComposerFolder(folderId);
+    }
+    if (path === "url") return await createFromUrl(value, folderId);
+    if (path === "ask") return await createFromAsk(value, folderId);
+    if (path === "paste") return await createFromComposerDocument(text, { folderId });
+    return await createFromPortable(portableFile, folderId);
+  } catch (error) {
+    setIngestStatus(error?.message || "Could not create the Rabbithole.", "error");
+  } finally {
+    primary.disabled = composerSubmitting = false;
+  }
 }
 
-async function createFromComposerDocument(markdown, { folderName = null } = {}) {
+async function createFromPortable(file, folderId) {
+  const documentStore = store;
+  setIngestStatus("Importing Rabbithole...", "busy");
+  const { importRabbitholeFile, importSnapshotFile } = await loadWorkspaceRuntime();
+  const importFile = /\.html?$/i.test(file.name) ? importSnapshotFile : importRabbitholeFile;
+  const result = await importFile(documentStore, file, { folderId });
+  await startHole(await documentStore.loadHole(result.hole_id), { sourceStore: documentStore });
+}
+
+async function createFromComposerDocument(markdown, { folderId = null } = {}) {
   const documentStore = store;
   if (!String(markdown || "").trim()) {
     setIngestStatus("Paste a document first.", "error");
     return;
   }
   try {
-    const hole = (await loadWorkspaceRuntime()).createHoleFromMarkdown({ markdown, folderName });
+    const hole = (await loadWorkspaceRuntime()).createHoleFromMarkdown({ markdown, folderId });
     await documentStore.saveHole(hole);
     setIngestStatus("");
     await startHole(await documentStore.loadHole(hole.hole_id) || hole, { sourceStore: documentStore });
@@ -628,17 +689,17 @@ async function createFromComposerDocument(markdown, { folderName = null } = {}) 
   }
 }
 
-async function createFromAsk(question, folderName) {
+async function createFromAsk(question, folderId) {
   const documentStore = store;
   if (!question) {
     setIngestStatus("Ask a question first.", "error");
     return;
   }
-  const action = () => createFromAsk(question, folderName);
+  const action = () => createFromAsk(question, folderId);
 
   try {
     setIngestStatus("Starting Rabbithole...", "busy");
-    const hole = (await loadWorkspaceRuntime()).createPendingHoleFromQuestion(question, { folderName });
+    const hole = (await loadWorkspaceRuntime()).createPendingHoleFromQuestion(question, { folderId });
     await documentStore.saveHole(hole);
     setIngestStatus("Opening Rabbithole...", "busy");
     await startHole(await documentStore.loadHole(hole.hole_id) || hole, { sourceStore: documentStore, startGeneration: true });
@@ -654,7 +715,7 @@ async function createFromAsk(question, folderName) {
   }
 }
 
-async function createFromUrl(rawUrl, folderName) {
+async function createFromUrl(rawUrl, folderId) {
   const documentStore = store;
   if (!rawUrl) {
     setIngestStatus("Enter a URL first.", "error");
@@ -667,7 +728,7 @@ async function createFromUrl(rawUrl, folderName) {
       rawUrl,
       store: documentStore,
       title: "",
-      folderName,
+      folderId,
       proxyBaseUrl: settings.fetch_proxy_url || "",
       onProgress: (progress) => {
         if (progress.phase === "fetch") setIngestStatus(`Fetching URL via ${progress.via}...`, "busy");
@@ -828,9 +889,10 @@ async function renderRail({ refresh = true, firstHoleId = null } = {}) {
   if (refresh || !railSummaries) {
     const documentStore = store;
     if (!documentStore) return;
-    const summaries = await documentStore.listHoles();
+    const [summaries, folders] = await Promise.all([documentStore.listHoles(), documentStore.listFolders()]);
     if (documentStore !== store) return;
     railSummaries = summaries;
+    railFolders = folders;
   }
   const summaries = firstHoleId
     ? [...railSummaries].sort((a, b) => Number(b.hole_id === firstHoleId) - Number(a.hole_id === firstHoleId))
@@ -841,24 +903,29 @@ async function renderRail({ refresh = true, firstHoleId = null } = {}) {
   if (!inner || !list) {
     inner = document.createElement("div"); inner.className = "rail-inner";
     list = document.createElement("div"); list.className = "rail-list"; list.id = "rail-list";
-    inner.appendChild(list); rail.replaceChildren(inner);
+    const create = document.createElement("button");
+    create.className = "rail-new-folder";
+    create.type = "button";
+    create.innerHTML = `${iconSvg("plus")}New folder`;
+    inner.append(create, list); rail.replaceChildren(inner);
   }
+  /** @type {HTMLElement} */ (inner.querySelector(".rail-new-folder")).hidden = !store;
   const rows = new Map(Array.from(/** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll(".rail-row")), (row) => [row.dataset.hole, row]));
-  const folders = new Map(Array.from(/** @type {NodeListOf<HTMLDetailsElement>} */ (list.querySelectorAll(":scope > .rail-folder")), (folder) => [folder.dataset.folderName, folder]));
-  const folderRows = new Map();
+  const folders = new Map(Array.from(/** @type {NodeListOf<HTMLDetailsElement>} */ (list.querySelectorAll(":scope > .rail-folder")), (folder) => [folder.dataset.folderId, folder]));
+  const folderRows = new Map(railFolders.map(({ folderId }) => [folderId, []]));
   const unfiled = [];
   for (const summary of summaries) {
     const row = rows.get(summary.hole_id) || createRailRow(summary.hole_id);
     patchRailRow(row, summary);
-    if (!summary.folderName) {
-      unfiled.push(row);
-      continue;
-    }
-    if (!folderRows.has(summary.folderName)) folderRows.set(summary.folderName, []);
-    folderRows.get(summary.folderName).push(row);
+    (folderRows.get(summary.folderId) || unfiled).push(row);
   }
-  const groups = Array.from(folderRows, ([name, entries]) => {
-    const folder = folders.get(name) || createRailFolder(name);
+  const groups = railFolders.map(({ folderId, name }) => {
+    const folder = folders.get(folderId) || createRailFolder(folderId);
+    const label = /** @type {HTMLElement} */ (folder.querySelector(".rail-folder-name"));
+    if (label.textContent !== name) label.textContent = label.title = name;
+    patchFolderAction(folder, ".rail-folder-edit", `Edit folder ${name}`);
+    patchFolderAction(folder, ".rail-folder-add", `New Rabbithole in ${name}`);
+    const entries = folderRows.get(folderId);
     if (entries.some((row) => row.dataset.hole === firstHoleId)) folder.open = true;
     reconcileChildren(folder.querySelector(".rail-folder-rows"), entries);
     return folder;
@@ -874,21 +941,51 @@ async function renderRail({ refresh = true, firstHoleId = null } = {}) {
   applyRailState();
 }
 
-function createRailFolder(name) {
+function createRailFolder(folderId) {
   const folder = document.createElement("details");
   folder.className = "rail-folder";
-  folder.dataset.folderName = name;
+  folder.dataset.folderId = folderId;
   folder.open = true;
   const summary = document.createElement("summary");
   const label = document.createElement("span");
-  label.textContent = name;
-  label.title = name;
-  summary.innerHTML = iconSvg("chevron");
-  summary.append(label);
+  label.className = "rail-folder-name";
+  const toggle = document.createElement("span");
+  toggle.className = "rail-folder-toggle";
+  toggle.innerHTML = iconSvg("chevron");
+  summary.append(toggle, label, createRailIconButton("rail-folder-edit", "", "rename"), createRailIconButton("rail-folder-add", "", "plus"));
   const rows = document.createElement("div");
   rows.className = "rail-folder-rows";
   folder.append(summary, rows);
   return folder;
+}
+
+function patchFolderAction(folder, selector, label) {
+  const button = folder.querySelector(selector);
+  if (button.getAttribute("aria-label") !== label) {
+    button.setAttribute("aria-label", label);
+    button.title = label;
+  }
+}
+
+async function editLibraryFolder(trigger, folderId) {
+  const documentStore = store;
+  if (!documentStore) return;
+  try {
+    const folder = folderId ? await documentStore.loadFolder(folderId) : undefined;
+    if (documentStore !== store || !document.getElementById("folder-editor-modal").hidden) return;
+    openFolderEditor({ trigger, folder, save: async (input) => {
+      const saved = folderId ? await documentStore.saveFolder(folderId, input) : await documentStore.createFolder(input);
+      if (documentStore === store) await rememberFolder(saved);
+    } });
+  } catch (error) {
+    showToast({ message: error?.message || "Could not open the folder." });
+  }
+}
+
+async function rememberFolder({ folderId, name }) {
+  railFolders = [...railFolders.filter((folder) => folder.folderId !== folderId), { folderId, name }]
+    .sort((a, b) => a.name.localeCompare(b.name) || a.folderId.localeCompare(b.folderId));
+  await renderRail({ refresh: false });
 }
 
 function createRailIconButton(className, label, iconName) {
@@ -1019,7 +1116,7 @@ function providerForSettings(settings) {
   const runtime = loadedWorkspaceRuntime;
   if (!runtime) return null;
   if (!settings.token || !settings.model) return null;
-  return runtime.createProvider(settings);
+  return runtime.createProvider(settings, { holeId: currentHoleId });
 }
 
 function providerRequiredErrorForSettings(_settings) {

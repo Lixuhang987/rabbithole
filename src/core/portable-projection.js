@@ -1,6 +1,6 @@
 import { validateAssetName } from "./assets.js";
 import { withoutLocalConversations } from "./conversation.js";
-import { validatePersistedHole } from "./schema.js";
+import { NEWER_SCHEMA_MESSAGE, ROOT_HOLE_SCHEMA_VERSION, validatePersistedHole } from "./schema.js";
 
 /** @typedef {import("./contracts/artifact.js").PersistedHole} PersistedHole */
 /** @typedef {import("./contracts/artifact.js").PortableArtifact} PortableArtifact */
@@ -19,7 +19,7 @@ export function createPortableProjection(hole, assets) {
   return {
     format: RABBITHOLE_FILE_FORMAT,
     format_version: RABBITHOLE_FILE_FORMAT_VERSION,
-    hole: withoutGenerationDiagnostics(withoutLocalConversations(hole)),
+    hole: { ...portableHole(hole), schema_version: ROOT_HOLE_SCHEMA_VERSION },
     assets,
   };
 }
@@ -41,8 +41,17 @@ export function validatePortableProjection(raw) {
   }
   validatePortableAssets(parsed.assets);
   const projection = /** @type {PortableArtifact} */ (/** @type {unknown} */ (parsed));
-  const hole = withoutGenerationDiagnostics(withoutLocalConversations(projection.hole));
+  if (Number(projection.hole.schema_version) > ROOT_HOLE_SCHEMA_VERSION) throw new Error(NEWER_SCHEMA_MESSAGE);
+  const hole = portableHole(projection.hole);
   return hole === projection.hole ? projection : { ...projection, hole };
+}
+
+/** @param {PersistedHole} hole */
+function portableHole(hole) {
+  const cleaned = withoutGenerationDiagnostics(withoutLocalConversations(hole));
+  if (!Object.hasOwn(cleaned, "folderId") && !Object.hasOwn(cleaned, "folderName")) return cleaned;
+  const { folderId, folderName, ...portable } = /** @type {PersistedHole & {folderName?: string}} */ (cleaned);
+  return portable;
 }
 
 /** @param {unknown} assets */

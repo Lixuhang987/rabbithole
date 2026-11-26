@@ -7,7 +7,7 @@ import { makeNode, projectNode } from "./node.js";
 /** @typedef {import("../contracts/engine.js").HoleNode} HoleNode */
 
 /** @param {Parameters<import("../contracts/engine.js").createHoleState>[0]} [input] @param {{ cloneExtensions?: boolean, canonicalNodes?: boolean }} [options] @returns {HoleState} */
-export function createHoleState({ hole_id, title, folderName = null, root_id, created_at = null, view_state = null, nodes = [] } = {}, { cloneExtensions = true, canonicalNodes = false } = {}) {
+export function createHoleState({ hole_id, title, folderId = null, root_id, created_at = null, view_state = null, nodes = [] } = {}, { cloneExtensions = true, canonicalNodes = false } = {}) {
   const entries = /** @type {Iterable<[string, HoleNode]>} */ (nodes instanceof Map
     ? nodes
     : (nodes || []).map((node) => [node.id, node]));
@@ -29,7 +29,7 @@ export function createHoleState({ hole_id, title, folderName = null, root_id, cr
   return {
     hole_id: hole_id || "",
     title: title || "Untitled",
-    folderName,
+    folderId,
     root_id: root_id || null,
     created_at,
     view_state,
@@ -45,7 +45,7 @@ export function holeStateToHole(state) {
   return {
     hole_id: state.hole_id,
     title: state.title,
-    folderName: state.folderName,
+    folderId: state.folderId,
     root_id: state.root_id,
     created_at: state.created_at,
     view_state: state.view_state,

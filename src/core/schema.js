@@ -2,11 +2,13 @@ import { normalizeBackendConversation } from "./conversation.js";
 import { validateLegacyAskOrigin } from "./hole/ask.js";
 import { normalizeViewState } from "./hole/bookmark.js";
 import { projectNode } from "./hole/node.js";
+import { isFolderId } from "./store.js";
 
 /** @typedef {import("./contracts/artifact.js").PersistedHole} PersistedHole */
 /** @typedef {import("./contracts/artifact.js").PersistedNode} PersistedNode */
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const ROOT_HOLE_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 export const NEWER_SCHEMA_MESSAGE = "This Rabbithole was saved by a newer version of Rabbithole — update to open it.";
 
 /** @template T @param {T} value @returns {T} */
@@ -19,10 +21,10 @@ export function toPersistedHole(hole, { updatedAt = new Date().toISOString(), cl
   const nodes = Array.isArray(hole?.nodes) ? hole.nodes : [];
   /** @type {PersistedHole} */
   const persisted = {
-    schema_version: CURRENT_SCHEMA_VERSION,
+    schema_version: hole?.folderId == null ? ROOT_HOLE_SCHEMA_VERSION : CURRENT_SCHEMA_VERSION,
     hole_id: String(hole?.hole_id ?? ""),
     title: String(hole?.title ?? ""),
-    folderName: hole?.folderName ?? null,
+    folderId: hole?.folderId ?? null,
     root_id: String(hole?.root_id ?? ""),
     created_at: hole?.created_at ?? null,
     updated_at: updatedAt,
@@ -54,10 +56,14 @@ export function parsePersistedHole(raw, { clone = true } = {}) {
 /** @param {any} hole @returns {hole is PersistedHole} */
 export function validatePersistedHole(hole) {
   if (!hole || typeof hole !== "object" || Array.isArray(hole)) throw new Error("Persisted Rabbithole must be an object");
-  if (hole.schema_version !== CURRENT_SCHEMA_VERSION) throw new Error(`Persisted Rabbithole must have schema_version ${CURRENT_SCHEMA_VERSION}`);
+  if (hole.schema_version !== ROOT_HOLE_SCHEMA_VERSION && hole.schema_version !== CURRENT_SCHEMA_VERSION) {
+    throw new Error("Persisted Rabbithole must have a supported schema_version.");
+  }
   if (typeof hole.hole_id !== "string" || !hole.hole_id) throw new Error("Persisted Rabbithole hole_id must be a non-empty string");
   if (typeof hole.title !== "string") throw new Error("Persisted Rabbithole title must be a string");
-  if (hole.folderName != null && typeof hole.folderName !== "string") throw new Error("Persisted Rabbithole folderName must be a string or null");
+  if (hole.schema_version === CURRENT_SCHEMA_VERSION ? !isFolderId(hole.folderId) : hole.folderId != null) {
+    throw new Error("Invalid folder id in persisted Rabbithole.");
+  }
   if (typeof hole.root_id !== "string" || !hole.root_id) throw new Error("Persisted Rabbithole root_id must be a non-empty string");
   if (!Array.isArray(hole.nodes)) throw new Error("Persisted Rabbithole nodes must be an array");
   for (const node of hole.nodes) validatePersistedNode(node);

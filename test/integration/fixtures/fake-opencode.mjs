@@ -40,7 +40,7 @@ const server = http.createServer(async (req, res) => {
     streams.add(res); res.once('close', () => streams.delete(res)); return;
   }
   if (parts[0] !== 'session') return reply({}, 404);
-  await record({ method: req.method, route: url.pathname, body });
+  await record({ method: req.method, route: url.pathname, directory: url.searchParams.get('directory'), body });
   if (parts.length === 1 && req.method === 'POST') {
     const id = `ses_${randomUUID().replaceAll('-', '')}`;
     history[id] = { id, turns: [], permission: body.permission };

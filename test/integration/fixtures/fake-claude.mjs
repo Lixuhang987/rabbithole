@@ -46,7 +46,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   const prompt = parts.find((part) => part.type === 'text').text;
   const inherited = parentId ? JSON.parse(fs.readFileSync(history(parentId), 'utf8')) : [];
   const instructions = fs.readFileSync(option('--system-prompt-file'), 'utf8');
-  log({ args, sessionId, parentId, parts, inherited, servers, instructions });
+  log({ args, cwd: process.cwd(), sessionId, parentId, parts, inherited, servers, instructions });
   if (process.env.FAKE_CLAUDE_PROVIDER_REQUESTS === '1') {
     const response = await fetch(`${process.env.ANTHROPIC_BASE_URL}/v1/messages?beta=true`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Claude-Code-Session-Id': sessionId,

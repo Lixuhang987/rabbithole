@@ -175,7 +175,7 @@ export class CopilotBackend {
     } catch (error) { turn.reject(error); }
   }
 
-  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
+  async generate({ model, modelImages = false, input, cwd = this.cwd, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
     if (signal?.aborted) throw abortError(signal);
     await this.ensureStarted();
     const scopeId = await copilotHistoryScope(this.env);
@@ -187,7 +187,7 @@ export class CopilotBackend {
     const selection = this.models.get(model);
     if (!selection) throw new BridgeError("Unknown Copilot model.", "model_unknown", 400);
     const rpc = this.rpc;
-    const config = { ...copilotSessionConfig(this.prepared, this.cwd, instructions + egoBrowserInstructions(this.prepared.ego), modelImages),
+    const config = { ...copilotSessionConfig(this.prepared, cwd, instructions + egoBrowserInstructions(this.prepared.ego), modelImages),
       model: selection.model, ...(reasoningEffort && reasoningEffort !== "default" ? { reasoningEffort } : {}) };
     let sessionId;
     let completed = false;

@@ -22,6 +22,8 @@ export async function handleStoreRequest(req, res, url, store, sendJson) {
   res.setHeader("Cache-Control", "no-store");
 
   if (req.method === "GET") {
+    if (kind === "folders" && parts.length === 1) return sendJson(res, 200, await store.folders.list());
+    if (kind === "folders" && parts.length === 2) return sendJson(res, 200, await store.folders.load(id));
     if (kind === "holes" && parts.length === 1) return sendJson(res, 200, await store.listHoles());
     if (kind === "holes" && parts.length === 2) return sendJson(res, 200, await store.loadHole(id));
     if (kind === "holes" && action === "assets" && parts.length === 3) return sendJson(res, 200, await store.listAssets(id));
@@ -43,6 +45,11 @@ export async function handleStoreRequest(req, res, url, store, sendJson) {
     }
     if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers["content-type"] || ""))) {
       throw new BridgeError("Content-Type must be application/json.", "unsupported_media_type", 415);
+    }
+    if (kind === "folders" && parts.length <= 2) {
+      const body = await parseRequestBody(req);
+      if (parts.length === 1) return sendJson(res, 201, await store.folders.create(body));
+      return sendJson(res, 200, await store.folders.save(id, body));
     }
     const body = await parseRequestBody(req, { maxBytes: Infinity });
     if (kind === "holes" && parts.length === 2) {

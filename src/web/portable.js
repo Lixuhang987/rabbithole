@@ -63,12 +63,12 @@ export async function importSnapshotFile(store, fileOrText, options = {}) {
   return persistPortableImport(store, parsed, options);
 }
 
-async function persistPortableImport(store, parsed, { mintHoleId = null } = {}) {
+async function persistPortableImport(store, parsed, { mintHoleId = null, folderId = null } = {}) {
   const imported = parsePersistedHole(parsed.hole);
   for (const node of imported.nodes) node.markdown = normalizeBlockIds(node.markdown).markdown;
   removeCredentialShapedKeys(imported);
   const assets = await decodeAssets(parsed.assets);
-  let hole = imported;
+  let hole = { ...imported, folderId };
   let collision = false;
   if (mintHoleId) {
     hole = { ...hole, hole_id: await freshHoleId(store, mintHoleId) };

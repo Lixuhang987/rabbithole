@@ -4,22 +4,25 @@ import { ProviderError, normalizeProviderError } from './errors.js';
 import { addressSpaceHint } from './network.js';
 import { adaptTextGeneration } from './generation-events.js';
 
-export function createProvider(settings) {
+/** @param {any} settings @param {{holeId?: string}} [context] */
+export function createProvider(settings, { holeId } = {}) {
   return new BridgeProvider({ backend: settings.backend, model: settings.model, reasoning: settings.reasoning,
-    baseUrl: settings.base_url, token: settings.token });
+    baseUrl: settings.base_url, token: settings.token, holeId });
 }
 export class BridgeProvider {
-  /** @param {{backend?: string, model?: string, reasoning?: string, baseUrl?: string, token?: string}} [options] */
-  constructor({ backend = 'codex', model, reasoning = '', baseUrl, token } = {}) {
+  /** @param {{backend?: string, model?: string, reasoning?: string, baseUrl?: string, token?: string, holeId?: string}} [options] */
+  constructor({ backend = 'codex', model, reasoning = '', baseUrl, token, holeId } = {}) {
     this.backend = backend;
     this.model = model;
     this.reasoning = reasoning;
     this.baseUrl = String(baseUrl || '').replace(/\/+$/, '');
     this.token = token || '';
+    this.holeId = holeId;
   }
   async *generate(input, signal, sourceSession = undefined, resumeSession = undefined) {
     yield* streamBridgeEvents({ url: `${this.baseUrl}/bridge/generate`, token: this.token, signal,
       body: { backend: this.backend, model: this.model, reasoning: this.reasoning,
+        ...(this.holeId ? { holeId: this.holeId } : {}),
         ...(sourceSession ? { sourceSession } : {}), ...(resumeSession ? { resumeSession } : {}), input } });
   }
   /** @param {{question?: string, nodeId?:string}} [context] @param {AbortSignal} [signal] */

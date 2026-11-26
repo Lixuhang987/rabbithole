@@ -48,7 +48,7 @@ export class DirectRabbitholeHost extends DirectHostGeneration {
     return this.savingChain;
   }}
 
-export function createHoleFromMarkdown({ title = "", markdown = "", baseUrl = null, folderName = null } = {}) {
+export function createHoleFromMarkdown({ title = "", markdown = "", baseUrl = null, folderId = null } = {}) {
   const now = new Date().toISOString();
   const holeId = createWhimsicalHoleId();
   const rootId = randomId("root");
@@ -56,7 +56,7 @@ export function createHoleFromMarkdown({ title = "", markdown = "", baseUrl = nu
   return {
     hole_id: holeId,
     title: inferredTitle,
-    folderName,
+    folderId,
     root_id: rootId,
     created_at: now,
     view_state: null,
@@ -77,10 +77,10 @@ export function createHoleFromMarkdown({ title = "", markdown = "", baseUrl = nu
   };
 }
 
-export function createPendingHoleFromQuestion(question, { folderName = null } = {}) {
+export function createPendingHoleFromQuestion(question, { folderId = null } = {}) {
   const normalized = String(question || "").trim();
   const title = truncate(normalized, 80) || "Untitled";
-  const hole = createHoleFromMarkdown({ title, markdown: "", folderName });
+  const hole = createHoleFromMarkdown({ title, markdown: "", folderId });
   const root = hole.nodes[0];
   root.status = "pending";
   const result = reduceHoleEvent(createHoleState(/** @type {any} */ (hole)), {

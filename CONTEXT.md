@@ -4,6 +4,14 @@ Rabbithole organizes documents and questions into a branching reading canvas.
 
 ## Language
 
+**Canvas folder**:
+A named library entity that groups canvases under one local working directory.
+_Avoid_: Folder label
+
+**Folder instructions**:
+Reader-authored guidance available to backends in a canvas folder's working
+directory.
+
 **Article node**:
 A document on the reading canvas, used as the source of a selection Ask or a
 whole-article follow-up, or produced as the answer to an Ask.

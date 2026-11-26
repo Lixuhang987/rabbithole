@@ -38,7 +38,7 @@ async function waitFor(read) {
 }
 async function start() { bridge = await createBridge({ port: 0, env }); await bridge.start(); return bridge.refreshState(); }
 function hostFor(hole) {
-  const host = new DirectRabbitholeHost({ hole, provider: createProvider(settings()), store: new HttpStore(settings()) });
+  const host = new DirectRabbitholeHost({ hole, provider: createProvider(settings(), { holeId: hole.folderId ? hole.hole_id : undefined }), store: new HttpStore(settings()) });
   hosts.push(host); return host;
 }
 async function ask(host, id, parent, question, attachments) {
@@ -55,7 +55,10 @@ try {
   assert.equal(open.models.find((model) => model.id === 'test/vision').images, true);
   assert.ok(open.models.find((model) => model.id === 'test/vision').reasoning.options.includes('max'));
   assert.deepEqual(open.models.find((model) => model.id === 'test/text').reasoning.options, ['default']);
-  const hole = createPendingHoleFromQuestion('root context');
+  const canvasStore = new HttpStore(settings());
+  const folder = await canvasStore.createFolder({ name: 'Research', instructions: 'Use examples.\n' });
+  const hole = createPendingHoleFromQuestion('root context', { folderId: folder.folderId });
+  await canvasStore.saveHole(hole);
   const host = hostFor(hole);
   host.startRootAnswer();
   await waitFor(() => host.state.nodes.get(hole.root_id)?.markdown?.includes('# OpenCode'));
@@ -116,6 +119,11 @@ try {
   const stopCalls = await calls();
   const sentContinuation = stopCalls.findIndex((call) => call.sessionID === stoppedSession && call.prompt === '继续');
   const interrupted = stopCalls.findIndex((call) => call.route?.endsWith(`/${stoppedSession}/abort`));
+  const directory = (route) => stopCalls.find((call) => call.route === route)?.directory;
+  assert.equal(directory('/session'), folder.directory);
+  assert.equal(directory(`/session/${source.sessionId}/fork`), folder.directory);
+  assert.equal(stopCalls[interrupted]?.directory, folder.directory);
+  assert.equal(directory(`/session/${stoppedSession}/message`), folder.directory);
   assert.ok(interrupted >= 0 && sentContinuation > interrupted);
   await ask(host, 'after-stop', root.id, 'after cancellation');
   await host.flushSave();

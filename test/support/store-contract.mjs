@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CURRENT_SCHEMA_VERSION, NEWER_SCHEMA_MESSAGE } from "../../src/core/schema.js";
+import { CURRENT_SCHEMA_VERSION, NEWER_SCHEMA_MESSAGE, ROOT_HOLE_SCHEMA_VERSION } from "../../src/core/schema.js";
 
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9, 9, 9]);
 const PNG_BYTES_2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 8, 8, 8, 8]);
@@ -49,26 +49,31 @@ async function assertBytes(actual, expected, message) {
 async function runHoleContract(store, hooks) {
   await store.saveHole(hole());
   const loaded = await store.loadHole("contract-hole");
-  assert.equal(loaded.schema_version, CURRENT_SCHEMA_VERSION);
+  assert.equal(loaded.schema_version, ROOT_HOLE_SCHEMA_VERSION);
   assert.equal(loaded.hole_id, "contract-hole");
-  assert.equal(loaded.folderName, null);
+  assert.equal(loaded.folderId, null);
   assert.equal(loaded.nodes.length, 1);
   assert.deepEqual(loaded.nodes[0].extensions, node().extensions, "extension bag should survive save/load structurally");
 
   const raw = await hooks.readRawHole("contract-hole");
-  assert.equal(raw.schema_version, CURRENT_SCHEMA_VERSION, "saveHole should stamp schema_version");
+  assert.equal(raw.schema_version, ROOT_HOLE_SCHEMA_VERSION, "saveHole should stamp schema_version");
   assert.deepEqual(raw.nodes[0].extensions, node().extensions, "raw persisted record should carry the extension bag");
 
-  delete raw.folderName;
+  delete raw.folderId;
+  raw.folderName = "A retired folder label";
   await hooks.writeRawHole("contract-hole", raw);
   assert.equal((await store.loadHole("contract-hole")).hole_id, "contract-hole");
   const listed = await store.listHoles();
-  assert(listed.some((entry) => entry.hole_id === "contract-hole" && entry.node_count === 1 && entry.folderName === null));
+  assert(listed.some((entry) => entry.hole_id === "contract-hole" && entry.node_count === 1 && entry.folderId === null));
 
-  await store.saveHole({ ...loaded, folderName: "研究/笔记" });
-  assert.equal((await store.loadHole("contract-hole")).folderName, "研究/笔记");
-  assert.equal((await store.listHoles()).find((entry) => entry.hole_id === "contract-hole").folderName, "研究/笔记");
-  await assert.rejects(() => store.saveHole({ ...loaded, folderName: {} }), /folderName/);
+  const { folderId } = await hooks.createFolder();
+  await store.saveHole({ ...loaded, schema_version: CURRENT_SCHEMA_VERSION, folderId });
+  const grouped = await store.loadHole("contract-hole");
+  assert.equal(grouped.folderId, folderId);
+  assert.equal(grouped.schema_version, CURRENT_SCHEMA_VERSION);
+  assert.equal((await store.listHoles()).find((entry) => entry.hole_id === "contract-hole").folderId, folderId);
+  await assert.rejects(() => store.saveHole({ ...loaded, folderId: {} }), /folder id/i);
+  await assert.rejects(() => store.saveHole({ ...loaded, schema_version: CURRENT_SCHEMA_VERSION, folderId: undefined }), /folder id/i);
 
   await store.saveHole(hole({ hole_id: "order-b" }), { updatedAt: "2026-01-02T00:00:00.000Z" });
   await store.saveHole(hole({ hole_id: "order-a" }), { updatedAt: "2026-01-02T00:00:00.000Z" });
@@ -82,7 +87,7 @@ async function runHoleContract(store, hooks) {
 }
 
 async function runNewerSchemaRefusalContract(store, hooks) {
-  const future = { ...hole({ hole_id: "future-hole" }), schema_version: 3, updated_at: "2026-01-01T00:00:00.000Z" };
+  const future = { ...hole({ hole_id: "future-hole" }), schema_version: CURRENT_SCHEMA_VERSION + 1, updated_at: "2026-01-01T00:00:00.000Z" };
   await assert.rejects(() => store.saveHole(future), (error) => error instanceof Error && error.message === NEWER_SCHEMA_MESSAGE);
   assert.equal(await store.loadHole("future-hole"), null, "rejected saves must not create a replacement record");
   await hooks.writeRawHole("future-hole", future);

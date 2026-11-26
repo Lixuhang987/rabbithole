@@ -210,11 +210,13 @@ export async function createBridge({
         reservation = reserveSession(generation.resumeSession);
         await reservation.ready;
       }
+      const cwd = generation.holeId ? await store.workspaceForHole(generation.holeId) : undefined;
       controller.signal.throwIfAborted();
       const result = await backend.generate({
         model: generation.model,
         modelImages: modelEntry.images === true,
         input: generation.input,
+        cwd,
         articlePrefix: generation.articlePrefix,
         instructions: GENERATION_SYSTEM_PROMPT_V1,
         sourceSession: generation.sourceSession,

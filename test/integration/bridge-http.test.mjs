@@ -62,7 +62,7 @@ async function waitFor(predicate) {
   while (Date.now() < deadline) { const result = await predicate(); if (result) return result; await new Promise((resolve) => setTimeout(resolve, 10)); }
   throw new Error('Timed out waiting for native generation');
 }
-function hostFor(hole, provider = createProvider(settings())) {
+function hostFor(hole, provider = createProvider(settings(), { holeId: hole.folderId ? hole.hole_id : undefined })) {
   const host = new DirectRabbitholeHost({ hole, provider, store: new HttpStore(settings()) });
   hosts.push(host); return host;
 }
@@ -115,12 +115,37 @@ try {
   const noImages = await generate({ kind: 'ask', question: 'Read this', attachments: [{ kind: 'image', data_url: image }] }, { model: 'gpt-second' });
   assert.equal(noImages.error.code, 'model_no_images');
 
-  const hole = createPendingHoleFromQuestion('SEARCH root context');
-  const host = hostFor(hole, createProvider(settings()));
+  const canvasStore = new HttpStore(settings());
+  const folder = await canvasStore.createFolder({ name: 'Research / Questions', instructions: 'Always give examples.\n' });
+  assert.equal(await fs.realpath(folder.directory), folder.directory);
+  assert.equal(await fs.readFile(path.join(folder.directory, 'AGENTS.md'), 'utf8'), 'Always give examples.\n');
+  assert.equal(await fs.readFile(path.join(folder.directory, 'CLAUDE.md'), 'utf8'), 'Always give examples.\n');
+  const renamed = await canvasStore.saveFolder(folder.folderId, { name: 'Research', instructions: 'Use diagrams.\n' });
+  assert.equal(renamed.directory, folder.directory);
+  assert.equal(await fs.readFile(path.join(folder.directory, 'CLAUDE.md'), 'utf8'), 'Use diagrams.\n');
+  const agentsFile = path.join(folder.directory, 'AGENTS.md');
+  const claudeFile = path.join(folder.directory, 'CLAUDE.md');
+  await fs.writeFile(agentsFile, 'An external edit made before renaming.\n');
+  const unrelatedFile = path.join(tmp, 'unrelated-instructions.md');
+  await fs.writeFile(unrelatedFile, 'Leave this file alone.');
+  await fs.unlink(claudeFile);
+  await fs.symlink(unrelatedFile, claudeFile);
+  const nameOnly = await canvasStore.saveFolder(folder.folderId, { name: 'Research notes' });
+  assert.equal(nameOnly.instructions, 'An external edit made before renaming.\n');
+  assert.equal(await fs.readFile(agentsFile, 'utf8'), nameOnly.instructions);
+  assert.equal(await fs.readFile(claudeFile, 'utf8'), nameOnly.instructions);
+  assert.equal(await fs.readFile(unrelatedFile, 'utf8'), 'Leave this file alone.');
+  await fs.writeFile(agentsFile, 'Edited outside the browser.\n');
+  const hole = createPendingHoleFromQuestion('SEARCH root context', { folderId: folder.folderId });
+  await canvasStore.saveHole(hole);
+  const host = hostFor(hole);
   const progress = []; host.onEvent = (event) => progress.push(event);
   host.startRootAnswer();
   const article = await waitFor(() => host.state.nodes.get(hole.root_id)?.status === 'answered' && host.state.nodes.get(hole.root_id));
   const source = article.extensions.backend_conversation;
+  assert.equal(await fs.readFile(claudeFile, 'utf8'), 'Edited outside the browser.\n');
+  assert.equal((await calls()).filter((call) => call.method === 'thread/start').at(-1).params.cwd, folder.directory);
+  assert.equal((await turns()).at(-1).cwd, folder.directory);
   assert.equal(source.backend, 'codex');
   assert.ok(source.sessionId && source.scopeId);
   assert.match(article.markdown, /https:\/\/example.com\/search-result/);
@@ -136,6 +161,7 @@ try {
 
   const child = await ask(host, 'child', article.id, 'SEARCH branch', { selected_text: 'selected text', lens: 'example', instruction: 'Keep it concrete' });
   const childSession = child.extensions.backend_conversation;
+  assert.equal((await calls()).filter((call) => call.method === 'thread/fork').at(-1).params.cwd, folder.directory);
   assert.notEqual(childSession.sessionId, source.sessionId);
   let turn = (await turns()).at(-1);
   assert.match(JSON.stringify(turn.inheritedHistory), /SEARCH root context/);

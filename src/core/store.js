@@ -57,6 +57,11 @@ export function assertSafeHoleId(holeId) {
   return id;
 }
 
+/** @param {unknown} value @returns {value is string} */
+export function isFolderId(value) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+}
+
 /** @param {unknown} ingestId */
 export function assertSafeIngestId(ingestId) {
   const id = String(ingestId ?? "");
@@ -69,12 +74,12 @@ export function createIngestId(mintId = shortId) {
   return `ingest-${mintId()}`;
 }
 
-/** @param {{ hole_id?: unknown, title?: unknown, folderName?: string | null, updated_at?: unknown, nodes?: unknown[] }} hole */
+/** @param {{ hole_id?: unknown, title?: unknown, folderId?: string | null, updated_at?: unknown, nodes?: unknown[] }} hole */
 export function holeSummary(hole) {
   return {
     hole_id: String(hole.hole_id ?? ""),
     title: String(hole.title ?? ""),
-    folderName: hole.folderName ?? null,
+    folderId: hole.folderId ?? null,
     updated_at: hole.updated_at ?? null,
     node_count: Array.isArray(hole.nodes) ? hole.nodes.length : 0,
   };

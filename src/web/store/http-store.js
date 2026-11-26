@@ -1,6 +1,6 @@
 import { getAssetContentType, validateAssetName } from "../../core/assets.js";
 import { parsePersistedHole } from "../../core/schema.js";
-import { assertSafeHoleId, assertSafeIngestId } from "../../core/store.js";
+import { assertSafeHoleId, assertSafeIngestId, isFolderId } from "../../core/store.js";
 import { bridgeRootUrl } from "../provider/bridge-catalog.js";
 import { addressSpaceHint } from "../provider/network.js";
 
@@ -34,7 +34,19 @@ export class HttpStore {
   holePath(holeId) { return `/holes/${assertSafeHoleId(holeId)}`; }
   assetPath(holeId, name) { return `${this.holePath(holeId)}/assets/${validateAssetName(name)}`; }
   stagingPath(ingestId) { return `/staging/${assertSafeIngestId(ingestId)}`; }
+  folderPath(folderId) {
+    if (!isFolderId(folderId)) throw new Error("Invalid folder id.");
+    return `/folders/${folderId}`;
+  }
 
+  /** @returns {Promise<import("../../core/contracts/store.js").FolderSummary[]>} */
+  async listFolders() { return this.request("/folders"); }
+  /** @returns {Promise<import("../../core/contracts/store.js").FolderDetails>} */
+  async loadFolder(folderId) { return this.request(this.folderPath(folderId)); }
+  /** @param {import("../../core/contracts/store.js").FolderInput} input @returns {Promise<import("../../core/contracts/store.js").FolderDetails>} */
+  async createFolder(input) { return this.request("/folders", { body: input }); }
+  /** @param {string} folderId @param {import("../../core/contracts/store.js").FolderInput} input @returns {Promise<import("../../core/contracts/store.js").FolderDetails>} */
+  async saveFolder(folderId, input) { return this.request(this.folderPath(folderId), { body: input }); }
   async listHoles() { return this.request("/holes"); }
   async loadHole(holeId) {
     const hole = await this.request(this.holePath(holeId));

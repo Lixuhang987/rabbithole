@@ -26,12 +26,14 @@ export function mountWebShell() {
             <${BUTTON_TAG} class="composer-path" id="composer-path-ask" type="button" data-path="ask"><span class="composer-path-icon" aria-hidden="true">${iconSvg("question")}</span><span class="composer-path-copy"><strong>Ask a question</strong><small>Begin with something you want to understand.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
             <${BUTTON_TAG} class="composer-path" id="composer-path-paste" type="button" data-path="paste"><span class="composer-path-icon" aria-hidden="true">${iconSvg("paste")}</span><span class="composer-path-copy"><strong>Paste text or Markdown</strong><small>Start from your clipboard or a local file.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
             <${BUTTON_TAG} class="composer-path" id="composer-path-url" type="button" data-path="url"><span class="composer-path-icon" aria-hidden="true">${iconSvg("link")}</span><span class="composer-path-copy"><strong>Open a link</strong><small>Start from an article, paper, or webpage.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
+            <${BUTTON_TAG} class="composer-path" id="composer-path-portable" type="button" data-path="portable"><span class="composer-path-icon" aria-hidden="true">${iconSvg("package")}</span><span class="composer-path-copy"><strong>Import a Rabbithole</strong><small>Open a .rabbithole file or an HTML snapshot.</small></span><span class="composer-path-arrow" aria-hidden="true">→</span></button>
           </div>
         </section>
         <section id="composer-entry" class="composer-entry" hidden>
           <${BUTTON_TAG} id="composer-back" class="composer-back" type="button"><span aria-hidden="true">←</span> All options</button>
           <header class="composer-entry-head"><h2 id="composer-entry-title"></h2><p id="composer-entry-copy"></p></header>
           <textarea id="composer-input" rows="1" aria-labelledby="composer-entry-title" autocomplete="off" spellcheck="true"></textarea>
+          <input id="composer-portable-file" type="file" aria-label="Rabbithole file" accept=".rabbithole,.html,.htm" hidden>
           <div id="composer-file-import" class="composer-file-import" hidden>
             <${BUTTON_TAG} id="composer-pick-file" class="provider-retry" type="button">Import PDF or Word</button>
             <input id="composer-local-file" type="file" aria-label="Local document file" accept=".pdf,.docx" hidden>
@@ -52,8 +54,26 @@ export function mountWebShell() {
         </div>
       </div>
     </div>
+    <div id="folder-editor-modal" class="composer-modal" hidden>
+      <form id="folder-editor" class="composer-card folder-editor" tabindex="-1">
+        <header class="composer-entry-head"><h2 id="folder-editor-title"></h2></header>
+        <label for="folder-editor-name">Folder name</label>
+        <input id="folder-editor-name" name="name" type="text" autocomplete="off" required>
+        <label for="folder-editor-instructions">Folder instructions <small>AGENTS.md</small></label>
+        <textarea id="folder-editor-instructions" name="instructions" rows="7" spellcheck="true"></textarea>
+        <div id="folder-editor-location" class="folder-editor-location" hidden>
+          <label for="folder-editor-directory">Working directory</label>
+          <input id="folder-editor-directory" type="text" readonly>
+        </div>
+        <p id="folder-editor-status" class="ingest-status" role="status"></p>
+        <div class="composer-entry-actions folder-editor-actions">
+          <${BUTTON_TAG} id="folder-editor-cancel" class="provider-retry" type="button">Cancel</button>
+          <${BUTTON_TAG} id="folder-editor-save" class="web-primary" type="submit"></button>
+        </div>
+      </form>
+    </div>
     <div id="blank-start" class="blank-start" hidden>
-      <span id="blank-start-new-wrap" class="blank-start-new-wrap">${buttonMarkup({ bare: true, id: "blank-start-new", className: "blank-start-new", label: "New Rabbithole", kbdHint: "N", svgIconHtml: iconSvg("plus") })}<span id="blank-start-status" class="blank-start-tooltip" role="tooltip">Set up AI before starting a Rabbithole.</span></span>
+      <span id="blank-start-new-wrap" class="blank-start-new-wrap">${buttonMarkup({ bare: true, id: "blank-start-new", className: "blank-start-new", label: "New Rabbithole", kbdHint: "N", svgIconHtml: iconSvg("plus") })}<span id="blank-start-status" class="blank-start-tooltip" role="tooltip">Connect the local bridge to open your documents.</span></span>
       ${buttonMarkup({ bare: true, id: "blank-start-setup", className: "blank-start-setup", label: "Set up AI" })}
     </div>
     <nav id="project-menu" class="project-menu popover-surface" role="menu" aria-label="Rabbithole project" hidden>

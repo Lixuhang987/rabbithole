@@ -151,7 +151,7 @@ test("local files open editable drafts after automatically writing their images 
     assert.equal(await editor.inputValue(), "");
 
     await page.getByLabel("Folder", { exact: true }).selectOption({ label: "New folder…" });
-    await page.getByLabel("Folder name", { exact: true }).fill("Local references");
+    await page.getByRole("textbox", { name: "Folder name", exact: true }).fill("Local references");
     await pick("manual.docx", office({
       "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="bin" ContentType="image/png"/></Types>',
       "_rels/.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rMain" Type="${relNamespace}/officeDocument" Target="/word/document2.xml"/></Relationships>`,
@@ -175,7 +175,8 @@ test("local files open editable drafts after automatically writing their images 
     await page.waitForFunction((src) => [...document.images].some((img) => img.getAttribute("src") === src && img.naturalWidth > 0), source);
     const portable = await page.evaluate(() => window.__rabbitholeTest.exportPortable());
     assert.deepEqual(portable.assets, {});
-    assert.equal(portable.hole.folderName, "Local references");
+    assert.ok((await page.evaluate(() => window.__rabbitholeTest.readStoredHole())).folderId);
+    assert.equal(portable.hole.folderId, undefined);
     assert.ok(portable.hole.nodes[0].markdown.includes(source));
     await assert.rejects(page.evaluate(() => window.__rabbitholeTest.exportSnapshot()), /Cannot export frozen HTML with local/);
     await page.getByRole("button", { name: "Expand document", exact: true }).first().click();

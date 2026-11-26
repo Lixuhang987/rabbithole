@@ -32,6 +32,17 @@ Generation goes through a local bridge to a configured coding-agent backend.
 Direct model endpoints and MCP-driven answering are outside the product's
 intended usage.
 
+Readers can create empty folders and edit their names and shared instructions.
+A folder's **+** action opens the standard new-canvas composer with that folder
+selected. Each folder has a local working directory used by generation in its
+canvases. Readers can edit the instructions in the app or in the directory's
+`AGENTS.md`. Rabbithole synchronizes the corresponding instruction files, and
+each backend applies its own discovery and reload behavior.
+
+Canvases without a folder appear at the library root. Exported canvases are
+portable across libraries. On import, readers can pick a local folder or keep
+the default of the library root.
+
 Readers can give generation original files as input without importing them as
 articles. A backend that cannot use the attached files must report that rather
 than generate without them.

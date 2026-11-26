@@ -130,10 +130,10 @@ export class OpenCodeBackend {
     }
   }
 
-  /** @param {string} route @param {{method?: string, body?: any, signal?: AbortSignal}} [options] */
-  async fetch(route, { method = "GET", body, signal = undefined } = {}) {
+  /** @param {string} route @param {{method?: string, body?: any, signal?: AbortSignal, cwd?: string}} [options] */
+  async fetch(route, { method = "GET", body, signal = undefined, cwd = this.cwd } = {}) {
     if (!this.url) throw new BridgeError("OpenCode is unavailable.", "turn_failed", 503);
-    const response = await fetch(`${this.url}${route}?directory=${encodeURIComponent(this.cwd)}`, {
+    const response = await fetch(`${this.url}${route}?directory=${encodeURIComponent(cwd)}`, {
       method, signal, headers: { Authorization: `Basic ${Buffer.from(`opencode:${this.password}`).toString("base64")}`,
         ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}),
     });
@@ -145,7 +145,7 @@ export class OpenCodeBackend {
     return response;
   }
 
-  /** @param {string} route @param {{method?: string, body?: any, signal?: AbortSignal, timeoutMs?: number}} [options] */
+  /** @param {string} route @param {{method?: string, body?: any, signal?: AbortSignal, timeoutMs?: number, cwd?: string}} [options] */
   async request(route, { signal = undefined, timeoutMs = 15000, ...options } = {}) {
     const controller = new AbortController();
     const abort = () => controller.abort(abortError(signal));
@@ -174,7 +174,7 @@ export class OpenCodeBackend {
     return models.sort((a, b) => Number(b.id === this.defaultModel) - Number(a.id === this.defaultModel));
   }
 
-  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
+  async generate({ model, modelImages = false, input, cwd = this.cwd, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
     await this.ensureStarted();
     if (signal?.aborted) throw abortError(signal);
     const scopeId = await openCodeHistoryScope(this.env);
@@ -182,13 +182,15 @@ export class OpenCodeBackend {
     if (history && (history.backend !== "opencode" || history.scopeId !== scopeId)) {
       throw new BridgeError("The article belongs to another OpenCode history store or backend.", "conversation_unavailable", 409);
     }
+    /** @param {string} route @param {Parameters<OpenCodeBackend["request"]>[1]} options */
+    const request = (route, options) => this.request(route, { ...options, cwd });
     const cancellation = new AbortController();
     this.turns.add(cancellation);
     let sessionID;
     let abortRequest;
     let completed = false;
     const abortNative = () => {
-      if (sessionID && !abortRequest) abortRequest = this.request(`/session/${sessionID}/abort`, { method: "POST" }).catch(() => {});
+      if (sessionID && !abortRequest) abortRequest = request(`/session/${sessionID}/abort`, { method: "POST" }).catch(() => {});
       return abortRequest;
     };
     const abort = () => {
@@ -216,8 +218,8 @@ export class OpenCodeBackend {
       if (delta) { text += delta; onDelta(delta); }
     };
     try {
-      const existing = history ? await this.request(`/session/${history.sessionId}`, { signal: cancellation.signal }) : null;
-      const session = resumeSession ? existing : await this.request(sourceSession ? `/session/${sourceSession.sessionId}/fork` : "/session", {
+      const existing = history ? await request(`/session/${history.sessionId}`, { signal: cancellation.signal }) : null;
+      const session = resumeSession ? existing : await request(sourceSession ? `/session/${sourceSession.sessionId}/fork` : "/session", {
         method: "POST", body: sourceSession ? {} : { title: "Rabbithole", permission }, signal: cancellation.signal,
       });
       if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session?.id || "") || session.id === sourceSession?.sessionId
@@ -227,11 +229,11 @@ export class OpenCodeBackend {
       sessionID = session.id;
       const reference = { backend: "opencode", sessionId: sessionID, scopeId };
       // Forks lack inherited permissions, and resumed sessions use the current model's permissions.
-      if (history) await this.request(`/session/${sessionID}`, { method: "PATCH", body: { permission }, signal: cancellation.signal });
+      if (history) await request(`/session/${sessionID}`, { method: "PATCH", body: { permission }, signal: cancellation.signal });
       if (cancellation.signal.aborted) { abort(); throw abortError(cancellation.signal); }
       const subscriptionTimer = setTimeout(() => events.abort(new BridgeError("OpenCode event subscription timed out.", "turn_failed", 504)), 15000);
       let response;
-      try { response = await this.fetch("/event", { signal: events.signal }); }
+      try { response = await this.fetch("/event", { cwd, signal: events.signal }); }
       finally { clearTimeout(subscriptionTimer); }
       stream = consumeEvents(response, (event) => {
         const value = event.properties || {};
@@ -261,7 +263,7 @@ export class OpenCodeBackend {
       const documentListGuidance = this.prepared.permission[HAIKU_DOCUMENT_LIST_TOOL] === "allow"
         ? `\n\n知识库的文档列表工具在 OpenCode 中的完整名称是 \`${HAIKU_DOCUMENT_LIST_TOOL}\`。`
         : "";
-      const result = await this.request(`/session/${sessionID}/message`, { method: "POST", timeoutMs: 0, signal: cancellation.signal,
+      const result = await request(`/session/${sessionID}/message`, { method: "POST", timeoutMs: 0, signal: cancellation.signal,
         body: { agent: "rabbithole", model: { providerID: model.slice(0, separator), modelID: model.slice(separator + 1) },
           ...(reasoningEffort && (reasoningEffort !== DEFAULT_VARIANT || this.variants.get(model)?.includes(DEFAULT_VARIANT)) ? { variant: reasoningEffort } : {}),
           system: `${instructions}\n\n${LOCAL_FILE_GUIDANCE}${documentListGuidance}${egoBrowserInstructions(this.prepared.ego)}`,

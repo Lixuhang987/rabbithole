@@ -81,7 +81,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/e2e/reducer-browser-parity.test.mjs` — reducer browser parity capability contracts.
 - `test/e2e/selection-popover.test.mjs` — selection popover capability contracts.
 - `test/e2e/ui-primitives-browsers.test.mjs` — ui primitives browsers capability contracts.
-- `test/e2e/web-app-folders.test.mjs` — folder selection on canvas creation, single-level library grouping and persistence through generation and reload.
+- `test/e2e/web-app-folders.test.mjs` — folder creation and editing, canvas membership through generation and reload, and portable import placement.
 - `test/e2e/web-app-learning.test.mjs` — web app learning capability contracts.
 - `test/e2e/web-app-mobile.test.mjs` — Mobile canvas navigation, selection, reader layout, and Chromium/WebKit parity.
 - `test/e2e/web-app-setup.test.mjs` — backend selection, pairing, model/reasoning settings, connection recovery and unified article requests.

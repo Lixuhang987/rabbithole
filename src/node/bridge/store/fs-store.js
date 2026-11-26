@@ -2,9 +2,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { MAX_ASSET_BYTES, validateAssetName } from "../../../core/assets.js";
-import { CURRENT_SCHEMA_VERSION, parsePersistedHole, toPersistedHole } from "../../../core/schema.js";
+import { CURRENT_SCHEMA_VERSION, ROOT_HOLE_SCHEMA_VERSION, parsePersistedHole, toPersistedHole } from "../../../core/schema.js";
 import { assertSafeHoleId, assertSafeIngestId, createIngestId, holeSummary } from "../../../core/store.js";
 import { errorCode } from "../../shared/errno.js";
+import { BridgeError } from "../errors.js";
+import { FolderStore } from "./folders.js";
 
 async function entries(directory) {
   try { return await fs.readdir(directory, { withFileTypes: true }); }
@@ -25,6 +27,7 @@ export class FsStore {
   constructor({ directory }) {
     this.documents = path.join(directory, "documents");
     this.staging = path.join(directory, "staging");
+    this.folders = new FolderStore(directory);
   }
 
   holeDirectory(holeId) { return path.join(this.documents, assertSafeHoleId(holeId)); }
@@ -44,12 +47,19 @@ export class FsStore {
 
   async saveHole(hole, options = {}) {
     const directory = this.holeDirectory(hole?.hole_id);
-    if (hole?.schema_version !== undefined && hole.schema_version !== CURRENT_SCHEMA_VERSION) parsePersistedHole(hole);
+    if (hole?.schema_version !== undefined) parsePersistedHole(hole);
     const persisted = toPersistedHole(hole, options);
+    if (persisted.folderId) await this.folders.require(persisted.folderId);
     await fs.mkdir(directory, { recursive: true });
     const temporary = path.join(directory, `hole-${randomUUID()}.tmp`);
     await fs.writeFile(temporary, JSON.stringify(persisted));
     await fs.rename(temporary, path.join(directory, "hole.json"));
+  }
+
+  async workspaceForHole(holeId) {
+    const hole = await this.loadHole(holeId);
+    if (!hole) throw new BridgeError("That Rabbithole no longer exists.", "hole_missing", 404);
+    return hole.folderId ? (await this.folders.load(hole.folderId)).directory : undefined;
   }
 
   async deleteHole(holeId) { await fs.rm(this.holeDirectory(holeId), { recursive: true, force: true }); }

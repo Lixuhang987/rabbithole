@@ -1,4 +1,4 @@
-import type { PersistedHole } from "./artifact.js";
+import type { PersistedHole, SchemaVersion } from "./artifact.js";
 
 /**
  * Storage port implemented by the bridge's `FsStore` and browser's `HttpStore`.
@@ -11,10 +11,20 @@ import type { PersistedHole } from "./artifact.js";
 export interface HoleSummary {
   hole_id: string;
   title: string;
-  folderName: string | null;
+  folderId: string | null;
   updated_at: string | null;
   node_count: number;
 }
+
+export interface FolderDetails {
+  folderId: string;
+  name: string;
+  directory: string;
+  instructions: string;
+}
+
+export type FolderSummary = Pick<FolderDetails, "folderId" | "name">;
+export type FolderInput = Pick<FolderDetails, "name"> & Partial<Pick<FolderDetails, "instructions">>;
 
 export type AssetBytes = Blob | ArrayBuffer | Uint8Array;
 
@@ -27,7 +37,7 @@ export interface SaveHoleOptions {
 
 /** In-memory document accepted for canonicalization by both store backends. */
 export type HoleForPersistence = Omit<PersistedHole, "schema_version" | "updated_at"> & {
-  schema_version?: 2;
+  schema_version?: SchemaVersion;
   updated_at?: string | null;
 };
 
