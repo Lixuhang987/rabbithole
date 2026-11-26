@@ -66,7 +66,11 @@ export class FsStore {
     const hole = await this.loadHole(holeId);
     if (!hole) throw new BridgeError("That Rabbithole no longer exists.", "hole_missing", 404);
     if (folderId !== null) await this.folders.require(folderId);
-    await this.saveHole({ ...hole, folderId });
+    await this.saveHole({
+      ...hole,
+      schema_version: folderId ? CURRENT_SCHEMA_VERSION : ROOT_HOLE_SCHEMA_VERSION,
+      folderId,
+    });
     return this.loadHole(holeId);
   }
 
