@@ -40,7 +40,10 @@ cross backends or be reconstructed when missing; portable exports omit reference
 Ego uses the existing [browser adapter](codex-ego-browser.md), with its explicitly
 selected skill. haiku.rag uses the same [enablement and allowlist](codex-haiku-rag.md)
 through OpenCode's native HTTP MCP client. Creates and forks get the same allowed
-tools. Native web search/fetch are available; shell, editing, general skills and
+tools. Native file reads, file search, and web search/fetch are available. Reads
+can reach any local path readable by the bridge's OS user, including paths outside
+the workspace; use absolute paths to locate them. Tool results go to the selected
+provider even if the answer does not quote them. Native shell, editing, general skills and
 delegation tools remain outside the answering agent. Required MCP integrations
 must connect before generation becomes available.
 

@@ -99,5 +99,5 @@ _No tests in this tier._
 - `test/isolation-live/claude-isolation.test.mjs` — installed Claude CLI's native forks and restricted tool roundtrips without upstream credentials.
 - `test/isolation-live/codex-isolation.test.mjs` — codex isolation capability contracts.
 - `test/isolation-live/copilot-isolation.test.mjs` — installed Copilot streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
-- `test/isolation-live/opencode-isolation.test.mjs` — installed OpenCode streaming, persisted forks and bridge-owned native tool isolation against a loopback model.
+- `test/isolation-live/opencode-isolation.test.mjs` — installed OpenCode streaming, persisted forks, local reads, knowledge-base document listing and native tool isolation against a loopback model.
 

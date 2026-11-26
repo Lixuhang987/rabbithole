@@ -70,7 +70,8 @@ export async function prepareOpenCode(env, directory) {
   const ego = await discoverEgoBrowser(env);
   if (ego) ego.serverName = "rabbithole_ego_browser";
   const haiku = haikuRagMcpConfig(env);
-  const permission = { "*": "deny", websearch: "allow", webfetch: "allow" };
+  const permission = { "*": "deny", read: "allow", glob: "allow", grep: "allow", external_directory: "allow",
+    websearch: "allow", webfetch: "allow" };
   const mcp = { [DOCUMENT_IMAGE_SERVER]: { type: "local", enabled: true, command: documentImageCommand(env) } };
   if (ego) {
     mcp[ego.serverName] = { type: "local", enabled: true,

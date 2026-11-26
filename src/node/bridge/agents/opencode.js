@@ -14,6 +14,8 @@ import { DOCUMENT_IMAGE_SERVER, DOCUMENT_IMAGE_TOOL } from "./document-image-too
 const INSTALL = "npm install -g opencode-ai";
 const LOGIN = "opencode auth login";
 const DEFAULT_VARIANT = "default";
+const HAIKU_DOCUMENT_LIST_TOOL = "rabbithole_haiku_rag_list_documents";
+const LOCAL_FILE_GUIDANCE = "列目录用 `read`；递归找文件时，绝对目录放 `glob.path`，相对模式放 `glob.pattern`。";
 
 function nativeError(error) {
   const name = error?.name;
@@ -256,10 +258,13 @@ export class OpenCodeBackend {
       const separator = model.indexOf("/");
       if (cancellation.signal.aborted) throw abortError(cancellation.signal);
       onSession(reference);
+      const documentListGuidance = this.prepared.permission[HAIKU_DOCUMENT_LIST_TOOL] === "allow"
+        ? `\n\n知识库的文档列表工具在 OpenCode 中的完整名称是 \`${HAIKU_DOCUMENT_LIST_TOOL}\`。`
+        : "";
       const result = await this.request(`/session/${sessionID}/message`, { method: "POST", timeoutMs: 0, signal: cancellation.signal,
         body: { agent: "rabbithole", model: { providerID: model.slice(0, separator), modelID: model.slice(separator + 1) },
           ...(reasoningEffort && (reasoningEffort !== DEFAULT_VARIANT || this.variants.get(model)?.includes(DEFAULT_VARIANT)) ? { variant: reasoningEffort } : {}),
-          system: instructions + egoBrowserInstructions(this.prepared.ego),
+          system: `${instructions}\n\n${LOCAL_FILE_GUIDANCE}${documentListGuidance}${egoBrowserInstructions(this.prepared.ego)}`,
           parts: input.map((part) => part.type === "text" ? { type: "text", text: part.text }
             : { type: "file", mime: part.url.slice(5, part.url.indexOf(";")), url: part.url }) } });
       if (result.info?.error) throw nativeError(result.info.error);

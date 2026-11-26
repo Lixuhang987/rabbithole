@@ -87,6 +87,9 @@ try {
   assert.ok(messages.some((call) => call.body.parts.some((part) => part.type === 'file' && part.url === image)));
   for (const { body } of messages) {
     assert.deepEqual(body.model, { providerID: 'test', modelID: 'vision' }); assert.equal(body.variant, 'max');
+    assert.match(body.system, /列目录用 `read`；递归找文件时，绝对目录放 `glob\.path`，相对模式放 `glob\.pattern`/);
+    assert.match(body.system, /`rabbithole_haiku_rag_list_documents`/);
+    assert.doesNotMatch(body.system, /\blist_documents\b/);
     assert.match(body.system, /EGO_SKILL_BODY/); assert.equal(body.agent, 'rabbithole');
   }
   const errors = []; host.onEvent = (event) => { if (event.type === 'node_error') errors.push(event); };
