@@ -175,11 +175,12 @@ export class CopilotBackend {
     } catch (error) { turn.reject(error); }
   }
 
-  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
     if (signal?.aborted) throw abortError(signal);
     await this.ensureStarted();
     const scopeId = await copilotHistoryScope(this.env);
-    if (sourceSession && (sourceSession.backend !== "copilot" || sourceSession.scopeId !== scopeId)) {
+    const history = resumeSession || sourceSession;
+    if (history && (history.backend !== "copilot" || history.scopeId !== scopeId)) {
       throw new BridgeError("The article belongs to another Copilot history store or backend.", "conversation_unavailable", 409);
     }
     if (!this.models.has(model)) await this.listModels();
@@ -203,13 +204,13 @@ export class CopilotBackend {
     signal?.addEventListener("abort", abort, { once: true });
     try {
       if (signal?.aborted) throw abortError(signal);
-      const session = await rpc.request(sourceSession ? "sessions.fork" : "session.create", sourceSession ? { sessionId: sourceSession.sessionId } : config);
+      const session = resumeSession || await rpc.request(sourceSession ? "sessions.fork" : "session.create", sourceSession ? { sessionId: sourceSession.sessionId } : config);
       if (!sessionIdValid(session.sessionId) || session.sessionId === sourceSession?.sessionId) {
         throw new BridgeError("Copilot did not create an independent session.", "conversation_invalid", 502);
       }
       sessionId = session.sessionId;
       if (signal?.aborted) throw abortError(signal);
-      if (sourceSession) {
+      if (history) {
         const resumed = await rpc.request("session.resume", { ...config, sessionId });
         if (resumed.sessionId !== sessionId) throw new BridgeError("Copilot resumed a different session.", "conversation_invalid", 502);
       }
@@ -220,15 +221,17 @@ export class CopilotBackend {
       if (selection.autoTier) await rpc.request("session.model.switchAutoTier", { sessionId, autoTier: selection.autoTier });
       assertCopilotTools(await rpc.request("session.tools.getCurrentMetadata", { sessionId }), config);
       if (signal?.aborted) throw abortError(signal);
+      const reference = { backend: "copilot", sessionId, scopeId };
+      onSession(reference);
       await rpc.request("session.send", { sessionId, prompt: input.filter((part) => part.type === "text").map((part) => part.text).join("\n\n"),
         attachments: input.filter((part) => part.type === "image").map((part) => ({ type: "blob",
           mimeType: part.url.slice(5, part.url.indexOf(";")), data: part.url.slice(part.url.indexOf(",") + 1) })) });
       await done;
       if (signal?.aborted) throw abortError(signal);
       completed = true;
-      return { text: turn.text, finishReason: "stop", session: { backend: "copilot", sessionId, scopeId },
+      return { text: turn.text, finishReason: "stop", session: reference,
         usage: { ...turn.usage, totalTokens: turn.usage.inputTokens + turn.usage.outputTokens } };
-    } catch (error) { throw nativeError(error, !!sourceSession); }
+    } catch (error) { throw nativeError(error, !!history); }
     finally {
       signal?.removeEventListener("abort", abort);
       if (!completed) await abortNative();

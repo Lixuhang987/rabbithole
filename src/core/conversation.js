@@ -9,6 +9,10 @@ export function normalizeBackendConversation(value) {
   if (!identifier(raw.backend) || !identifier(raw.sessionId) || !identifier(raw.scopeId)) return null;
   return { backend: String(raw.backend), sessionId: String(raw.sessionId), scopeId: String(raw.scopeId) };
 }
+/** @param {BackendConversation | null | undefined} a @param {BackendConversation | null | undefined} b */
+export function sameBackendConversation(a, b) {
+  return !!a && !!b && a.backend === b.backend && a.sessionId === b.sessionId && a.scopeId === b.scopeId;
+}
 /** @param {import("./contracts/artifact.js").PersistedHole} hole */
 export function withoutLocalConversations(hole) {
   if (!Array.isArray(hole.nodes)) return hole;

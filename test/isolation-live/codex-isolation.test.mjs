@@ -306,6 +306,15 @@ try {
   await fs.writeFile(configPath, 'web_search = "live"\n' + providerConfig + isolationFixture + '\n[features]\nstandalone_web_search = true\n');
   appServer = new CodexAppServer({ executable, env, cwd, version: "0.4.0-test" });
   await appServer.ensureStarted();
+  const continued = await appServer.turn({
+    model: "rabbithole-isolation-model", input: [{ type: "text", text: "继续" }], instructions: "Reply directly.",
+    reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {}, resumeSession: child.session,
+  });
+  assert.deepEqual(continued.session, child.session);
+  assert.equal(providerHeaders.at(-1)["thread-id"], child.session.sessionId);
+  assert.equal(providerRequests.at(-1).prompt_cache_key, rootCacheKey);
+  assert.match(JSON.stringify(providerRequests.at(-1).input), /first child/);
+  assert.match(JSON.stringify(providerRequests.at(-1).input), /继续/);
   const descendant = await appServer.turn({
     model: "rabbithole-isolation-model", input: [{ type: "text", text: "FORK-CHECK: descendant." }], instructions: "Reply directly.",
     reasoningEffort: "medium", signal: new AbortController().signal, onDelta() {},

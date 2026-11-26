@@ -1,6 +1,8 @@
 # Generation interruption and retry
 
-Implements the [accepted behavior](../proposals/generation-interruption-retry.md).
+This plan records the initial rollout. The [product behavior](../proposals/generation-interruption-retry.md)
+and [generation protocol](../compatibility.md#generation-protocol) describe the
+later change to resume the incomplete node's own session.
 
 ## Flow and contracts
 

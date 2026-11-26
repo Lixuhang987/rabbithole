@@ -15,14 +15,16 @@ model rewriting.
 Codex, OpenCode, GitHub Copilot CLI, and Claude Code implement native sessions. Creates start
 persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no
-baseline: every Ask creates independently with the full readable body. Only a
-successful current completion binds the resulting session to its answer node.
-Unavailable or cross-backend history fails rather than being reconstructed.
+baseline: every Ask creates independently with the full readable body. An
+incomplete node keeps its own local session reference so Retry can send a new
+turn to the same session. A successful current completion makes the session
+available as a source for new Asks. Unavailable or cross-backend history
+causes an explicit error.
 OpenCode runs as a bridge-owned, authenticated loopback
 `opencode serve` child; its events provide text deltas while the final native
 assistant response establishes completion. Copilot runs as a bridge-owned stdio
 JSON-RPC child. Claude Code runs one non-interactive CLI process per attempt,
-uses native resume-with-fork, and requires an explicit successful result.
+uses native resume and fork, and requires an explicit successful result.
 Each backend retains its own history.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and

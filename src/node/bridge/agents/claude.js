@@ -168,7 +168,7 @@ function userContent(input) {
   });
 }
 
-async function readTurn(cli, sessionId, onDelta, onSearch) {
+async function readTurn(cli, sessionId, onDelta, onSearch, onStarted) {
   let text = "";
   let messageText = "";
   let authenticationFailed = false;
@@ -197,6 +197,7 @@ async function readTurn(cli, sessionId, onDelta, onSearch) {
         throw cli.failure();
       }
       if (packet.session_id !== sessionId) throw new BridgeError("Claude Code returned a different session.", "conversation_invalid", 502);
+      onStarted();
       if (packet.stop_reason === "max_tokens" || typeof packet.result !== "string" || !packet.result.trim()) throw incomplete();
       if (packet.result.startsWith(messageText) && packet.result.length > messageText.length) publish(packet.result.slice(messageText.length));
       for (const id of searches) finishSearch(id);
@@ -207,6 +208,7 @@ async function readTurn(cli, sessionId, onDelta, onSearch) {
     }
     if (packet.session_id !== sessionId || packet.parent_tool_use_id) continue;
     if (packet.type === "stream_event") {
+      onStarted();
       const event = packet.event;
       if (event?.type === "message_start") messageText = "";
       if (event?.delta?.type === "text_delta" && typeof event.delta.text === "string") publish(event.delta.text);
@@ -312,13 +314,15 @@ export class ClaudeBackend {
     return this.scope;
   }
 
-  async generate({ model, modelImages, input, articlePrefix = undefined, instructions, reasoningEffort, sourceSession, signal, onDelta, onSearch }) {
+  async generate({ model, modelImages, input, articlePrefix = undefined, instructions, reasoningEffort, sourceSession, resumeSession = undefined, signal, onDelta, onSearch, onSession = (_session) => {} }) {
     const scopeId = await this.historyScope();
-    if (sourceSession && (sourceSession.backend !== BACKEND || sourceSession.scopeId !== scopeId || !CACHE_ROOT_ID.test(sourceSession.sessionId))) {
+    const history = resumeSession || sourceSession;
+    if (history && (history.backend !== BACKEND || history.scopeId !== scopeId || !CACHE_ROOT_ID.test(history.sessionId))) {
       throw unavailableHistory();
     }
-    const sessionId = randomUUID();
-    const root = sourceSession ? (await this.cacheRoots.get(scopeId, sourceSession.sessionId)) || sourceSession.sessionId
+    const sessionId = resumeSession?.sessionId || randomUUID();
+    const reference = { backend: BACKEND, sessionId, scopeId };
+    const root = history ? (await this.cacheRoots.get(scopeId, history.sessionId)) || history.sessionId
       : articlePrefix ? articleCacheRoot(scopeId, articlePrefix) : undefined;
     const cacheIdentity = root ? { sessionId, root, articlePrefix } : undefined;
     let prepared;
@@ -327,10 +331,12 @@ export class ClaudeBackend {
     }
     const promptFile = path.join(this.cwd, `${sessionId}.prompt`);
     await fs.writeFile(promptFile, instructions + prepared.instructions, { flag: "wx", mode: 0o600 });
-    const args = ["--include-partial-messages", "--model", model, "--session-id", sessionId,
+    const args = ["--include-partial-messages", "--model", model,
+      ...(!resumeSession ? ["--session-id", sessionId] : []),
       "--system-prompt-file", promptFile, "--system-prompt-snapshot", "off", "--allowedTools", [...this.builtinTools, ...prepared.allowed].join(","),
       ...(reasoningEffort === "default" ? [] : ["--effort", reasoningEffort]),
-      ...(sourceSession ? ["--resume", sourceSession.sessionId, "--fork-session"] : [])];
+      ...(history ? ["--resume", history.sessionId] : []),
+      ...(sourceSession ? ["--fork-session"] : [])];
     try {
       return await this.run(args, signal, async (cli, started) => {
         await cli.request({ subtype: "initialize", hooks: {} });
@@ -344,11 +350,16 @@ export class ClaudeBackend {
         const deny = mcpServers.flatMap((server) => server.tools.map((tool) => `mcp__${server.name}__${tool.name}`))
           .filter((name) => !prepared.allowed.includes(name));
         if (deny.length) await cli.request({ subtype: "apply_flag_settings", settings: { permissions: { deny } } });
+        if (root && !resumeSession && !signal?.aborted) await this.cacheRoots.set(scopeId, sessionId, root);
         started();
         cli.send({ type: "user", message: { role: "user", content: userContent(input) }, session_id: "", parent_tool_use_id: null });
-        const result = await readTurn(cli, sessionId, onDelta, onSearch);
-        if (root && !signal?.aborted) await this.cacheRoots.set(scopeId, sessionId, root);
-        return { ...result, session: { backend: BACKEND, sessionId, scopeId } };
+        let announced = false;
+        const result = await readTurn(cli, sessionId, onDelta, onSearch, () => {
+          if (announced) return;
+          announced = true;
+          onSession(reference);
+        });
+        return { ...result, session: reference };
       }, cacheIdentity);
     } finally {
       await fs.rm(promptFile, { force: true });

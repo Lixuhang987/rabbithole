@@ -16,4 +16,7 @@ export const brainFixture = {
   async *authorExplainer(_context, _signal) {
     yield { type: "text", delta: "An explanation." };
   },
+  async *continueAnswer({ nodeId, session }, _signal) {
+    yield { type: "conversation", nodeId, conversation: session };
+  },
 };

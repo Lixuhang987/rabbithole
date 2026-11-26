@@ -1,3 +1,4 @@
+import { normalizeBackendConversation } from "./conversation.js";
 import { validateLegacyAskOrigin } from "./hole/ask.js";
 import { normalizeViewState } from "./hole/bookmark.js";
 import { projectNode } from "./hole/node.js";
@@ -95,7 +96,8 @@ function validatePersistedNode(node) {
   if (generation != null && (typeof generation !== "object" || Array.isArray(generation)
     || !["running", "failed", "stopped"].includes(generation.state)
     || (generation.message != null && typeof generation.message !== "string")
-    || (generation.code != null && typeof generation.code !== "string"))) {
+    || (generation.code != null && typeof generation.code !== "string")
+    || (generation.session !== undefined && !normalizeBackendConversation(generation.session)))) {
     throw new Error(`Persisted node ${node.id} generation state is invalid`);
   }
   return true;

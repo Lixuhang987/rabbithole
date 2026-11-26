@@ -1,4 +1,4 @@
-import { normalizeBackendConversation } from '../../core/conversation.js';
+import { normalizeBackendConversation, sameBackendConversation } from '../../core/conversation.js';
 import { selectedVisualSource } from '../../core/prompts/answering-v1.js';
 import { ProviderError, normalizeProviderError } from './errors.js';
 import { addressSpaceHint } from './network.js';
@@ -17,10 +17,10 @@ export class BridgeProvider {
     this.baseUrl = String(baseUrl || '').replace(/\/+$/, '');
     this.token = token || '';
   }
-  async *generate(input, signal, sourceSession) {
+  async *generate(input, signal, sourceSession = undefined, resumeSession = undefined) {
     yield* streamBridgeEvents({ url: `${this.baseUrl}/bridge/generate`, token: this.token, signal,
       body: { backend: this.backend, model: this.model, reasoning: this.reasoning,
-        ...(sourceSession ? { sourceSession } : {}), input } });
+        ...(sourceSession ? { sourceSession } : {}), ...(resumeSession ? { resumeSession } : {}), input } });
   }
   /** @param {{question?: string, nodeId?:string}} [context] @param {AbortSignal} [signal] */
   async *authorExplainer({ question, nodeId } = {}, signal) {
@@ -36,10 +36,14 @@ export class BridgeProvider {
       ...(context.attachments?.length ? { attachments: context.attachments } : {}) };
     yield* withNode(adaptTextGeneration(this.generate(input, signal, sourceSession)), context.node_id);
   }
+  /** @param {{nodeId: string, session: import('../../core/conversation.js').BackendConversation}} context @param {AbortSignal} signal */
+  async *continueAnswer({ nodeId, session }, signal) {
+    yield* withNode(adaptTextGeneration(this.generate({ kind: 'continue' }, signal, undefined, session)), nodeId);
+  }
 }
 async function* withNode(events, nodeId) {
   for await (const event of events) {
-    if (event.type === 'conversation') {
+    if (event.type === 'conversation' || event.type === 'session') {
       if (nodeId) yield { ...event, nodeId };
     } else yield event;
   }
@@ -61,6 +65,7 @@ export async function* streamBridgeEvents({ url, token = '', body, signal = unde
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
+  let openedSession = null;
   let completion = null;
   function parse(frame) {
     const data = frame.split(/\r?\n/).filter((line) => line.startsWith('data:')).map((line) => line.slice(5).trimStart()).join('\n');
@@ -69,11 +74,17 @@ export async function* streamBridgeEvents({ url, token = '', body, signal = unde
     try { event = JSON.parse(data); } catch { throw new ProviderError('Malformed bridge event.', { code: 'conversation_incomplete' }); }
     if (event.type === 'error') throw new ProviderError(event.message || 'Generation failed.', { code: event.code || 'turn_failed' });
     if (completion) throw new ProviderError('Events arrived after completion.', { code: 'conversation_invalid' });
-    if (event.type === 'completed') {
+    if (event.type === 'session' || event.type === 'completed') {
       const session = normalizeBackendConversation(event.session);
       if (!session || session.backend !== body.backend || (body.sourceSession &&
-        (session.sessionId === body.sourceSession.sessionId || session.scopeId !== body.sourceSession.scopeId))) {
-        throw new ProviderError('Invalid completed session.', { code: 'conversation_invalid' });
+        (session.sessionId === body.sourceSession.sessionId || session.scopeId !== body.sourceSession.scopeId))
+        || (body.resumeSession && !sameBackendConversation(session, body.resumeSession))
+        || (openedSession && !sameBackendConversation(session, openedSession))) {
+        throw new ProviderError('Invalid generation session.', { code: 'conversation_invalid' });
+      }
+      if (event.type === 'session') {
+        openedSession = session;
+        return { type: 'session', conversation: session };
       }
       completion = { type: 'conversation', conversation: session };
       return null;

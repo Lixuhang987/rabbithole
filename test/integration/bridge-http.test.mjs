@@ -192,17 +192,31 @@ try {
   assert.equal(errors.at(-1).code, 'web_search_failed');
   assert.equal(host.state.nodes.get('failed').extensions.backend_conversation, undefined);
   const failedThread = (await turns()).at(-1).threadId;
-  host.handleRetry({ node_id: 'failed' });
-  const retried = await waitFor(() => host.state.nodes.get('failed')?.status === 'answered' && host.state.nodes.get('failed'));
-  assert.notEqual(retried.extensions.backend_conversation.sessionId, failedThread);
-  assert.doesNotMatch(JSON.stringify((await turns()).at(-1).inheritedHistory), /SEARCH FAIL ONCE/);
+  const failedSession = host.state.nodes.get('failed').extensions.generation.session;
+  assert.equal(failedSession?.sessionId, failedThread);
+  await host.flushSave();
+  const retryHost = hostFor(await new HttpStore(settings()).loadHole(hole.hole_id));
+  await retryHost.recoverInterruptedAnswers();
+  const beforeRetry = (await calls()).length;
+  retryHost.handleRetry({ node_id: 'failed' });
+  const retried = await waitFor(() => retryHost.state.nodes.get('failed')?.status === 'answered' && retryHost.state.nodes.get('failed'));
+  assert.deepEqual(retried.extensions.backend_conversation, failedSession);
+  assert.equal(retried.extensions.generation, undefined);
+  const continuation = (await turns()).at(-1);
+  assert.equal(continuation.threadId, failedThread);
+  assert.deepEqual(continuation.input, [{ type: 'text', text: '继续' }]);
+  assert.match(JSON.stringify(continuation.inheritedHistory), /SEARCH FAIL ONCE/);
+  assert.deepEqual((await calls()).slice(beforeRetry)
+    .filter((call) => ['thread/start', 'thread/fork', 'thread/resume'].includes(call.method))
+    .map((call) => [call.method, call.params.threadId]), [['thread/resume', failedThread]]);
+  await retryHost.flushSave();
   const beforeCancel = (await turns()).length;
-  await host.handleBrowserEvent({ type: 'branch_request', node_id: 'cancelled', parent_id: article.id, question: 'SLOW cancelled', position: { x: 0, y: 0 } });
+  await retryHost.handleBrowserEvent({ type: 'branch_request', node_id: 'cancelled', parent_id: article.id, question: 'SLOW cancelled', position: { x: 0, y: 0 } });
   await waitFor(async () => (await turns()).length > beforeCancel);
   const cancelledThread = (await turns()).at(-1).threadId;
-  await host.handleBrowserEvent({ type: 'delete_node', node_id: 'cancelled' });
+  await retryHost.handleBrowserEvent({ type: 'delete_node', node_id: 'cancelled' });
   await waitFor(async () => (await calls()).some((call) => call.method === 'turn/interrupt' && call.params.threadId === cancelledThread));
-  assert.equal(host.state.nodes.has('cancelled'), false);
+  assert.equal(retryHost.state.nodes.has('cancelled'), false);
 
   await generate({ kind: 'ask', question: 'Image question', attachments: [{ kind: 'image', data_url: image }] });
   assert.equal((await turns()).at(-1).input.find((part) => part.type === 'image').url, image);
@@ -224,7 +238,7 @@ try {
   }
   assert.equal(await fs.readFile(path.join(home, '.codex/config.toml'), 'utf8'), originalConfig);
 
-  await host.flushSave();
+  await retryHost.flushSave();
   await bridge?.close(); await startBridge();
   const reloaded = await new HttpStore(settings()).loadHole(hole.hole_id);
   assert.deepEqual(reloaded.nodes.find((node) => node.id === hole.root_id).extensions.backend_conversation, source);

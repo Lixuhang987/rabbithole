@@ -1,4 +1,4 @@
-import { BACKEND_CONVERSATION, normalizeBackendConversation } from "../../core/conversation.js";
+import { BACKEND_CONVERSATION, normalizeBackendConversation, sameBackendConversation } from "../../core/conversation.js";
 import { MAX_ASK_ATTACHMENTS } from "../../core/attachments.js";
 import { validateImageAssetName } from "../../core/assets.js";
 import { isNoteNode } from "../../core/hole/ask.js";
@@ -9,6 +9,7 @@ import { DirectHostBase } from "./direct-host-base.js";
 import {
   blobToDataUrl,
   branchAnsweredFields,
+  continuedMarkdown,
   fallbackTitleForNode,
   generationDocEvents,
   isAuthError,
@@ -59,19 +60,27 @@ export class DirectHostGeneration extends DirectHostBase {
   handleRetry(payload) {
     const node = this.state.nodes.get(String(payload.node_id || ""));
     if (!node || node.status !== "pending" || this.abortByNode.has(node.id)) return { ok: true };
+    const reset = !node.extensions?.generation?.session;
     if (node.id === this.state.root_id && rootQuestionForNode(node)) {
-      this.startRootAnswer({ reset: true });
+      this.startRootAnswer({ reset });
       return { ok: true };
     }
-    this.startAnswer(node.id, { reset: true, withoutAttachment: payload.without_attachment === true });
+    this.startAnswer(node.id, { reset, withoutAttachment: payload.without_attachment === true });
     return { ok: true };
   }
 
   setGenerationState(nodeId, value) {
-    const event = { type: "node_extensions_patch", node_id: nodeId, namespace: "generation", value };
+    const session = this.state.nodes.get(nodeId)?.extensions?.generation?.session;
+    const event = { type: "node_extensions_patch", node_id: nodeId, namespace: "generation", value: { ...(session ? { session } : {}), ...value } };
     this.dispatch(event);
     this.emit(event);
     this.scheduleSave();
+  }
+
+  recordGenerationSession(nodeId, controller, session) {
+    if (!this.isCurrentAttempt(nodeId, controller)) return;
+    const previous = this.state.nodes.get(nodeId)?.extensions?.generation?.session;
+    if (!sameBackendConversation(previous, session)) this.setGenerationState(nodeId, { state: "running", session });
   }
 
   async handleStop(payload) {
@@ -207,9 +216,15 @@ export class DirectHostGeneration extends DirectHostBase {
     const provider = this.provider;
     const run = this.createRun({ ...node, markdown: "" }, node.title || "Untitled");
     const questionMarkdown = rootQuestionMarkdown(question);
-    const generation = provider.authorExplainer({ question, nodeId }, controller.signal);
+    const session = node.extensions?.generation?.session;
+    const previousMarkdown = session ? node.markdown : "";
+    const articleMarkdown = (markdown) => previousMarkdown ? continuedMarkdown(previousMarkdown, markdown) : questionMarkdown + markdown;
+    const generation = session
+      ? provider.continueAnswer({ nodeId, session }, controller.signal)
+      : provider.authorExplainer({ question, nodeId }, controller.signal);
     for await (const docEvent of generationDocEvents(generation, run, {
       nodeId,
+      onSession: (reference) => this.recordGenerationSession(nodeId, controller, reference),
       progressFields: { base_url: node.base_url, base_url_source: node.base_url_source },
       answeredFields: () => rootAnsweredFields(this.state.nodes.get(nodeId)),
       beforeComplete: (activeRun) => {
@@ -218,13 +233,13 @@ export class DirectHostGeneration extends DirectHostBase {
         if (!activeRun.snapshot().markdown.trim()) throw new Error("The provider returned an empty document.");
         activeRun.accept({
           type: "title",
-          title: titleFromMarkdown(activeRun.snapshot().markdown) || this.state.nodes.get(nodeId)?.title || "Untitled",
+          title: titleFromMarkdown(articleMarkdown(activeRun.snapshot().markdown)) || this.state.nodes.get(nodeId)?.title || "Untitled",
         });
       },
     })) {
       if (!this.isCurrentAttempt(nodeId, controller)) return;
       if (docEvent.type === "node_progress" || docEvent.type === "node_answered") {
-        docEvent.markdown = questionMarkdown + docEvent.markdown;
+        docEvent.markdown = articleMarkdown(docEvent.markdown);
       }
       this.dispatch(docEvent);
       if (docEvent.type === "node_progress") {
@@ -257,21 +272,31 @@ export class DirectHostGeneration extends DirectHostBase {
     }
 
     const provider = this.provider;
-    const context = this.buildBranchContext(node);
-    if (!withoutAttachment) await this.attachBranchImage(node, context);
+    const session = node.extensions?.generation?.session;
     const fallbackTitle = fallbackTitleForNode(node);
-    const association = this.state.nodes.get(context.parent_id)?.extensions?.[BACKEND_CONVERSATION];
-    context.conversation = normalizeBackendConversation(association);
-    if (association != null && !context.conversation) throw new ProviderError("The source article has an invalid session reference.", { code: "conversation_invalid" });
-    if (!this.isCurrentAttempt(nodeId, controller)) return;
-    const run = this.createRun(this.state.nodes.get(nodeId), fallbackTitle);
-    const generation = provider.answerBranch(context, controller.signal);
+    let generation;
+    if (session) {
+      generation = provider.continueAnswer({ nodeId, session }, controller.signal);
+    } else {
+      const context = this.buildBranchContext(node);
+      if (!withoutAttachment) await this.attachBranchImage(node, context);
+      const association = this.state.nodes.get(context.parent_id)?.extensions?.[BACKEND_CONVERSATION];
+      context.conversation = normalizeBackendConversation(association);
+      if (association != null && !context.conversation) throw new ProviderError("The source article has an invalid session reference.", { code: "conversation_invalid" });
+      if (!this.isCurrentAttempt(nodeId, controller)) return;
+      generation = provider.answerBranch(context, controller.signal);
+    }
+    const run = this.createRun(session ? { ...node, markdown: "" } : this.state.nodes.get(nodeId), fallbackTitle);
     for await (const docEvent of generationDocEvents(generation, run, {
       nodeId,
+      onSession: (reference) => this.recordGenerationSession(nodeId, controller, reference),
       progressFields: { base_url: node.base_url, base_url_source: node.base_url_source },
       answeredFields: () => branchAnsweredFields(this.state.nodes.get(nodeId)),
     })) {
       if (!this.isCurrentAttempt(nodeId, controller)) return;
+      if (session && (docEvent.type === "node_progress" || docEvent.type === "node_answered")) {
+        docEvent.markdown = continuedMarkdown(node.markdown, docEvent.markdown);
+      }
       this.dispatch(docEvent);
       if (docEvent.type === "node_progress") {
         this.emit({ ...docEvent, markdown: this.state.nodes.get(nodeId).markdown });

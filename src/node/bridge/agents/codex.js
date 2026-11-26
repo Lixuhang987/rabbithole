@@ -295,7 +295,7 @@ export class CodexAppServer {
       clearTimeout(pending.timer);
       if (message.error) {
         this.lastProtocolError = message.error;
-        const missingHistory = ["thread/fork", "thread/read"].includes(pending.method)
+        const missingHistory = ["thread/fork", "thread/read", "thread/resume"].includes(pending.method)
           && /no rollout found|thread.*(?:not found|does not exist|archived)|(?:not found|archived).*thread|no persisted history/i.test(message.error.message || "");
         pending.reject(missingHistory
           ? new BridgeError("The article's Codex history is unavailable.", "conversation_unavailable", 409)
@@ -316,7 +316,7 @@ export class CodexAppServer {
         turn.started = true;
         turn.resolveStarted?.();
       }
-      if (turn.aborted) void this.interrupt(turn);
+      if (!turn.aborted) turn.onSession();
     } else if (event.type === "message_started") {
       turn.messagePhases.set(event.itemId, event.phase);
     } else if (event.type === "delta") {
@@ -455,8 +455,6 @@ export class CodexAppServer {
   }
 
   async interrupt(turn) {
-    if (turn.interruptSent) return;
-    turn.interruptSent = true;
     try {
       await turn.startedPromise;
       if (!turn.turnId || !this.child) return;
@@ -567,7 +565,9 @@ export class CodexAppServer {
     signal,
     onDelta,
     onSearch = () => {},
+    onSession = (_session) => {},
     sourceSession = null,
+    resumeSession = null,
   }) {
     const developerInstructions = instructions + egoBrowserInstructions(this.egoBrowser);
 
@@ -577,29 +577,35 @@ export class CodexAppServer {
     let threadId;
     try {
       const scopeId = await this.historyScope();
-      if (sourceSession && sourceSession.scopeId !== scopeId) {
+      const history = resumeSession || sourceSession;
+      if (history && (history.backend !== "codex" || history.scopeId !== scopeId)) {
         throw new BridgeError("The article belongs to another Codex history store.", "conversation_unavailable", 409);
       }
       if (signal?.aborted) throw abortError(signal);
-      const fork = !!sourceSession;
-      const articleRoot = !fork && this.cacheProxy && articlePrefix ? articleCacheRoot(scopeId, articlePrefix) : null;
-      const root = fork && this.cacheProxy ? await this.cacheRoot(scopeId, sourceSession.sessionId) : articleRoot;
-      const threadResult = await this.request(fork ? "thread/fork" : "thread/start", {
-        ...(fork ? { threadId: sourceSession.sessionId, excludeTurns: true } : { environments, dynamicTools: [], selectedCapabilityRoots: [] }),
+      const articleRoot = !history && this.cacheProxy && articlePrefix ? articleCacheRoot(scopeId, articlePrefix) : null;
+      const root = history && this.cacheProxy ? await this.cacheRoot(scopeId, history.sessionId) : articleRoot;
+      const method = resumeSession ? "thread/resume" : sourceSession ? "thread/fork" : "thread/start";
+      const threadResult = await this.request(method, {
+        ...(history ? { threadId: history.sessionId, excludeTurns: true } : { environments, dynamicTools: [], selectedCapabilityRoots: [] }),
         model,
         modelProvider: this.modelProvider,
         cwd: requestCwd,
         approvalPolicy: "never",
         sandbox: "danger-full-access",
-        ephemeral: false,
+        ...(!resumeSession ? { ephemeral: false } : {}),
         config: { ...this.providerOverrides, [`mcp_servers.${this.documentImageServer}.enabled`]: modelImages },
         developerInstructions: developerInstructions,
       });
-      threadId = threadResult?.thread?.id;
-      if (!threadId) {
+      const nativeThreadId = threadResult?.thread?.id;
+      if (!nativeThreadId) {
         throw new BridgeError("Codex could not start the response.", "turn_failed", 500);
       }
+      if ((resumeSession && nativeThreadId !== resumeSession.sessionId) || nativeThreadId === sourceSession?.sessionId) {
+        throw new BridgeError("Codex returned a different session than requested.", "conversation_invalid", 502);
+      }
+      threadId = nativeThreadId;
       if (this.cacheProxy) this.cacheRoots.set(threadId, root || threadResult.thread.sessionId || threadId);
+      if (articleRoot && !signal?.aborted) await this.persistedCacheRoots.set(scopeId, threadId, articleRoot);
       if (signal?.aborted) throw abortError(signal);
       const reference = { backend: "codex", sessionId: threadId, scopeId };
 
@@ -615,12 +621,18 @@ export class CodexAppServer {
       const startedPromise = new Promise((resolve) => {
         resolveStarted = () => resolve(undefined);
       });
+      let announced = false;
       const turn = {
         threadId,
         turnId: null,
         signal,
         onDelta,
         onSearch,
+        onSession: () => {
+          if (announced) return;
+          announced = true;
+          onSession(reference);
+        },
         citations: new SearchCitations(),
         searches: new Set(),
         messagePhases: new Map(),
@@ -633,12 +645,12 @@ export class CodexAppServer {
         resolveStarted,
         startedPromise,
         aborted: false,
-        interruptSent: false,
       };
       this.turns.set(threadId, turn);
+      let interruption;
       const onAbort = () => {
         turn.aborted = true;
-        void this.interrupt(turn);
+        interruption = this.interrupt(turn);
         rejectTurn(abortError(signal));
       };
       signal?.addEventListener("abort", onAbort, { once: true });
@@ -664,16 +676,14 @@ export class CodexAppServer {
         });
         turn.turnId = response?.turn?.id || turn.turnId;
         turn.resolveStarted?.();
-        if (turn.aborted) void this.interrupt(turn);
+        if (turn.turnId && !turn.aborted) turn.onSession();
         const result = await completion;
-        if (articleRoot && !signal?.aborted) {
-          await this.persistedCacheRoots.set(scopeId, threadId, articleRoot);
-        }
         return { ...result, session: reference };
       } finally {
         turn.resolveStarted?.();
         signal?.removeEventListener("abort", onAbort);
-        if (!turn.aborted) this.turns.delete(threadId);
+        await interruption;
+        this.turns.delete(threadId);
       }
     } finally {
       await this.releaseThread(threadId);
@@ -772,10 +782,10 @@ export class CodexBackend {
   // The route (server.js handleChat) validates model, image capability, and
   // reasoning effort against the live catalog it fetches from this backend
   // immediately before calling generate — no re-validation here.
-  async generate({ model, modelImages = false, input, articlePrefix = undefined, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, articlePrefix = undefined, instructions, reasoningEffort, signal, onDelta = () => {}, onSearch = () => {}, onSession = (_session) => {}, sourceSession, resumeSession }) {
     if (signal?.aborted) throw abortError(signal);
     await this.appServer.ensureStarted();
-    return this.appServer.turn({ model, modelImages, input, articlePrefix, instructions, reasoningEffort, signal, onDelta, onSearch, sourceSession });
+    return this.appServer.turn({ model, modelImages, input, articlePrefix, instructions, reasoningEffort, signal, onDelta, onSearch, onSession, sourceSession, resumeSession });
   }
 
   close() {

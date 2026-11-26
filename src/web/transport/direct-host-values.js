@@ -22,12 +22,14 @@ export function blobToDataUrl(blob) {
 }
 
 /** Narrow, browser-free branch wiring: GenerationEvent -> Run -> DocEvent. */
-export async function* generationDocEvents(generation, run, { nodeId, progressFields = {}, answeredFields = {}, beforeComplete = null }) {
+export async function* generationDocEvents(generation, run, { nodeId, progressFields = {}, answeredFields = {}, beforeComplete = null, onSession = null }) {
   let conversation = null;
   for await (const event of generation) {
-    if (event.type === "conversation") {
-      conversation = normalizeBackendConversation(event.conversation);
-      if (!conversation || event.nodeId !== nodeId) throw new Error("Invalid conversation completion.");
+    if (event.type === "session" || event.type === "conversation") {
+      const reference = normalizeBackendConversation(event.conversation);
+      if (!reference || event.nodeId !== nodeId) throw new Error("Invalid generation session.");
+      if (event.type === "session") onSession?.(reference);
+      else conversation = reference;
       continue;
     }
     if (event.type === "search") {
@@ -70,6 +72,11 @@ export function isAuthError(error) {
   return error?.status === 401 || error?.status === 403 || error?.code === "401" || error?.code === "403" || error?.code === "unauthorized";
 }
 export function resetMarkdownForRun(node) { return node?.markdown && node.status === "pending" ? String(node.markdown) : ""; }
+export function continuedMarkdown(previous, next) {
+  if (!previous || !next) return previous || next;
+  const trailingNewlines = previous.match(/\n{1,2}$/)?.[0].length || 0;
+  return previous + "\n".repeat(2 - trailingNewlines) + next;
+}
 export function rootQuestionForNode(node) { return String(node?.origin?.[WEB_ROOT_QUESTION] || "").trim(); }
 
 export function rootQuestionMarkdown(question) {

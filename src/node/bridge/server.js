@@ -7,6 +7,7 @@ import { CodexBackend } from "./agents/codex.js";
 import { CopilotBackend } from "./agents/copilot.js";
 import { ClaudeBackend } from "./agents/claude.js";
 import { OpenCodeBackend } from "./agents/opencode.js";
+import { normalizeBackendConversation, sameBackendConversation } from "../../core/conversation.js";
 import { DOCUMENT_IMAGE_IMPORT_ROUTE } from "../../core/document-image-path.js";
 import { GENERATION_SYSTEM_PROMPT_V1 } from "../../core/prompts/generation-v1.js";
 import { documentImageDirectory } from "../shared/document-images.js";
@@ -119,6 +120,18 @@ export async function createBridge({
   let closing = false;
   let restarting = false;
   const activeControllers = new Set();
+  const sessionTurns = new Map();
+
+  function reserveSession(session) {
+    const key = `${session.backend}/${session.scopeId}/${session.sessionId}`;
+    const ready = sessionTurns.get(key) || Promise.resolve();
+    let release = () => {};
+    const finished = new Promise((resolve) => { release = () => resolve(undefined); });
+    const tail = ready.then(() => finished);
+    sessionTurns.set(key, tail);
+    void tail.then(() => { if (sessionTurns.get(key) === tail) sessionTurns.delete(key); });
+    return { ready, release };
+  }
 
   async function requestRestart(res, beforeRestart = async () => {}) {
     if (closing) throw new BridgeError("Bridge is shutting down.", "bridge_restarting", 503);
@@ -152,6 +165,8 @@ export async function createBridge({
     assertAvailable();
     let streamStarted = false;
     let clientAborted = false;
+    let reservation;
+    let openedSession;
     const controller = new AbortController();
     activeControllers.add(controller);
     const abortForClient = () => {
@@ -190,6 +205,12 @@ export async function createBridge({
       if (!modelEntry.reasoning.options.includes(effort)) {
         throw new BridgeError("Unsupported reasoning effort.", "input_invalid", 400);
       }
+      if (generation.resumeSession) {
+        // A Stop request may have disconnected before native interruption and cleanup finish.
+        reservation = reserveSession(generation.resumeSession);
+        await reservation.ready;
+      }
+      controller.signal.throwIfAborted();
       const result = await backend.generate({
         model: generation.model,
         modelImages: modelEntry.images === true,
@@ -197,14 +218,29 @@ export async function createBridge({
         articlePrefix: generation.articlePrefix,
         instructions: GENERATION_SYSTEM_PROMPT_V1,
         sourceSession: generation.sourceSession,
+        resumeSession: generation.resumeSession,
         reasoningEffort: effort,
         signal: controller.signal,
+        onSession(reference) {
+          if (controller.signal.aborted || openedSession) return;
+          const session = normalizeBackendConversation(reference);
+          if (!session || session.backend !== generation.backend
+            || (generation.resumeSession && !sameBackendConversation(session, generation.resumeSession))) return;
+          openedSession = session;
+          reservation ||= reserveSession(session);
+          startStream();
+          sseData(res, { type: "session", session });
+        },
         onSearch(event) { startStream(); sseData(res, { type: "search", ...event }); },
         onDelta(delta) { if (delta) { startStream(); sseData(res, { type: "text", delta }); } },
       });
       if (controller.signal.aborted) throw controller.signal.reason;
       if (!result.session || result.finishReason === "length") {
         throw new BridgeError("The backend did not complete its session.", "conversation_incomplete", 500);
+      }
+      if ((openedSession && !sameBackendConversation(result.session, openedSession))
+        || (generation.resumeSession && !sameBackendConversation(result.session, generation.resumeSession))) {
+        throw new BridgeError("The backend returned a different session.", "conversation_invalid", 502);
       }
       startStream();
       sseData(res, { type: "completed", session: result.session, ...(result.usage ? { usage: result.usage } : {}) });
@@ -219,6 +255,7 @@ export async function createBridge({
         sendBridgeError(res, normalized);
       }
     } finally {
+      reservation?.release();
       req.removeListener("aborted", abortForClient);
       res.removeListener("close", onResponseClose);
       activeControllers.delete(controller);

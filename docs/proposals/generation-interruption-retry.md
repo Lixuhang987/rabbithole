@@ -8,9 +8,8 @@ date: 2026-11-02
 ## Confirmed intent
 
 New-article generation and article Asks support stopping the current attempt
-and manually retrying later. Stopping ends the attempt; it does not pause it for
-continuation. A failed attempt exposes a Retry button, and the reader decides
-when to retry. There is no automatic failure retry.
+and manually retrying later. Stopping ends the native turn. Retry starts a new
+turn when the reader chooses to continue.
 
 The change targets these generation paths. Other features that share the path
 receive its effects without separate feature-specific handling. Existing failed
@@ -18,18 +17,18 @@ note-to-Ask conversions continue to restore the original note. PDF transcription
 is outside this change.
 
 The existing [native-conversation decision](../decisions/0002-native-backend-conversations.md)
-and [generation contract](backend-session-unification.md) remain relevant:
-only successful current attempts bind answer conversations; retries create a
-new conversation or fork the original source conversation again.
+and [generation contract](../compatibility.md#generation-protocol) distinguish
+the incomplete node's session reference from the successful answer association
+used by subsequent Asks.
 
 ## Intended behavior
 
 Stopped and failed articles retain partial output for reading and copying, with
-an explicit state label. Empty output retains the question and state instead.
-Retry reuses the article and its position, clears previous output, and generates
-again with the original question, quoted content and attachments. It uses current
-model settings and the currently valid source context. Editing the question is
-outside this change.
+an explicit state label. Empty output retains the question and state.
+Retry sends `继续` in the incomplete article's own session and appends the new
+text to the saved fragment. If no session was recorded, Retry replays the original
+request using the current source context. Both paths use current model settings
+and retain the article's position.
 
 Leaving a document or unloading the page ends its active attempts. Reopening
 retains saved output and exposes Retry rather than restarting generation. Failed

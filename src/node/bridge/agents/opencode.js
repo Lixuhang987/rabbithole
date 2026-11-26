@@ -172,11 +172,12 @@ export class OpenCodeBackend {
     return models.sort((a, b) => Number(b.id === this.defaultModel) - Number(a.id === this.defaultModel));
   }
 
-  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, sourceSession }) {
+  async generate({ model, modelImages = false, input, instructions, reasoningEffort, signal, onDelta = (_delta) => {}, onSearch = (_event) => {}, onSession = (_session) => {}, sourceSession, resumeSession = undefined }) {
     await this.ensureStarted();
     if (signal?.aborted) throw abortError(signal);
     const scopeId = await openCodeHistoryScope(this.env);
-    if (sourceSession && (sourceSession.backend !== "opencode" || sourceSession.scopeId !== scopeId)) {
+    const history = resumeSession || sourceSession;
+    if (history && (history.backend !== "opencode" || history.scopeId !== scopeId)) {
       throw new BridgeError("The article belongs to another OpenCode history store or backend.", "conversation_unavailable", 409);
     }
     const cancellation = new AbortController();
@@ -213,16 +214,18 @@ export class OpenCodeBackend {
       if (delta) { text += delta; onDelta(delta); }
     };
     try {
-      if (sourceSession) await this.request(`/session/${sourceSession.sessionId}`, { signal: cancellation.signal });
-      const session = await this.request(sourceSession ? `/session/${sourceSession.sessionId}/fork` : "/session", {
+      const existing = history ? await this.request(`/session/${history.sessionId}`, { signal: cancellation.signal }) : null;
+      const session = resumeSession ? existing : await this.request(sourceSession ? `/session/${sourceSession.sessionId}/fork` : "/session", {
         method: "POST", body: sourceSession ? {} : { title: "Rabbithole", permission }, signal: cancellation.signal,
       });
-      sessionID = session.id;
-      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(sessionID || "") || sessionID === sourceSession?.sessionId) {
-        throw new BridgeError("OpenCode did not create an independent session.", "conversation_invalid", 502);
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(session?.id || "") || session.id === sourceSession?.sessionId
+        || (resumeSession && session.id !== resumeSession.sessionId)) {
+        throw new BridgeError("OpenCode returned a different session than requested.", "conversation_invalid", 502);
       }
-      // OpenCode forks do not inherit session permissions.
-      if (sourceSession) await this.request(`/session/${sessionID}`, { method: "PATCH", body: { permission }, signal: cancellation.signal });
+      sessionID = session.id;
+      const reference = { backend: "opencode", sessionId: sessionID, scopeId };
+      // Forks lack inherited permissions, and resumed sessions use the current model's permissions.
+      if (history) await this.request(`/session/${sessionID}`, { method: "PATCH", body: { permission }, signal: cancellation.signal });
       if (cancellation.signal.aborted) { abort(); throw abortError(cancellation.signal); }
       const subscriptionTimer = setTimeout(() => events.abort(new BridgeError("OpenCode event subscription timed out.", "turn_failed", 504)), 15000);
       let response;
@@ -251,6 +254,8 @@ export class OpenCodeBackend {
         if (!events.signal.aborted) { eventFailure = error; cancellation.abort(error); }
       });
       const separator = model.indexOf("/");
+      if (cancellation.signal.aborted) throw abortError(cancellation.signal);
+      onSession(reference);
       const result = await this.request(`/session/${sessionID}/message`, { method: "POST", timeoutMs: 0, signal: cancellation.signal,
         body: { agent: "rabbithole", model: { providerID: model.slice(0, separator), modelID: model.slice(separator + 1) },
           ...(reasoningEffort && (reasoningEffort !== DEFAULT_VARIANT || this.variants.get(model)?.includes(DEFAULT_VARIANT)) ? { variant: reasoningEffort } : {}),
@@ -268,7 +273,7 @@ export class OpenCodeBackend {
       if (cancellation.signal.aborted) throw abortError(cancellation.signal);
       const tokens = result.info.tokens;
       completed = true;
-      return { text, session: { backend: "opencode", sessionId: sessionID, scopeId },
+      return { text, session: reference,
         ...(tokens ? { usage: { inputTokens: tokens.input || 0, outputTokens: tokens.output || 0,
           cachedInputTokens: tokens.cache?.read || 0, totalTokens: tokens.total ?? (tokens.input || 0) + (tokens.output || 0) } } : {}) };
     } finally {

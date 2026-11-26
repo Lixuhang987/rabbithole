@@ -24,7 +24,7 @@ try {
       },
       finish() {
         current.send({ type: "text", delta: "\n\nFinal answer." });
-        current.send({ type: "completed", session: { backend: "codex", sessionId: `fixture-${sessionStorage.getItem("fixture-generation-count")}`, scopeId: "fixture" } });
+        current.send({ type: "completed", session: current.session });
         current.controller.close();
       },
     };
@@ -34,14 +34,17 @@ try {
       const body = JSON.parse(typeof options.body === "string" ? options.body : "{}");
       requests.push(body);
       sessionStorage.setItem("fixture-generation-count", String(Number(sessionStorage.getItem("fixture-generation-count") || 0) + 1));
+      const session = body.resumeSession || { backend: "codex", sessionId: `fixture-${sessionStorage.getItem("fixture-generation-count")}`, scopeId: "fixture" };
       return Promise.resolve(new Response(new ReadableStream({
         start(controller) {
           const send = (event) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-          current = { controller, send };
+          current = { controller, send, session };
           options.signal?.addEventListener("abort", () => {
             try { controller.error(new DOMException("Aborted", "AbortError")); } catch {}
           }, { once: true });
-          send({ type: "text", delta: body.input.kind === "explain" ? "# Partial root\n\nRoot passage for follow-up." : "Partial branch fragment." });
+          send({ type: "session", session });
+          if (body.input.kind === "explain") send({ type: "text", delta: "# Partial root\n\nRoot passage for follow-up." });
+          if (body.input.kind === "ask") send({ type: "text", delta: "Partial branch fragment." });
         },
       }), { headers: { "Content-Type": "text/event-stream" } }));
     };
@@ -70,6 +73,9 @@ try {
   await root.getByRole("button", { name: "Card menu", exact: true }).click();
   await page.getByRole("menuitem", { name: "Retry", exact: true }).click();
   await page.waitForFunction(() => window.__generationFixture.requests.length === 1);
+  const rootRetry = await page.evaluate(() => window.__generationFixture.requests[0]);
+  assert.deepEqual(rootRetry.input, { kind: "continue" });
+  assert.equal(rootRetry.resumeSession.sessionId, "fixture-1");
   await page.evaluate(() => window.__generationFixture.finish());
   await waitForStored(page, (hole) => hole.nodes[0].status === "answered");
   await root.getByRole("button", { name: "Expand card", exact: true }).click();
@@ -92,9 +98,13 @@ try {
   assert.equal(await page.evaluate(() => sessionStorage.getItem("fixture-generation-count")), "3");
   await child.getByRole("button", { name: "Retry", exact: true }).click();
   await page.waitForFunction(() => window.__generationFixture.requests.length === 1);
+  const branchRetry = await page.evaluate(() => window.__generationFixture.requests[0]);
+  assert.deepEqual(branchRetry.input, { kind: "continue" });
+  assert.equal(branchRetry.resumeSession.sessionId, "fixture-3");
   await page.evaluate(() => window.__generationFixture.finish());
   await waitForStored(page, (hole) => hole.nodes.find((node) => node.id === childId)?.status === "answered");
   assert.match(await child.innerText(), /Final answer/);
+  assert.match(await child.innerText(), /Partial branch fragment/);
   assert.equal(await child.locator(".generation-action").count(), 0);
   console.log("ok generation controls: reader stop, folded retry, partial branch failure and refresh recovery");
 } finally {

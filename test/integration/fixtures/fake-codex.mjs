@@ -187,6 +187,12 @@ process.stdin.on("data", (chunk) => {
       saveHistory();
       recordProtocol(method, params, params.threadId);
       emit({ id, result: {} });
+    } else if (method === "thread/resume") {
+      const thread = threads.get(params.threadId);
+      recordProtocol(method, params, params.threadId);
+      emit(thread?.ephemeral === false
+        ? { id, result: { thread: { id: params.threadId } } }
+        : { id, error: { code: -32600, message: "no rollout found for thread id " + params.threadId } });
     } else if (method === "thread/fork") {
       const source = threads.get(params.threadId);
       if (!source || source.ephemeral !== false) {

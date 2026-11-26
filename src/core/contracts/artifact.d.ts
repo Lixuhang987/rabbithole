@@ -20,6 +20,7 @@ export interface GenerationState {
   state: "running" | "failed" | "stopped";
   message?: string;
   code?: string | null;
+  session?: import("../conversation.js").BackendConversation;
 }
 
 export interface Position {

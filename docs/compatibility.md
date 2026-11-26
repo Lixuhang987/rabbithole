@@ -90,8 +90,9 @@ scopeId only after successful generation. Portable projections remove it without
 mutating live state. Settings and session references have no migrations.
 
 Incomplete articles keep `status: pending`. Their local `extensions.generation`
-records `state` as `running`, `failed` or `stopped`, with optional failure `message`
-and `code`. Success clears it. Reopening recovers unfinished attempts as stopped
+records `state` as `running`, `failed` or `stopped`, the native turn's `session`
+reference when available, and optional failure `message` and `code`. Success
+clears it. Reopening recovers unfinished attempts as stopped
 without automatically generating again. Portable files and snapshots remove this
 machine-local metadata, retain partial Markdown, and expose no frozen generation
 controls. See [generation controls](proposals/generation-interruption-retry.md).
@@ -99,11 +100,12 @@ controls. See [generation controls](proposals/generation-interruption-retry.md).
 ## Generation protocol
 
 The authenticated loopback `/bridge/generate` endpoint accepts backend, model,
-reasoning, optional sourceSession and semantic input. Tasks are explain and ask.
-The bridge owns product instructions. Every request creates a
-persistent session or forks its source; completion carries the new session apart
-from article text. Text, search, completed and error are native SSE event types.
-EOF alone fails. Missing history, scope and backend mismatch fail explicitly.
+reasoning and semantic input. Explain creates a persistent session. Ask creates
+or forks using `sourceSession`. Continue requires the node's `resumeSession` and
+sends only `继续` to that session. The bridge owns product instructions.
+The `session` SSE event identifies the native turn's session before text or
+search output. The terminal `completed` event confirms its identity. EOF alone
+fails. Missing history, scope and backend mismatch fail explicitly.
 
 ## Security and resource limits
 

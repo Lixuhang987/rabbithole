@@ -7,8 +7,8 @@ const args = process.argv.slice(2);
 const option = (name) => args[args.indexOf(name) + 1];
 const send = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const log = (value) => fs.appendFileSync(process.env.FAKE_CLAUDE_RECORD, `${JSON.stringify(value)}\n`);
-const sessionId = option('--session-id');
 const parentId = args.includes('--resume') ? option('--resume') : null;
+const sessionId = args.includes('--session-id') ? option('--session-id') : parentId;
 const configDirectory = process.env.CLAUDE_CONFIG_DIR;
 const history = (id) => path.join(configDirectory, `${id}.json`);
 
@@ -67,6 +67,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     process.exitCode = 1;
     break;
   }
+  fs.writeFileSync(history(sessionId), JSON.stringify([...inherited, prompt]));
   delta('# Claude');
   if (prompt.includes('STOP_TEST')) {
     process.once('SIGTERM', () => { log({ cancelled: sessionId }); process.exit(143); });
@@ -77,7 +78,6 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   stream({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'WebSearch', id: 'search-1' } });
   event('user', { message: { content: [{ type: 'tool_result', tool_use_id: 'search-1' }] } });
   delta('\n\nAnswer.');
-  fs.writeFileSync(history(sessionId), JSON.stringify([...inherited, prompt]));
   event('result', { subtype: 'success', is_error: false, stop_reason: 'end_turn', result: '# Claude\n\nAnswer.',
     usage: { input_tokens: 2, output_tokens: 3, cache_read_input_tokens: 5 } });
 }

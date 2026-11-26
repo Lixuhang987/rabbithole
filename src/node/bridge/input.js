@@ -12,25 +12,34 @@ function string(value, name, required = false) {
 function fields(value, allowed) {
   if (Object.keys(value).some((key) => !allowed.includes(key))) invalid('Unexpected request field.');
 }
+function sessionReference(value, backend) {
+  if (value === undefined) return;
+  const session = normalizeBackendConversation(value);
+  if (!session) invalid('Invalid session reference.');
+  fields(value, ['backend', 'sessionId', 'scopeId']);
+  if (session.backend !== backend) throw new BridgeError('The session belongs to another backend.', 'backend_mismatch', 409);
+  return session;
+}
 /** Validate semantic task input before touching native history. */
 export function generationRequest(body) {
   if (!object(body)) invalid('Request must be a JSON object.');
-  fields(body, ['backend', 'model', 'reasoning', 'sourceSession', 'input']);
+  fields(body, ['backend', 'model', 'reasoning', 'sourceSession', 'resumeSession', 'input']);
   if (!['codex', 'opencode', 'copilot', 'claude'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
   string(body.model, 'model', true);
   string(body.reasoning, 'reasoning');
-  let sourceSession;
-  if (body.sourceSession !== undefined) {
-    sourceSession = normalizeBackendConversation(body.sourceSession);
-    if (!sourceSession) invalid('Invalid source session.');
-    fields(body.sourceSession, ['backend', 'sessionId', 'scopeId']);
-    if (sourceSession.backend !== body.backend) throw new BridgeError('Source session belongs to another backend.', 'backend_mismatch', 409);
-  }
+  const sourceSession = sessionReference(body.sourceSession, body.backend);
+  const resumeSession = sessionReference(body.resumeSession, body.backend);
   const value = body.input;
   if (!object(value)) invalid('Task input is required.');
+  if (sourceSession && value.kind !== 'ask') invalid('Only article Asks can fork a source session.');
+  if (Boolean(resumeSession) !== (value.kind === 'continue')) invalid('Continuing requires the node’s session.');
   let prepared;
   let articlePrefix;
   switch (value.kind) {
+    case 'continue':
+      fields(value, ['kind']);
+      prepared = { text: '继续', images: [] };
+      break;
     case 'explain':
       fields(value, ['kind', 'question']); string(value.question, 'question', true);
       prepared = buildExplainerInput(value); break;
@@ -58,12 +67,11 @@ export function generationRequest(body) {
       break;
     default: invalid('Unknown generation task.');
   }
-  if (sourceSession && value.kind !== 'ask') invalid('Only article Asks can fork a source session.');
   const images = prepared.images.map((url) => {
     if (!/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/.test(url)) invalid('Images must use embedded base64 data URLs.');
     return { type: 'image', url, detail: 'auto' };
   });
   const text = (part) => ({ type: 'text', text: part });
-  return { backend: body.backend, model: body.model, reasoning: body.reasoning, sourceSession, articlePrefix,
+  return { backend: body.backend, model: body.model, reasoning: body.reasoning, sourceSession, resumeSession, articlePrefix,
     input: [...(articlePrefix ? [text(articlePrefix)] : []), text(prepared.text), ...images] };
 }

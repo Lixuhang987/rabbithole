@@ -422,17 +422,25 @@ let releaseStopped = () => {};
 const stoppedGate = new Promise((resolve) => { releaseStopped = () => resolve(undefined); });
 let rootAttempts = 0;
 let stoppedSignal = /** @type {AbortSignal | undefined} */ (undefined);
-const stopProvider = { async *authorExplainer(_input, signal) {
-  rootAttempts++;
-  if (rootAttempts === 1) {
+const rootSession = { ...session, sessionId: "root-original" };
+const stopProvider = {
+  async *authorExplainer(_input, signal) {
+    rootAttempts++;
     stoppedSignal = signal;
+    yield { type: "session", nodeId: stopHole.root_id, conversation: rootSession };
     yield { type: "text", delta: "# Partial\nReadable fragment" };
     await stoppedGate;
     yield { type: "search", id: "late", status: "searching" };
     yield { type: "text", delta: "STALE" };
-  } else yield { type: "text", delta: "# Replacement\nComplete answer" };
-  yield { type: "conversation", nodeId: stopHole.root_id, conversation: { ...session, sessionId: `root-${rootAttempts}` } };
-} };
+    yield { type: "conversation", nodeId: stopHole.root_id, conversation: rootSession };
+  },
+  async *continueAnswer({ nodeId, session }) {
+    rootAttempts++;
+    assert.deepEqual(session, rootSession);
+    yield { type: "text", delta: "Complete answer" };
+    yield { type: "conversation", nodeId, conversation: session };
+  },
+};
 const stopHole = createPendingHoleFromQuestion("Stop this answer");
 const stopStore = { saveHole: async (hole) => stopSaves.push(structuredClone(hole)) };
 const stopHost = new DirectRabbitholeHost({ hole: stopHole, store: stopStore, provider: stopProvider });
@@ -444,6 +452,7 @@ assert.equal(stoppedSignal.aborted, true);
 assert.equal(stopSaves.at(-1).nodes[0].extensions.generation.state, "stopped");
 assert.match(stopSaves.at(-1).nodes[0].markdown, /Readable fragment/);
 assert.equal(stopSaves.at(-1).nodes[0].extensions.backend_conversation, undefined);
+assert.deepEqual(stopSaves.at(-1).nodes[0].extensions.generation.session, rootSession);
 const reopenedStop = new DirectRabbitholeHost({ hole: stopSaves.at(-1), store: stopStore, provider: stopProvider });
 await reopenedStop.recoverInterruptedAnswers();
 assert.equal(rootAttempts, 1);
@@ -456,9 +465,11 @@ releaseStopped();
 await new Promise((resolve) => setTimeout(resolve, 0));
 const replacement = reopenedStop.state.nodes.get(stopHole.root_id);
 assert.match(replacement.markdown, /Complete answer/);
-assert.doesNotMatch(replacement.markdown, /STALE|Readable fragment/);
+assert.match(replacement.markdown, /Readable fragment\n\nComplete answer/);
+assert.equal(replacement.markdown.match(/Original question/g)?.length, 1);
+assert.doesNotMatch(replacement.markdown, /STALE/);
 assert.equal(replacement.extensions.generation, undefined);
-assert.equal(replacement.extensions.backend_conversation.sessionId, "root-2");
+assert.deepEqual(replacement.extensions.backend_conversation, rootSession);
 assert.equal(stopHost.state.nodes.get(stopHole.root_id).extensions.generation.state, "stopped");
 await stopHost.dispose();
 await reopenedStop.dispose();

@@ -21,9 +21,9 @@ export interface SearchGenerationEvent {
   query?: string;
 }
 
-/** A completed article association, separate from model text and tool progress. */
+/** A native turn's session or its successful completion, separate from article text. */
 export interface ConversationGenerationEvent {
-  type: "conversation";
+  type: "session" | "conversation";
   nodeId: string;
   conversation: import("../conversation.js").BackendConversation;
 }
@@ -34,6 +34,7 @@ export type GenerationEvent = TextGenerationEvent | TitleGenerationEvent | Searc
 export interface Provider {
   answerBranch(context: unknown, signal: AbortSignal): AsyncIterable<GenerationEvent>;
   authorExplainer(context: unknown, signal: AbortSignal): AsyncIterable<GenerationEvent>;
+  continueAnswer(context: { nodeId: string; session: import("../conversation.js").BackendConversation }, signal: AbortSignal): AsyncIterable<GenerationEvent>;
 }
 
 export interface RunOptions {

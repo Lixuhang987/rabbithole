@@ -43,12 +43,12 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   let bridge = await createBridge({ port: 0, env });
   testContext.after(async () => { await bridge.close(); await fs.rm(directory, { recursive: true, force: true }); });
   const start = async () => { await bridge.start(); return bridge.refreshState(); };
-  const request = (input, sourceSession, signal) => fetch(`${bridge.url}/bridge/generate`, {
+  const request = (input, sourceSession, signal, resumeSession = undefined) => fetch(`${bridge.url}/bridge/generate`, {
     method: 'POST', signal, headers: { Authorization: `Bearer ${bridge.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession }),
+    body: JSON.stringify({ backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession, resumeSession }),
   });
-  const events = async (input, sourceSession) => {
-    const response = await request(input, sourceSession);
+  const events = async (input, sourceSession, resumeSession = undefined) => {
+    const response = await request(input, sourceSession, undefined, resumeSession);
     assert.equal(response.status, 200, await (response.ok ? '' : response.text()));
     return (await response.text()).split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)));
   };
@@ -135,7 +135,14 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   const controller = new AbortController();
   const stopped = await request({ kind: 'ask', question: 'STOP_TEST' }, source, controller.signal);
   const reader = stopped.body.getReader();
-  assert.match(new TextDecoder().decode((await reader.read()).value), /# Claude/);
+  let started = '';
+  while (!started.includes('# Claude')) {
+    const { value, done } = await reader.read();
+    assert.equal(done, false);
+    started += new TextDecoder().decode(value);
+  }
+  const stoppedSession = started.split('\n').filter((line) => line.startsWith('data: '))
+    .map((line) => JSON.parse(line.slice(6))).find(({ type }) => type === 'session').session;
   controller.abort();
   await assert.rejects(reader.read(), { name: 'AbortError' });
   const deadline = Date.now() + 5000;
@@ -144,8 +151,13 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   }
   const cancelled = (await records()).find((call) => call.cancelled);
   assert.ok(cancelled);
-  const retry = await events({ kind: 'ask', question: 'RETRY_TEST' }, source);
-  assert.notEqual(retry.at(-1).session.sessionId, cancelled.cancelled);
+  assert.equal(stoppedSession.sessionId, cancelled.cancelled);
+  const retry = await events({ kind: 'continue' }, undefined, stoppedSession);
+  assert.deepEqual(retry.at(-1).session, stoppedSession);
+  const continuation = (await records()).at(-1);
+  assert.match(continuation.inherited.join(''), /STOP_TEST/);
+  assert.deepEqual(continuation.parts, [{ type: 'text', text: '继续' }]);
+  assert.equal(continuation.args.includes('--fork-session'), false);
   const article = { title: 'Imported', markdown: '# Imported\nSOURCE_BODY' };
   const firstImport = (await events({ kind: 'ask', article, question: 'FIRST_IMPORTED_ASK' })).at(-1).session;
   const importKey = (session) => JSON.parse(wire.get(session.sessionId).body.metadata.user_id).session_id;
