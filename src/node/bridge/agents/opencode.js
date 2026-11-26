@@ -15,7 +15,7 @@ const INSTALL = "npm install -g opencode-ai";
 const LOGIN = "opencode auth login";
 const DEFAULT_VARIANT = "default";
 const HAIKU_DOCUMENT_LIST_TOOL = "rabbithole_haiku_rag_list_documents";
-const LOCAL_FILE_GUIDANCE = "列目录用 `read`；递归找文件时，绝对目录放 `glob.path`，相对模式放 `glob.pattern`。";
+const LOCAL_FILE_GUIDANCE = "列目录用 `read`；递归找文件时，绝对目录放 `glob.path`，相对模式放 `glob.pattern`。搜文件内容用 `grep`，搜索词或正则表达式传给 `pattern`，不要用 `query`。";
 
 function nativeError(error) {
   const name = error?.name;
