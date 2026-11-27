@@ -16,6 +16,16 @@ try {
           parent_id: "root",
           origin: { question: "How does Session use Checkpoint?", selected_text: "Checkpoint" },
         },
+        {
+          id: "scope",
+          parent_id: "child",
+          origin: { question: "讲解一下示波器，结合图片讲解", selected_text: "PREADY" },
+        },
+        {
+          id: "preset",
+          parent_id: "child",
+          origin: { lens: "eli5", instruction: "Explain like I am five", selected_text: "分布式系统：状态持久化" },
+        },
       ],
     });
   }
@@ -37,6 +47,12 @@ try {
         g.members.some((id) => graph.nodes.find((n) => n.id === id)?.holeId === "abcdef12"),
     ),
   );
+  const byId = new Map(graph.nodes.map((n) => [n.id, n]));
+  assert.ok(graph.questions.some((e) => byId.get(e.from).focus === "PREADY" && byId.get(e.to).focus === "示波器"));
+  const preset = graph.nodes.find((n) => n.field === "instruction");
+  assert.ok(preset.facets.topics.includes("分布式系统"));
+  assert.ok(preset.facets.mechanisms.includes("状态持久化"));
+  assert.ok(!preset.facets.concepts.includes("five"));
   await fixture.store.deleteHole("12345678");
   assert.ok((await fixture.store.loadAtlas()).nodes.every((n) => n.holeId === "abcdef12"));
 } finally {

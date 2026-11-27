@@ -34,15 +34,15 @@ export class FsStore {
   holeDirectory(holeId) { return path.join(this.documents, assertSafeHoleId(holeId)); }
   stagingDirectory(ingestId) { return path.join(this.staging, assertSafeIngestId(ingestId)); }
 
-  async loadAtlas() {
-    const holes = [];
+  async *savedHoles() {
     for (const entry of await entries(this.documents)) {
       if (!entry.isDirectory()) continue;
       const hole = await this.loadHole(entry.name);
-      if (hole) holes.push(hole);
+      if (hole) yield hole;
     }
-    return buildAtlas(holes);
   }
+
+  loadAtlas() { return buildAtlas(this.savedHoles()); }
 
   async listHoles() {
     const directories = (await entries(this.documents)).filter((entry) => entry.isDirectory());

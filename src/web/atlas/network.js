@@ -9,7 +9,11 @@ function svgElement(tag, attrs) {
 
 /** Show a connected sample of each shared field in the overview. Selecting a
  * node draws every incident relationship, including the remaining group peers. */
-export function drawNetwork(svg, graph, onSelect) {
+export function drawNetwork(container, graph, onSelect) {
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-label", "Question network");
+  container.prepend(svg);
   const points = graph.nodes.map((n) => ({ ...n }));
   const byId = new Map(points.map((n) => [n.id, n]));
   const edges = [...graph.questions];
@@ -109,7 +113,7 @@ export function drawNetwork(svg, graph, onSelect) {
   );
   let drag = null;
   svg.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("circle")) return;
+    if (e.target instanceof Element && e.target.closest("circle")) return;
     drag = { x: e.clientX, y: e.clientY, view: { ...view } };
     svg.setPointerCapture(e.pointerId);
   });
@@ -137,6 +141,11 @@ export function drawNetwork(svg, graph, onSelect) {
       selected = id;
       circles.get(id)?.classList.add("selected");
       const n = byId.get(id);
+      if (n.x < view.x || n.x > view.x + view.w || n.y < view.y || n.y > view.y + view.h) {
+        view.x = n.x - view.w / 2;
+        view.y = n.y - view.h / 2;
+        update();
+      }
       caption.setAttribute("x", n.x + 6);
       caption.setAttribute("y", n.y - 6);
       const label = n.focus || n.label;

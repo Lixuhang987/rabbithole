@@ -34,11 +34,29 @@ function facetsOf(text) {
 
 // Use an explicit definition target or a named subject when the wording
 // supplies one. Keep the original text as the label for ambiguous questions.
-function focusOf(text) {
-  const definition = /^(?:什么是|何为|what (?:is|are)\s+)(.{1,60}?)[？?。.!！]*$/iu.exec(text);
-  if (definition) return definition[1].trim();
-  const subject = /^(?:how (?:does|do|can)\s+)([A-Z][\w.-]*)\b/i.exec(text);
-  if (subject && /^[A-Z]/.test(subject[1])) return subject[1];
+function focusOf(text, field, facets) {
+  // Directly selected short terms and document titles already name the source.
+  if (field === "title" || (field === "selected_text" && /^[\p{L}\p{N}+_.-]{2,24}$/u.test(text))) return text;
+  if (field === "question") {
+    const explicit = [
+      /^(?:请问|请|你能|能否)?(?:什么是|何为|what (?:is|are)\s+)([^，。！？?！,;；\n]{1,48})[？?。.!！]*$/iu,
+      /(?:讲解|解释|介绍)(?:一下|下)?\s*([^，。！？?；,;\n]{2,28})(?=[，。！？?；,;\n]|$)/u,
+      /(?:为什么(?:需要|要有|要用)|以)\s*([A-Za-z][\w.+-]*)(?:为例|[？！?，,。]|$)/u,
+      /([A-Za-z][\w.+-]*|[\p{Script=Han}]{2,10})(?:是什么|是指什么|是什么意思)[？?。]?$/u,
+      /^(?:how (?:does|do|can)\s+)([A-Z][\w.-]*)\b/i,
+    ];
+    for (const pattern of explicit) {
+      const candidate = pattern.exec(text)?.[1].trim();
+      if (candidate && !/^(?:this|that|the|you|we|i|这个|一下|这里|这些)$/iu.test(candidate)) return candidate;
+    }
+  }
+  // Prefer a named term only if the evidence supplies a single candidate.
+  // A paragraph listing multiple names is insufficient to pick one.
+  const named = text.match(/(?<![A-Za-z0-9_])(?:[A-Z][A-Za-z0-9_+-]*|[a-z]+[A-Z][A-Za-z0-9_]*)(?![A-Za-z0-9_])/g) || [];
+  const terms = [...new Set(named.filter((t) => t.length > 1 && !stop.has(t.toLowerCase())))];
+  if (terms.length === 1) return terms[0];
+  if (terms.length === 0 && facets.topics.length + facets.mechanisms.length === 1)
+    return [...facets.topics, ...facets.mechanisms][0];
   return null;
 }
 
@@ -52,16 +70,18 @@ function questionKind(question) {
 
 /** Build only from recorded Asks and their source context. Group membership
  * represents every shared-facet pair without materializing a clique. */
-export function buildAtlas(holes) {
+export async function buildAtlas(holes) {
   const nodes = new Map();
   const questions = [];
   const groups = new Map();
-  for (const hole of holes) {
+  for await (const hole of holes) {
     const byId = new Map(hole.nodes.map((n) => [n.id, n]));
     function add(node, field, label, kind) {
       const id = JSON.stringify([hole.hole_id, node.id, field]);
       if (nodes.has(id)) return id;
-      const facets = facetsOf(label);
+      const preset = field === "instruction" || field === "lens";
+      const subject = preset ? node.origin?.selected_text?.trim() || "" : label;
+      const facets = facetsOf(subject);
       nodes.set(id, {
         id,
         holeId: hole.hole_id,
@@ -69,7 +89,7 @@ export function buildAtlas(holes) {
         field,
         kind,
         label,
-        focus: field === "question" ? focusOf(label) : null,
+        focus: focusOf(subject, preset ? "selected_text" : field, facets),
         facets,
         canvas: hole.title,
       });
@@ -85,8 +105,16 @@ export function buildAtlas(holes) {
     function inquiry(node) {
       if (!node || isNoteNode(node)) return null;
       const ask = askOfNode(node);
-      const label = ask?.question.trim();
-      return label ? add(node, "question", label, questionKind(label)) : null;
+      if (!ask) return null;
+      const question = ask.question.trim();
+      if (question) return add(node, "question", question, questionKind(question));
+      // Preset Asks can have an empty typed question. The saved instruction
+      // or lens is the evidence of the action the reader actually took.
+      for (const field of ["instruction", "lens"]) {
+        const label = ask[field]?.trim();
+        if (label) return add(node, field, label, "question");
+      }
+      return null;
     }
     for (const node of hole.nodes) {
       if (isNoteNode(node)) continue;
@@ -99,8 +127,8 @@ export function buildAtlas(holes) {
         const kind = /^(?:>|[“「"])/u.test(selected) ? "quote" : "excerpt";
         const excerpt = add(node, "selected_text", selected, kind);
         if (target) questions.push({ from: excerpt, to: target });
-      } else if (!source && parent?.title) {
-        source = add(parent, "title", parent.title, "concept");
+      } else if (!source && parent?.title?.trim()) {
+        source = add(parent, "title", parent.title.trim(), "concept");
       }
       if (source && target && source !== target) questions.push({ from: source, to: target });
     }

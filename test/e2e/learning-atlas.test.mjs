@@ -22,15 +22,30 @@ try {
       },
     ],
   });
+  await fixture.store.saveHole({
+    hole_id: "abcdef12",
+    title: "Other canvas",
+    root_id: "other",
+    nodes: [{ id: "other", title: "Other question", origin: { web_root_question: "When is Session restored?" } }],
+  });
   const page = await context.newPage();
   await page.goto(app.baseUrl);
   await page.getByRole("button", { name: "Toggle rabbitholes" }).click();
   await page.getByRole("link", { name: "Learning Atlas" }).click();
-  await page.getByRole("button", { name: "Checkpoint", exact: true }).click();
+  await page.getByRole("combobox", { name: "Canvas scope" }).selectOption("12345678");
+  assert.equal(await page.getByRole("button", { name: "When is Session restored?", exact: true }).count(), 0);
+  await page.getByRole("combobox", { name: "Canvas scope" }).selectOption("");
+  await page.getByRole("button", { name: "When is Session restored?", exact: true }).click();
+  await page.getByRole("button", { name: /concepts · Session.*How does Session recover/ }).click();
+  await page.getByRole("button", { name: "Asked from · Checkpoint", exact: true }).click();
   await page.getByRole("button", { name: /Follow question.*How does Session recover/ }).click();
   await page.getByRole("link", { name: "Open original question" }).click();
   await page.locator("#reader:visible").getByText("Session recovery details", { exact: true }).first().waitFor();
   assert.equal(new URL(page.url()).pathname, "/12345678");
+  await page.goto(app.baseUrl + "/atlas");
+  await page.getByRole("button", { name: "How does Session recover?", exact: true }).click();
+  await page.getByRole("link", { name: "Open original question" }).click();
+  await page.locator("#reader:visible").getByText("Session recovery details", { exact: true }).first().waitFor();
   await context.close();
 } finally {
   await app.close();

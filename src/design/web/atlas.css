@@ -139,3 +139,18 @@
   padding-inline-start: 1em;
   border-inline-start: var(--border-default);
 }
+
+.atlas-scope {
+  text-align: end;
+}
+.atlas-scope select {
+  max-width: 30vw;
+  color: var(--fg);
+  background: var(--bg);
+  border: var(--border-default);
+}
+.atlas-scope p {
+  margin: 0.4em 0 0;
+}
+
+.atlas-dialog:modal { inset:0; width:100%; max-width:none; height:100dvh; max-height:none; margin:0; padding:0; border:0; background:var(--bg); }
