@@ -36,6 +36,8 @@ The CLI launcher keeps foreground and service-manager ownership across restarts.
 same bridge-owned capabilities. [GitHub Copilot CLI](deploy/copilot.md) reuses
 local login through native JSON-RPC sessions. [Claude Code](deploy/claude-code.md)
 uses the reader's local CLI authentication and native session store.
+[Antigravity](deploy/antigravity.md) uses the official CLI and account history,
+with bridge-mediated interactive `/fork` plus headless text generation.
 
 Background services need explicit CLI paths, provider credential variables and
 network/proxy environment. They do not inherit terminal exports. Exclude loopback

@@ -27,13 +27,15 @@ This is a usage inventory, not a promise that every variable is public configura
 | `COPILOT_PROVIDER_VISION` | `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/copilot.js` |
 | `COPILOT_PROVIDER_WIRE_API` | `src/node/bridge/agents/copilot-config.js` |
 | `COPILOT_PROVIDER_WIRE_MODEL` | `src/node/bridge/agents/copilot-config.js` |
-| `HOME` | `src/node/bridge/agents/claude.js`, `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
+| `GEMINI_HOME` | `src/node/bridge/agents/antigravity.js` |
+| `HOME` | `src/node/bridge/agents/antigravity.js`, `src/node/bridge/agents/claude.js`, `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
 | `NO_PROXY` | `src/node/bridge/agents/claude.js` |
 | `OPENCODE_CONFIG` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_CONTENT` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_DIR` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_DB` | `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/agents/opencode.js` |
 | `PATH` | `src/node/bridge/agents/isolation.js` |
+| `RABBITHOLE_BRIDGE_ANTIGRAVITY_BIN` | `src/node/bridge/agents/antigravity.js` |
 | `RABBITHOLE_BRIDGE_CLAUDE_BIN` | `src/node/bridge/agents/claude.js` |
 | `RABBITHOLE_BRIDGE_CODEX_BIN` | `src/node/bridge/agents/codex.js` |
 | `RABBITHOLE_BRIDGE_COPILOT_BIN` | `src/node/bridge/agents/copilot.js` |

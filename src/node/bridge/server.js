@@ -7,6 +7,7 @@ import { CodexBackend } from "./agents/codex.js";
 import { CopilotBackend } from "./agents/copilot.js";
 import { ClaudeBackend } from "./agents/claude.js";
 import { OpenCodeBackend } from "./agents/opencode.js";
+import { AntigravityBackend } from "./agents/antigravity.js";
 import { normalizeBackendConversation, sameBackendConversation } from "../../core/conversation.js";
 import { DOCUMENT_IMAGE_IMPORT_ROUTE } from "../../core/document-image-path.js";
 import { GENERATION_SYSTEM_PROMPT_V1 } from "../../core/prompts/generation-v1.js";
@@ -112,7 +113,8 @@ export async function createBridge({
     backends: { codex,
       opencode: new OpenCodeBackend({ env: bridgeConfigEnv(config, env) }),
       copilot: new CopilotBackend({ env: bridgeConfigEnv(config, env) }),
-      claude: new ClaudeBackend({ env: bridgeConfigEnv(config, env), allowLocalRead: config.claude?.allow_local_read === true }) },
+      claude: new ClaudeBackend({ env: bridgeConfigEnv(config, env), allowLocalRead: config.claude?.allow_local_read === true }),
+      antigravity: new AntigravityBackend({ env: bridgeConfigEnv(config, env) }) },
     logger,
     ...(stateRefreshMs ? { refreshMs: stateRefreshMs } : {}),
   });

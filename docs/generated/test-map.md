@@ -49,6 +49,7 @@ Each description is harvested from the test file's `@protects` declaration.
 
 ## integration
 
+- `test/integration/antigravity-backend.test.mjs` — Antigravity catalog, streamed native answers, interactive native forks and restart persistence through the HTTP bridge.
 - `test/integration/backend-persistence.test.mjs` — fresh-browser document, attachment and native-conversation reopening after bridge restart.
 - `test/integration/branch-layout.test.mjs` — independently centered depth columns, direct-child cluster spacing, and folding.
 - `test/integration/bridge-failure-modes.test.mjs` — native bridge search failures, required MCP recovery, cancellation, concurrency and backend availability.

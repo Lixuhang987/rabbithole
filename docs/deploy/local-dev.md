@@ -83,9 +83,12 @@ launchctl bootstrap "gui/$(id -u)" ~/Library/LaunchAgents/local.rabbithole.bridg
 Open Model settings, paste the pairing link or token, and click Connect. For this
 installation, copy the token with `cat ~/.rabbithole/bridge-token | pbcopy`.
 Pairing is separate from Codex authentication; providers requiring login use
-`codex login`, `opencode auth login`, `copilot login`, or `claude auth login`.
+`codex login`, `opencode auth login`, `copilot login`, `claude auth login`, or
+launch `agy` and complete Google sign-in. Antigravity uses its official CLI
+credentials and native conversation store.
 Choose the backend in Model settings. See [Codex isolation](codex-ego-browser.md),
-[OpenCode setup](opencode.md), [Copilot setup](copilot.md), and [Claude Code setup](claude-code.md).
+[OpenCode setup](opencode.md), [Copilot setup](copilot.md), [Claude Code setup](claude-code.md), and
+[Antigravity setup](antigravity.md).
 
 Ordinary restarts retain pairing and disk documents under `~/.rabbithole/`.
 `--new-token` invalidates pairings. Preserve that data directory and native backend

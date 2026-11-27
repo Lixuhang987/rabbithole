@@ -17,7 +17,7 @@ directory from the stored canvas for each generation attempt. Folder instruction
 live in native instruction files and follow each backend's discovery and reload
 behavior. See [Local canvas folders](decisions/0005-local-canvas-folders.md).
 
-Codex, OpenCode, GitHub Copilot CLI, and Claude Code implement native sessions. Creates start
+Codex, OpenCode, GitHub Copilot CLI, Claude Code, and Antigravity implement native sessions. Creates start
 persistent sessions;
 generated-article Asks fork their associated sessions. Imported articles have no
 baseline: every Ask creates independently with the full readable body. An
@@ -31,6 +31,11 @@ assistant response establishes completion. Copilot runs as a bridge-owned stdio
 JSON-RPC child. Claude Code runs one non-interactive CLI process per attempt,
 uses native resume and fork, and requires an explicit successful result.
 Each backend retains its own history.
+Antigravity streams through the official CLI's headless JSON protocol. Its CLI
+does not expose fork through headless mode or ACP, so the bridge invokes the
+official interactive `/fork` in a PTY and confirms the new native conversation
+is persisted before continuing it headlessly. PTY forks serialize to distinguish
+new session files; only the native conversation ID is stored by Rabbithole.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -57,7 +62,11 @@ the store HTTP interface. The public MCP host and HTTP canvas transport have bee
 removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
 all backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
-The general user skill catalog and user MCP servers remain disabled.
+The general user skill catalog and user MCP servers remain disabled. Antigravity
+gets read-only access to the canvas folder and document-image, configured
+haiku.rag, and explicitly selected Ego tools through a bridge-owned workspace
+MCP profile; known global/plugin MCP servers are denied without rewriting user
+configuration.
 
 Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all

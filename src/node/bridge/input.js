@@ -25,7 +25,7 @@ function sessionReference(value, backend) {
 export function generationRequest(body) {
   if (!object(body)) invalid('Request must be a JSON object.');
   fields(body, ['backend', 'model', 'reasoning', 'holeId', 'sourceSession', 'resumeSession', 'input']);
-  if (!['codex', 'opencode', 'copilot', 'claude'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
+  if (!['codex', 'opencode', 'copilot', 'claude', 'antigravity'].includes(body.backend)) throw new BridgeError('This backend is not implemented.', 'backend_unavailable', 400);
   string(body.model, 'model', true);
   string(body.reasoning, 'reasoning');
   string(body.holeId, 'hole id');

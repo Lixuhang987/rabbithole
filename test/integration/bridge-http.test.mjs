@@ -81,7 +81,7 @@ try {
   const stateResponse = await request('/bridge/events');
   const stateReader = stateResponse.body.getReader();
   const stateText = new TextDecoder().decode((await stateReader.read()).value);
-  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex', 'opencode', 'copilot', 'claude']);
+  assert.deepEqual(JSON.parse(stateText.split('data: ')[1].split('\n')[0]).agents.map((agent) => agent.id), ['codex', 'opencode', 'copilot', 'claude', 'antigravity']);
   await stateReader.cancel();
 
   const imports = path.join(imageRoot, 'imports');

@@ -6,6 +6,7 @@ export const GENERATION_SYSTEM_PROMPT_V1 = [
   "",
   LEARNING_GUIDANCE_V1.trim(),
   "",
+  "启用了知识库时，只要用户的问题涉及某本书，就先调用知识库的文档列表工具查找对应目录或文档",
   `Local document images use Markdown paths under ${DOCUMENT_IMAGE_PREFIX}.`,
   `When the ${DOCUMENT_IMAGE_TOOL} tool is available and a figure is relevant, call it with the exact path.`,
   "If you embed a local figure, reuse its original Markdown image path.",

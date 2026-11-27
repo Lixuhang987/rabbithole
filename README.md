@@ -6,7 +6,7 @@ An infinite canvas for learning. Start with a question or webpage, ask at any po
 
 ## Quick start
 
-Requires Node 18+, a browser, and one installed backend: Codex, OpenCode, GitHub Copilot CLI, or Claude Code.
+Requires Node 18+, a browser, and one installed backend: Codex, OpenCode, GitHub Copilot CLI, Claude Code, or Antigravity.
 
 ```bash
 npx @shlokkhemani/rabbithole bridge
@@ -28,8 +28,9 @@ computer. Exports and offline snapshots omit local session references. The bridg
 binds to loopback and requires pairing. There is no Rabbithole account or hosted
 document store.
 
-See [OpenCode setup](docs/deploy/opencode.md) and
-[Claude Code setup](docs/deploy/claude-code.md) for their CLI requirements.
+See [OpenCode setup](docs/deploy/opencode.md),
+[Claude Code setup](docs/deploy/claude-code.md), and
+[Antigravity setup](docs/deploy/antigravity.md) for their CLI requirements.
 Rabbithole's public MCP workflow and
 direct model endpoints have been removed. This release has no settings or session
 reference migration.
