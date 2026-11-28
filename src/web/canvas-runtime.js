@@ -8,3 +8,4 @@ export { flushPendingSaves } from "../ui/transport-status.js";
 export { registerRendererAssetName } from "../ui/renderer.js";
 export { whenViewAnimationSettled } from "../ui/canvas/camera.js";
 export { anchorClipBounds, viewportRect as overlayViewportRect } from "../ui/overlay/anchor.js";
+export { openNode } from "../ui/reader.js";
