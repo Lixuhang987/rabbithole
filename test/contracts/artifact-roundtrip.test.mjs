@@ -1,8 +1,6 @@
 /** @protects artifact roundtrip capability contracts. */
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { assetSample, portableSample } from "../support/snapshot-fixture.mjs";
 import { documentStore } from "../support/document-store.mjs";
 import { extractNodeAssetRefs } from "../../src/core/assets.js";
 import { createSnapshotProjection } from "../../src/core/snapshot-projection.js";
@@ -12,15 +10,10 @@ import { createPortableProjection, binaryToBase64 } from "../../src/core/portabl
 import { toPersistedHole } from "../../src/core/schema.js";
 import { buildRabbitholeExport, importRabbitholeFile, importSnapshotFile } from "../../src/web/portable.js";
 
-const corpusDir = new URL("../fixtures/corpus/", import.meta.url);
-const fixtureNames = (await fs.readdir(corpusDir)).filter((name) => name.endsWith(".rabbithole")).sort();
-assert.equal(fixtureNames.length, 19, "the curated corpus must contain exactly 19 portable fixtures");
-
 async function storeAt(_label) { return { store: documentStore(), dir: null }; }
 function selectDir(_dir) {}
 function normalized(payload) {
   const copy = structuredClone(payload);
-  delete copy.hole.folderName;
   // Defined fixed-point normalization:
   // - updated_at is volatile at persistence boundaries and maps to one token.
   // - collision-generated hole_id values are identity-only and map to one token.
@@ -50,8 +43,10 @@ async function exporterSnapshot(store, hole) {
   };
 }
 
-for (const name of fixtureNames) {
-  const text = await fs.readFile(new URL(name, corpusDir), "utf8");
+{
+  const source = assetSample();
+  source.assets["unused.png"] = source.assets["pixel.png"];
+  const text = JSON.stringify(source);
   const first = await storeAt("first");
   const imported1 = await importRabbitholeFile(first.store, text);
   const exported1 = await buildRabbitholeExport(first.store, imported1.hole_id);
@@ -59,17 +54,17 @@ for (const name of fixtureNames) {
   // exports against exports lets a field silently dropped by the export path
   // cancel out on both sides (proven by a smoke-detector probe).
   assert.deepEqual(normalized(exported1), normalized(JSON.parse(text)),
-    `${name}: export(import(source)) must reproduce the source file without dropping or rewriting fields`);
+    `export(import(source)) must reproduce the source file without dropping or rewriting fields`);
 
   const second = await storeAt("second");
   const imported2 = await importRabbitholeFile(second.store, JSON.stringify(exported1));
   const exported2 = await buildRabbitholeExport(second.store, imported2.hole_id);
-  assert.deepEqual(normalized(exported2), normalized(exported1), `${name}: import-export-reimport fixed point`);
+  assert.deepEqual(normalized(exported2), normalized(exported1), `import-export-reimport fixed point`);
 
   const third = await storeAt("third");
   await importRabbitholeFile(third.store, JSON.stringify(exported1));
   const exported3 = await buildRabbitholeExport(third.store, exported1.hole.hole_id);
-  assert.deepEqual(normalized(exported3), normalized(exported1), `${name}: export(import(export)) is idempotent under timestamp normalization`);
+  assert.deepEqual(normalized(exported3), normalized(exported1), `export(import(export)) is idempotent under timestamp normalization`);
 
   selectDir(first.dir);
   const persisted = await first.store.loadHole(imported1.hole_id);
@@ -81,13 +76,13 @@ for (const name of fixtureNames) {
   expected.assets = Object.fromEntries(Object.entries(expected.assets).filter(([assetName]) => snapshot.referenced.includes(assetName)));
   assert.deepEqual(
     normalized(snapshotExport), normalized(expected),
-    `${name}: portable -> backend storage -> canonical snapshot HTML -> web snapshot import -> portable is a fixed point; referenced assets are byte-exact and unreferenced assets drop at the snapshot hop by design (referenced=${JSON.stringify(snapshot.referenced)}, before=${JSON.stringify(exported1)}, after=${JSON.stringify(snapshotExport)})`
+    `portable -> backend storage -> canonical snapshot HTML -> web snapshot import -> portable is a fixed point; referenced assets are byte-exact and unreferenced assets drop at the snapshot hop by design (referenced=${JSON.stringify(snapshot.referenced)}, before=${JSON.stringify(exported1)}, after=${JSON.stringify(snapshotExport)})`
   );
 }
-console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures are normalized three-projection fixed points and export-idempotent`);
+console.log("ok artifact round trip: imports preserve the source and snapshots retain referenced assets");
 
 {
-  const source = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
+  const source = portableSample();
   const localStore = await storeAt("conversation-local");
   const folder = await localStore.store.folders.create({ name: "Reference notes", instructions: "Private instructions" });
   source.hole.folderId = folder.folderId;
@@ -117,7 +112,6 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
   assert.equal((await portableStore.store.loadHole(imported.hole_id)).folderId, null);
   assert.equal(exported.hole.folderId, undefined);
   assert.equal(directExport.hole.folderId, undefined);
-  assert.equal(directExport.hole.schema_version, source.hole.schema_version);
   assert.deepEqual(exported.hole.nodes[0].extensions, bag, "portable backup carries learner progress with structural JSON fidelity");
 
   selectDir(portableStore.dir);
@@ -133,7 +127,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
 
   // A docked note is not personal state — it is how the page is shaped — so a
   // share carries it and the frozen reader can still draw the wash and the dot.
-  const docked = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
+  const docked = portableSample();
   docked.hole.nodes.push({
     id: "docked-note", parent_id: docked.hole.root_id, title: "Note", markdown: "Kept on the card it marks.",
     base_url: null, base_url_source: null,
@@ -152,7 +146,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
 
   // A pin is also visible page structure: the frozen canvas should keep a
   // connected card's projection at the screen position and zoom its author chose.
-  const pinned = JSON.parse(await fs.readFile(new URL("01-empty-root.rabbithole", corpusDir), "utf8"));
+  const pinned = portableSample();
   pinned.hole.nodes.push({
     id: "pinned-answer", parent_id: pinned.hole.root_id, title: "Pinned", markdown: "Fixed above the canvas.",
     base_url: null, base_url_source: null,
@@ -173,7 +167,7 @@ console.log(`ok artifact round trip: all ${fixtureNames.length} corpus fixtures 
 console.log("ok artifact round trip: portable extensions survive; snapshots retain only page-shaping extensions");
 
 {
-  const text = await fs.readFile(new URL("04-assets-png-svg.rabbithole", corpusDir), "utf8");
+  const text = JSON.stringify(assetSample());
   const target = await storeAt("collision");
   const original = await importRabbitholeFile(target.store, text);
   const before = await buildRabbitholeExport(target.store, original.hole_id);

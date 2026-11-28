@@ -111,7 +111,7 @@
     "name": "node_extensions_patch replaces one opaque namespace",
     "initial": { "root_id": "root", "nodes": [{ "id": "root", "extensions": { "learn": { "kept": true }, "review": { "old": true } } }] },
     "events": [{ "event": { "type": "node_extensions_patch", "node_id": "root", "namespace": "review", "value": { "version": 1 } } }],
-    "expected": { "hole_id": "", "title": "Untitled", "folderId": null, "root_id": "root", "created_at": null, "view_state": null, "nodes": [{ "id": "root", "extensions": { "learn": { "kept": true }, "review": { "version": 1 } } }] },
+    "expected": {"hole_id": "", "title": "Untitled", "folderId": null, "root_id": "root", "created_at": null, "view_state": null, "nodes": [{"id": "root", "parent_id": null, "title": "", "markdown": "", "base_url": null, "base_url_source": null, "origin": null, "position": {"x": 0, "y": 0}, "size": null, "font_scale": 1, "collapsed": false, "status": "answered", "read": false, "created_at": null, "extensions": {"learn": {"kept": true}, "review": {"version": 1}}}]},
     "expected_effects": { "node_id": "root" }
   },
   {
@@ -132,7 +132,7 @@
     "name": "block_state deep-merges learner state and tolerates invalid targets",
     "initial": { "root_id": "root", "nodes": [{ "id": "root", "extensions": { "kept": { "nested": [1] }, "learn": { "c8lb3": { "attempts": 1, "revealed": false }, "other": { "score": 9 } } } }] },
     "events": [{ "event": { "type": "block_state", "node_id": "ghost", "block_id": "c8lb3", "state": { "attempts": 99 } } }, { "event": { "type": "block_state", "node_id": "root", "state": { "attempts": 99 } } }, { "event": { "type": "block_state", "node_id": "root", "block_id": "c8lb3", "state": { "attempts": 2, "last": { "option": 1, "correct": true }, "revealed": true } } }],
-    "expected": { "hole_id": "", "title": "Untitled", "folderId": null, "root_id": "root", "created_at": null, "view_state": null, "nodes": [{ "id": "root", "extensions": { "kept": { "nested": [1] }, "learn": { "c8lb3": { "attempts": 2, "revealed": true, "last": { "option": 1, "correct": true } }, "other": { "score": 9 } } } }] },
+    "expected": {"hole_id": "", "title": "Untitled", "folderId": null, "root_id": "root", "created_at": null, "view_state": null, "nodes": [{"id": "root", "parent_id": null, "title": "", "markdown": "", "base_url": null, "base_url_source": null, "origin": null, "position": {"x": 0, "y": 0}, "size": null, "font_scale": 1, "collapsed": false, "status": "answered", "read": false, "created_at": null, "extensions": {"kept": {"nested": [1]}, "learn": {"c8lb3": {"attempts": 2, "revealed": true, "last": {"option": 1, "correct": true}}, "other": {"score": 9}}}}]},
     "expected_effects": { "node_id": "root" }
   },
   { "name": "unknown event type throws", "initial": { "nodes": [] }, "events": [{ "event": { "type": "future_event" } }], "expected_error": "Unsupported hole event: future_event" }

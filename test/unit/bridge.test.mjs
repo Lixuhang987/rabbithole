@@ -134,7 +134,27 @@ try {
   probeState = unavailableAgent("claude", "signed_out", "claude /login");
   await store.refresh();
   assert.equal(changes, 3);
-  store.close();
+  await store.close();
+
+  let releaseProbe = (_value) => {};
+  const pendingProbe = new Promise((resolve) => { releaseProbe = resolve; });
+  const shuttingDown = new BridgeStateStore({
+    version: "test", refreshMs: 60_000,
+    backends: { codex: { initialState: () => startingAgent("codex", "Starting Codex"), probe: () => pendingProbe } },
+  });
+  let publishedAfterClose = false;
+  shuttingDown.subscribe(() => { publishedAfterClose = true; });
+  const pendingRefresh = shuttingDown.refresh();
+  let drained = false;
+  const closed = Promise.resolve(shuttingDown.close()).then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false, "shutdown waits until the backend probe has stopped touching its directories");
+  releaseProbe(ready);
+  await closed;
+  await pendingRefresh;
+  assert.equal(drained, true);
+  assert.equal(publishedAfterClose, false, "the draining probe cannot publish or schedule work after close");
+  assert.equal(shuttingDown.timer, null);
 } finally {
   await fs.rm(temporaryRoot, { recursive: true, force: true });
 }

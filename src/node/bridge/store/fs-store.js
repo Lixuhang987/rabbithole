@@ -47,7 +47,6 @@ export class FsStore {
 
   async saveHole(hole, options = {}) {
     const directory = this.holeDirectory(hole?.hole_id);
-    if (hole?.schema_version !== undefined) parsePersistedHole(hole);
     const persisted = toPersistedHole(hole, options);
     if (persisted.folderId) await this.folders.require(persisted.folderId);
     await fs.mkdir(directory, { recursive: true });

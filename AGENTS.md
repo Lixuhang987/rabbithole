@@ -46,8 +46,9 @@ Bridge pairing data lives under `~/.rabbithole/`
 - All generation uses the semantic `/bridge/generate` contract. Creates and
   forks each own a new session; only completed current attempts bind articles.
 - Codex, OpenCode, GitHub Copilot CLI, and Claude Code implement native create/fork.
-- This architecture removes compatibility execution and settings/reference
-  migrations. Refuse future document formats clearly; never truncate them.
+- 本项目未上线，每次修改都可以直接破坏性修改，不需要考虑兼容性。
+- Keep only the current data and settings formats; update producers, consumers
+  and fixtures together when those formats change.
 - Keep credentials, pairing tokens and native session references out of portable
   documents. Application diagnostics use stderr; CLI stdout carries its banner.
 - Put product-owned SVG icons/brand marks in `src/core/html/icons.js` and render

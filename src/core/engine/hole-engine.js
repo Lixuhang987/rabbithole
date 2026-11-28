@@ -35,6 +35,7 @@ export class HoleEngine {
 
   toHole() { return holeStateToHole(this.state); }
 
+  /** @param {string | null} folderId */
   setFolderId(folderId) {
     this.state = { ...this.state, folderId: folderId ?? null };
     this.saveChain.markDirty();

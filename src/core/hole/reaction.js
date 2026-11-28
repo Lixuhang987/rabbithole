@@ -20,6 +20,5 @@ export function normalizeReactionKey(value) {
 export function reactionInstructionForNode(node) {
   const stored = String(node?.origin?.instruction ?? "").trim();
   if (stored) return stored.slice(0, 4000);
-  const key = normalizeReactionKey(node?.markdown);
-  return key ? DEFAULT_REACTION_PROMPTS[key].instruction : String(node?.markdown ?? "");
+  return String(node?.markdown ?? "");
 }

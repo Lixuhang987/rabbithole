@@ -21,3 +21,5 @@ Product interaction rules belong in product documentation. Avoid automated asser
 Performance ceilings are reviewed product decisions. Recalibration merges new measurements into their existing rationale instead of replacing that context.
 
 Live-provider evaluations are opt-in quality probes, not deterministic gates. Credentials and private documents never belong in fixtures, logs, snapshots, or committed output.
+
+The Antigravity live acceptance test requires a signed-in local `agy` CLI with Gemini 3.8 Flash available. It uses synthetic input and checks native cache counters across real forks. It is excluded from `npm test`; invoke it explicitly with `npm run test:antigravity-live`.

@@ -45,6 +45,7 @@ export function runCaptured(executable, args, {
   return new Promise((resolve, reject) => {
     let settled = false;
     let stdout = "";
+    let stderr = "";
     const child = spawn(executable, args, {
       cwd,
       env,
@@ -58,7 +59,10 @@ export function runCaptured(executable, args, {
     }, timeoutMs);
 
     child.stdout.setEncoding("utf8");
-    child.stderr.resume();
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < CAPTURE_LIMIT) stderr += chunk.slice(0, CAPTURE_LIMIT - stderr.length);
+    });
     child.stdout.on("data", (chunk) => {
       if (stdout.length < CAPTURE_LIMIT) stdout += chunk.slice(0, CAPTURE_LIMIT - stdout.length);
     });
@@ -78,7 +82,7 @@ export function runCaptured(executable, args, {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ code, stdout });
+      resolve({ code, stdout, stderr });
     });
     child.stdin.once("error", (error) => {
       if (settled) return;

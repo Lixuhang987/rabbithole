@@ -469,7 +469,7 @@ export function mountAskingSettings(host) {
 }
 
 export function askingSettingsSection() {
-  // Touch storage at the section boundary so legacy shapes migrate before UI.
+  // Load current preferences before mounting the section.
   askPresets();
   reactionPrompts();
   return { id: "asking", label: "Quick questions", order: 5, mount: mountAskingSettings };

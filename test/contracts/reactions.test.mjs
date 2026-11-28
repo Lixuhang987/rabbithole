@@ -2,7 +2,6 @@
 import assert from "node:assert/strict";
 import { collectRelevantNotes } from "../../src/core/hole/ask.js";
 import { makeNode } from "../../src/core/hole/node.js";
-import { DEFAULT_REACTION_PROMPTS } from "../../src/core/hole/reaction.js";
 import { createPortableProjection } from "../../src/core/portable-projection.js";
 import { parsePersistedHole, toPersistedHole } from "../../src/core/schema.js";
 import { createSnapshotProjection } from "../../src/core/snapshot-projection.js";
@@ -47,17 +46,6 @@ assert.deepEqual(notes, [{
   content: "Keep the crisp example and concrete opening.",
   created_at: "2026-08-31T00:00:00.000Z",
 }], "agent context collects a reaction through the unchanged note path");
-const legacyReaction = makeNode({
-  ...reaction,
-  id: "legacy-reaction",
-  origin: { ...reaction.origin, instruction: undefined },
-});
-assert.equal(collectRelevantNotes(new Map([
-  [root.id, root],
-  [legacyReaction.id, legacyReaction],
-]), "root")[0].content, DEFAULT_REACTION_PROMPTS.up.instruction,
-"a persisted reaction created before prompts existed derives the current default from its glyph");
-
 for (const { label, projection } of [
   { label: "portable", projection: createPortableProjection(roundTrip, {}) },
   { label: "snapshot", projection: createSnapshotProjection(roundTrip, null, {}) },
@@ -70,4 +58,4 @@ for (const { label, projection } of [
   assert.equal(Object.hasOwn(projected.origin, "reaction"), false, `${label} projection adds no reaction-specific origin field`);
 }
 
-console.log("ok reaction contracts: glyph persistence, configured context, legacy fallback, portable, and snapshot");
+console.log("ok reaction contracts: glyph persistence, configured context, portable, and snapshot");

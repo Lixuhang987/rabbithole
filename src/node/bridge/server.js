@@ -391,7 +391,7 @@ export async function createBridge({
   async function close() {
     if (closing) return;
     closing = true;
-    state.close();
+    const stateClosed = state.close();
     const shutdownError = new BridgeError(
       "Rabbithole bridge is shutting down.",
       "turn_failed",
@@ -399,6 +399,7 @@ export async function createBridge({
     );
     for (const controller of activeControllers) controller.abort(shutdownError);
     await Promise.allSettled(Object.values(state.backends).map((backend) => backend.close()));
+    await stateClosed;
     if (server.listening) {
       await new Promise((resolve) => closeServerGracefully(server, { onClosed: () => resolve(undefined) }));
     }

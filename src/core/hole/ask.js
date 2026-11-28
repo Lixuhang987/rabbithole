@@ -18,7 +18,7 @@ export function isNoteNode(node) {
 /*
  * Docking is presentation, never identity: a docked note is an ordinary note
  * node that renders on its parent card (wash + margin dot) instead of owning a
- * place on the canvas. Schema-v2 stores the flag in extensions.note; the
+ * place on the canvas. Storage encodes the flag in extensions.note; the
  * canonical in-memory view is node.view.docked.
  */
 /** @param {{ origin?: unknown, parent_id?: unknown, view?: any, extensions?: any } | null | undefined} node */
@@ -52,7 +52,7 @@ export function branchTypeOfNode(node) {
 }
 
 /**
- * Derive the canonical Ask from a schema-v2 node. The persisted `origin`
+ * Derive the canonical Ask from a document node. The persisted `origin`
  * fields project into one domain shape shared by browser actions and rendering.
  *
  * @param {HoleNode} node
@@ -116,20 +116,14 @@ export function validateAsk(value) {
 }
 
 /**
- * Validate every schema-v2 origin shape that Rabbithole owns. Unknown legacy
- * shapes remain opaque for backwards compatibility; recognized Ask fields do
- * not get the old unchecked escape hatch.
+ * Validate the current persisted origin fields.
  * @param {unknown} origin
  * @param {string} nodeId
  */
-export function validateLegacyAskOrigin(origin, nodeId) {
+export function validateAskOrigin(origin, nodeId) {
   if (origin === null) return true;
   if (!origin || typeof origin !== "object" || Array.isArray(origin)) throw new Error(`Persisted node ${nodeId} origin must be object or null`);
   const raw = /** @type {Record<string, any>} */ (origin);
-  const owned = raw.kind === "note" || "question" in raw || "selected_text" in raw || "anchor" in raw
-    || "branch_type" in raw || "lens" in raw || "instruction" in raw || "attachment_assets" in raw
-    || "web_root_question" in raw;
-  if (!owned) return true;
   if (raw.kind !== undefined && raw.kind !== "note") throw new Error(`Persisted node ${nodeId} origin.kind is invalid`);
   if (raw.author !== undefined && raw.author !== "human" && raw.author !== "agent") throw new Error(`Persisted node ${nodeId} origin.author is invalid`);
   for (const field of ["question", "selected_text", "web_root_question"]) {
@@ -141,10 +135,7 @@ export function validateLegacyAskOrigin(origin, nodeId) {
   if (raw.anchor !== undefined && raw.anchor !== null && !normalizeAnchor(raw.anchor)) throw new Error(`Persisted node ${nodeId} origin.anchor is invalid`);
   if (raw.attachment_assets !== undefined) {
     if (!Array.isArray(raw.attachment_assets) || raw.attachment_assets.length > MAX_ASK_ATTACHMENTS) throw new Error(`Persisted node ${nodeId} origin.attachments are invalid`);
-    // Schema-v2 files historically admitted arbitrary strings here and the
-    // host filtered unsafe or missing assets when rehydrating an Ask. Keep old
-    // files open while `askOfNode()` produces the strict, sanitized Ask shape.
-    for (const name of raw.attachment_assets) if (typeof name !== "string") throw new Error(`Persisted node ${nodeId} origin.attachments are invalid`);
+    validateAskAttachments(raw.attachment_assets, `Persisted node ${nodeId} origin.attachments`);
   }
   return true;
 }

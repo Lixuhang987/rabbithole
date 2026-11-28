@@ -12,6 +12,7 @@ import { validatePortableProjection } from "../../src/core/portable-projection.j
 import { snapshotFixture } from "../support/snapshot-fixture.mjs";
 import { bootWebApp } from "../support/web-app-harness.mjs";
 import { toPersistedHole } from "../../src/core/schema.js";
+import { createWhimsicalHoleId, pathnameForHole } from "../../src/web/hole-id.js";
 import { CANVAS_STYLES } from "../support/design-css.mjs";
 
 process.env.RABBITHOLE_NO_BROWSER = "1";
@@ -121,17 +122,15 @@ async function runLiveSnapshotDownload() {
   try {
     const page = await browser.newPage({ acceptDownloads: true });
     const storage = await seedStorageBridge(page.context());
-    await page.goto(app.baseUrl);
-    await page.waitForFunction(() => !!window.__rabbitholeTest);
-    await page.keyboard.press("Escape");
-    await page.evaluate((markdown) => window.__rabbitholeTest.createDocument(markdown), hole.nodes[0].markdown);
-    const holeId = await page.evaluate(() => window.__rabbitholeTest.currentHoleId());
+    // Seed before mounting: an open document owns its graph and flushes it on
+    // pagehide, so replacing its backing record immediately before reload races.
+    const holeId = createWhimsicalHoleId();
     const persisted = toPersistedHole({ ...hole, hole_id: holeId });
     await storage.store.saveHole(persisted);
     await storage.store.putAsset(persisted.hole_id, "diagram.png", referencedBytes);
     await storage.store.putAsset(persisted.hole_id, "paste-deadbeef.png", pastedBytes);
     await storage.store.putAsset(persisted.hole_id, "unused.png", unreferencedBytes);
-    await page.reload();
+    await page.goto(`${app.baseUrl}${pathnameForHole(holeId)}`);
     await page.waitForSelector("#t-share");
     await page.waitForSelector(".rh-img-frame .rh-img-handle");
     await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });

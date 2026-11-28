@@ -19,7 +19,7 @@ export function normalizeBookmark(state) {
   return out;
 }
 
-/** Schema-v2 compatibility projection; `mode` is ignored by the product. @param {unknown} state @returns {PersistedViewState | null} */
+/** Persist the canvas/reader bookmark. @param {unknown} state @returns {PersistedViewState | null} */
 export function normalizeViewState(state) {
   const bookmark = normalizeBookmark(state);
   if (!bookmark) return null;

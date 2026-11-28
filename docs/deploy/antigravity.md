@@ -26,14 +26,35 @@ before sending the Ask. Fork operations serialize so sibling Asks cannot claim
 each other's session IDs. A completed child remains available after bridge
 restart.
 
+If agy reports an empty conversation ID while starting a new conversation,
+the bridge retries once after the failed process exits, provided no turn has started.
+
 Antigravity does not currently expose native fork in headless mode or ACP. The
 interactive `/fork` command and local conversation database are therefore the
 fork integration seam; a CLI update can change it. Missing or unrecognized
 history fails explicitly rather than replaying transcript text. Keep the
 Antigravity conversation store when reopening saved Rabbithole articles.
 
-This backend sends text and supports read-only local file access within the
-canvas folder, `read_image` for `/docs/` images, configured haiku.rag tools, and
+## Fork cache reuse
+
+The Bridge removes `Conversation ID` and `Artifact Directory Path` only from
+agy's built-in system context. Answers belong on the canvas rather than in agy's
+artifact workflow. Native histories, directories and request session IDs stay
+independent. Prefix reuse still depends on matching input and upstream policy.
+
+Each generation process gets an authenticated loopback HTTPS proxy and a
+temporary certificate through its own environment. No system trust or user
+settings change. Only Google Code Assist generation requests are rewritten;
+other HTTPS traffic passes through. Existing HTTP(S) proxy and `NO_PROXY`
+settings and `AGY_CA_CERT` trust are retained upstream. The Bridge closes the
+proxy and removes the temporary certificate when the process ends or is cancelled.
+The CLI's generated system context and certificate environment are integration
+seams that must be verified after agy updates.
+
+This backend sends text and can read local files accessible to the Bridge's
+system account, including outside the canvas folder. For files outside the
+canvas folder, provide an absolute path. It also supports
+`read_image` for `/docs/` images, configured haiku.rag tools, and
 the explicitly configured Ego browser skill. Rabbithole writes its MCP allowlist
 to a bridge-owned workspace profile; the user's global MCP configuration stays
 unchanged, and known global/plugin MCP servers receive explicit deny rules.

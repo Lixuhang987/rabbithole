@@ -5,7 +5,7 @@ import { FIELDS, makeNode, projectNode } from "../../src/core/hole/node.js";
 import { createHoleState, holeStateToHole, reduceHoleEvent } from "../../src/core/hole/reduce.js";
 import { parsePersistedHole, toPersistedHole, validatePersistedHole } from "../../src/core/schema.js";
 
-const legacyNode = {
+const storedNode = {
   id: "child",
   parent_id: "root",
   title: "Why?",
@@ -35,10 +35,10 @@ const legacyNode = {
   },
 };
 
-const node = makeNode(legacyNode);
+const node = makeNode(storedNode);
 assert.deepEqual(Object.keys(node), Object.keys(FIELDS), "makeNode is driven by the one FIELDS declaration");
 assert.deepEqual(node.view, { pin: { x: 2, y: 3 }, docked: true });
-assert.deepEqual(node.progress, legacyNode.extensions.learn);
+assert.deepEqual(node.progress, storedNode.extensions.learn);
 assert.deepEqual(node.extensions, { third_party: { kept: true } });
 
 const expectedKeys = (target) => Object.entries(FIELDS)
@@ -59,11 +59,11 @@ for (const target of targets) {
 /** @type {Array<"persist" | "hydrate" | "portable">} */
 const roundTripTargets = ["persist", "hydrate", "portable"];
 for (const target of roundTripTargets) {
-  assert.deepEqual(projectNode(node, target).extensions, legacyNode.extensions, `${target} round-trips all schema-v2 namespaces`);
+  assert.deepEqual(projectNode(node, target).extensions, storedNode.extensions, `${target} round-trips all stored namespaces`);
 }
 assert.deepEqual(projectNode(node, "snapshot").extensions, {
-  canvas: legacyNode.extensions.canvas,
-  note: legacyNode.extensions.note,
+  canvas: storedNode.extensions.canvas,
+  note: storedNode.extensions.note,
 }, "snapshot projection keeps page-shaping namespaces and defaults all others private");
 assert.equal(Object.hasOwn(projectNode(node, "wire"), "extensions"), false);
 
@@ -77,7 +77,7 @@ const persisted = toPersistedHole({
 }, { updatedAt: "2026-08-29T00:00:01.000Z" });
 assert.equal(validatePersistedHole(persisted), true);
 assert.deepEqual(parsePersistedHole(persisted), persisted);
-assert.deepEqual(makeNode(persisted.nodes[0]), node, "schema-v2 persistence rehydrates the canonical Node without field drift");
+assert.deepEqual(makeNode(persisted.nodes[0]), node, "stored persistence rehydrates the canonical Node without field drift");
 
 const ask = askOfNode(node);
 assert.ok(ask);
@@ -107,29 +107,18 @@ assert.equal(state.asks.get("pending").error.retryable, true);
 state = reduceHoleEvent(state, { type: "node_answered", node_id: "pending", markdown: "Done", title: "Done" }).state;
 assert.equal(state.asks.get("pending").state, "settled");
 assert.equal(state.nodes.get("pending").extensions.generation, undefined);
-assert.equal(holeStateToHole(state).asks, undefined, "Ask is canonical engine state, not a schema-v2 wire change");
+assert.equal(holeStateToHole(state).asks, undefined, "Ask is canonical engine state, not a stored wire change");
 
-let extensionState = createHoleState({ root_id: "child", nodes: [makeNode(legacyNode)] }, { canonicalNodes: true });
+let extensionState = createHoleState({ root_id: "child", nodes: [makeNode(storedNode)] }, { canonicalNodes: true });
 extensionState = reduceHoleEvent(extensionState, {
   type: "node_extensions_patch", node_id: "child", namespace: "canvas", value: {},
 }).state;
 assert.deepEqual(extensionState.nodes.get("child").view, { docked: true },
   "a canvas namespace replacement removes omitted fields while preserving note presentation");
 assert.deepEqual(holeStateToHole(extensionState).nodes[0].extensions, {
-  note: legacyNode.extensions.note,
-  learn: legacyNode.extensions.learn,
-  third_party: legacyNode.extensions.third_party,
-}, "removing a canonical canvas field survives the schema-v2 projection");
+  note: storedNode.extensions.note,
+  learn: storedNode.extensions.learn,
+  third_party: storedNode.extensions.third_party,
+}, "removing a canonical canvas field survives the stored projection");
 
-const oldPersisted = {
-  schema_version: 2,
-  hole_id: "old-file",
-  title: "Old file",
-  root_id: "root",
-  created_at: null,
-  updated_at: null,
-  view_state: { mode: "reader", node_id: "root", scroll: 9 },
-  nodes: [{ ...projectNode(makeNode({ id: "root" }), "persist"), origin: { web_root_question: "Old question" } }],
-};
-assert.equal(parsePersistedHole(oldPersisted).nodes[0].origin.web_root_question, "Old question");
-console.log("ok node projection: one field table, five targets, canonical Ask lifecycle, and schema-v2 compatibility");
+console.log("ok node projection: one field table, five targets, canonical Ask lifecycle, and current persistence");

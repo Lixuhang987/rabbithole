@@ -119,5 +119,6 @@ export class BridgeStateStore {
     this.closed = true;
     clearTimeout(this.timer);
     this.listeners.clear();
+    return this.refreshPromise;
   }
 }

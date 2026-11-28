@@ -45,7 +45,7 @@
     },
     {
       "id": "snapshot_math_bytes",
-      "description": "Frozen HTML size for the math-heavy reference corpus",
+      "description": "Frozen HTML size for the math-heavy sample",
       "unit": "bytes",
       "tolerance": 0.05,
       "rationale": "Exact UTF-8 snapshot size. Snapshots carry the note extensions namespace, docked-note affordances, complete Ask origins and clickable image thumbnails; retain the established absolute headroom.",
@@ -55,7 +55,7 @@
     },
     {
       "id": "snapshot_assets_bytes",
-      "description": "Frozen HTML size for the PNG/SVG reference corpus",
+      "description": "Frozen HTML size for the PNG/SVG sample",
       "unit": "bytes",
       "tolerance": 0.05,
       "rationale": "Exact UTF-8 snapshot size including assets. Snapshots carry the note extensions namespace, docked-note affordances, complete Ask origins and clickable image thumbnails; retain the established absolute headroom.",
@@ -65,7 +65,7 @@
     },
     {
       "id": "snapshot_math_build_ms",
-      "description": "Mean frozen-HTML build time (20 warm builds) for the math-heavy reference corpus",
+      "description": "Mean frozen-HTML build time (20 warm builds) for the math-heavy sample",
       "unit": "ms",
       "tolerance": 2,
       "rationale": "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.",
@@ -76,7 +76,7 @@
     },
     {
       "id": "snapshot_assets_build_ms",
-      "description": "Mean frozen-HTML build time (20 warm builds) for the PNG/SVG reference corpus",
+      "description": "Mean frozen-HTML build time (20 warm builds) for the PNG/SVG sample",
       "unit": "ms",
       "tolerance": 2,
       "rationale": "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.",

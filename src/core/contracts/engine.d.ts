@@ -26,9 +26,9 @@ export interface HoleNode {
   status?: "pending" | "answered";
   read?: boolean;
   created_at?: string | null;
-  /** Canonical presentation state (schema-v2: extensions.canvas/note). */
+  /** Canonical presentation state (stored: extensions.canvas/note). */
   view?: Record<string, any>;
-  /** Canonical learning/progress state (schema-v2: extensions.learn). */
+  /** Canonical learning/progress state (stored: extensions.learn). */
   progress?: Record<string, any>;
   /** Opaque JSON extension bag; reducer operations preserve it structurally. */
   extensions?: Record<string, any>;
@@ -56,10 +56,10 @@ export interface HoleState {
   root_id: string | null;
   created_at: unknown;
   view_state: PersistedViewState | null | unknown;
-  /** Canonical where-was-I state; schema-v2 `view_state.mode` is discarded. */
+  /** Canonical where-was-I state; stored `view_state.mode` is discarded. */
   bookmark: Omit<PersistedViewState, "mode"> | null;
   nodes: Map<string, HoleNode>;
-  /** Canonical outstanding-work model, derived from schema-v2 node origins. */
+  /** Canonical outstanding-work model, derived from stored node origins. */
   asks: Map<string, Ask>;
   /**
    * Ephemeral per-node progress ordering records. This reducer-only ledger is

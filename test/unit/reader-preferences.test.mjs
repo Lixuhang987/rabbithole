@@ -5,7 +5,6 @@ import {
   DEFAULT_ASK_PRESET_KEYS,
   DEFAULT_ASK_PRESETS,
   LENSES,
-  lensLabel,
   normalizeLens,
 } from "../../src/core/hole/lens.js";
 import { DEFAULT_REACTION_PROMPTS } from "../../src/core/hole/reaction.js";
@@ -86,38 +85,8 @@ assert.equal(Object.values(LENSES).every((preset) =>
 assert.strictEqual(DEFAULT_ASK_PRESETS.selection, LENSES);
 assert.strictEqual(DEFAULT_ASK_PRESETS.followup, DEFAULT_ASK_PRESETS.selection,
   "selection and follow-up share the same defaults until a reader unlinks them");
-assert.equal(lensLabel("example"), "Example", "retired persisted lenses keep their display label");
-assert.equal(normalizeLens("example"), null, "new asks cannot normalize to the retired Example lens");
 assert.equal(normalizeLens("custom"), "custom", "the optional slot keeps a stable lens key on new asks");
 
-const migratedPresets = normalizeAskPresets({
-  lenses: {
-    go_deeper: { label: "Mechanism", q: "Show the mechanism." },
-  },
-});
-assert.deepEqual(migratedPresets.followup.deeper,
-  { label: "Mechanism", instruction: "Show the mechanism.", removed: false },
-  "supported historical identifiers and q fields migrate to the canonical preset shape");
-assert.notEqual(migratedPresets.selection, migratedPresets.followup, "selection and follow-up sets are independent objects");
-
-const storedV1Presets = normalizeAskPresets(JSON.parse(JSON.stringify({
-  version: 1,
-  linked: false,
-  selection: {
-    explain: { label: "Stored explanation", instruction: "Use the stored wording.", removed: false },
-    example: { label: "Worked", instruction: "Show a stored example.", removed: false },
-  },
-  followup: {
-    example: { label: "Worked", instruction: "Show another example.", removed: false },
-  },
-})));
-assert.equal(Object.hasOwn(storedV1Presets.selection, "example"), false,
-  "a stored v1 Example entry is silently dropped from selection presets");
-assert.equal(Object.hasOwn(storedV1Presets.followup, "example"), false,
-  "a stored v1 Example entry is silently dropped from follow-up presets");
-assert.deepEqual(storedV1Presets.selection.explain,
-  { label: "Stored explanation", instruction: "Use the stored wording.", removed: false },
-  "a stored v1 preset retains its validated label, instruction, and removal flag");
 assert.equal(normalizeAskPresets(null).linked, true, "empty storage starts with one linked preset set");
 assert.equal(normalizeAskPresets({ linked: false }).linked, false, "an explicitly unlinked stored preference survives");
 assert.equal(normalizeAskPresets({ linked: "yes" }).linked, true, "only explicit false opts out of linking");
@@ -246,18 +215,6 @@ assert.deepEqual(normalizeReactionPrompts(null), {
   up: { instruction: DEFAULT_REACTION_PROMPTS.up.instruction },
   down: { instruction: DEFAULT_REACTION_PROMPTS.down.instruction },
 }, "fresh reaction prompts use the versioned defaults");
-assert.deepEqual(normalizeReactionPrompts({
-  version: 99,
-  prompts: {
-    up: { instruction: "  Keep this shape.  ", glyph: "editable-looking noise" },
-    down: { instruction: "   " },
-    future: { instruction: "Ignore me." },
-  },
-}), {
-  version: 1,
-  up: { instruction: "Keep this shape." },
-  down: { instruction: DEFAULT_REACTION_PROMPTS.down.instruction },
-}, "unknown, malformed, and blank reaction fields fall back without making glyphs configurable");
 assert.equal(reactionPrompt("👍").instruction, DEFAULT_REACTION_PROMPTS.up.instruction,
   "glyph aliases resolve to their fixed prompt slots");
 assert.equal(setReactionPrompt("up", { instruction: "  Keep the concrete opening.  " }).instruction,

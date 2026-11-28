@@ -75,6 +75,8 @@ export async function createStoreFixture() {
   const directory = path.join(temporary, "data");
   const env = { ...process.env, HOME: path.join(temporary, "home"), CODEX_HOME: path.join(temporary, "home/.codex"),
     RABBITHOLE_DIR: directory,
+    ...Object.fromEntries(["COPILOT", "OPENCODE", "CLAUDE", "ANTIGRAVITY"].map((name) =>
+      [`RABBITHOLE_BRIDGE_${name}_BIN`, path.join(temporary, `missing-${name.toLowerCase()}`)])),
     RABBITHOLE_BRIDGE_CODEX_BIN: path.join(root, "test/integration/fixtures/fake-codex.mjs"),
     RABBITHOLE_BRIDGE_EGO_BIN: path.join(root, "test/integration/fixtures/fake-ego-browser.mjs"),
     FAKE_CODEX_HISTORY: path.join(temporary, "history.json"),

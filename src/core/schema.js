@@ -1,15 +1,11 @@
 import { normalizeBackendConversation } from "./conversation.js";
-import { validateLegacyAskOrigin } from "./hole/ask.js";
+import { validateAskOrigin } from "./hole/ask.js";
 import { normalizeViewState } from "./hole/bookmark.js";
 import { projectNode } from "./hole/node.js";
 import { isFolderId } from "./store.js";
 
 /** @typedef {import("./contracts/artifact.js").PersistedHole} PersistedHole */
 /** @typedef {import("./contracts/artifact.js").PersistedNode} PersistedNode */
-
-export const ROOT_HOLE_SCHEMA_VERSION = 2;
-export const CURRENT_SCHEMA_VERSION = 3;
-export const NEWER_SCHEMA_MESSAGE = "This Rabbithole was saved by a newer version of Rabbithole — update to open it.";
 
 /** @template T @param {T} value @returns {T} */
 export function cloneJson(value) {
@@ -21,7 +17,6 @@ export function toPersistedHole(hole, { updatedAt = new Date().toISOString(), cl
   const nodes = Array.isArray(hole?.nodes) ? hole.nodes : [];
   /** @type {PersistedHole} */
   const persisted = {
-    schema_version: CURRENT_SCHEMA_VERSION,
     hole_id: String(hole?.hole_id ?? ""),
     title: String(hole?.title ?? ""),
     folderId: hole?.folderId ?? null,
@@ -46,9 +41,6 @@ export function parsePersistedHole(raw, { clone = true } = {}) {
   if (!hole || typeof hole !== "object" || Array.isArray(hole)) {
     throw new Error("Persisted Rabbithole must be an object");
   }
-  if (Number(hole.schema_version) > CURRENT_SCHEMA_VERSION) {
-    throw new Error(NEWER_SCHEMA_MESSAGE);
-  }
   validatePersistedHole(hole);
   return /** @type {PersistedHole} */ (hole);
 }
@@ -56,9 +48,6 @@ export function parsePersistedHole(raw, { clone = true } = {}) {
 /** @param {any} hole @returns {hole is PersistedHole} */
 export function validatePersistedHole(hole) {
   if (!hole || typeof hole !== "object" || Array.isArray(hole)) throw new Error("Persisted Rabbithole must be an object");
-  if (hole.schema_version !== ROOT_HOLE_SCHEMA_VERSION && hole.schema_version !== CURRENT_SCHEMA_VERSION) {
-    throw new Error("Persisted Rabbithole must have a supported schema_version.");
-  }
   if (typeof hole.hole_id !== "string" || !hole.hole_id) throw new Error("Persisted Rabbithole hole_id must be a non-empty string");
   if (typeof hole.title !== "string") throw new Error("Persisted Rabbithole title must be a string");
   if (hole.folderId != null && !isFolderId(hole.folderId)) {
@@ -81,7 +70,7 @@ function validatePersistedNode(node) {
   if (node.base_url_source !== null && !["explicit", "frontmatter", "inherited"].includes(node.base_url_source)) {
     throw new Error(`Persisted node ${node.id} base_url_source is invalid`);
   }
-  validateLegacyAskOrigin(node.origin, node.id);
+  validateAskOrigin(node.origin, node.id);
   if (!node.position || typeof node.position !== "object" || Array.isArray(node.position)
     || !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) {
     throw new Error(`Persisted node ${node.id} position must contain finite x and y numbers`);

@@ -8,11 +8,10 @@ import { routeProvider, seedConfiguredBridge } from "./provider-mock.mjs";
 import { serveStatic } from "./static-server.mjs";
 import { collectSubtreeIds } from "../../src/core/hole/tree.js";
 import { createHoleState, reduceHoleEvent } from "../../src/core/hole/reduce.js";
-import { snapshotFixture } from "./snapshot-fixture.mjs";
+import { assetSample, portableSample, snapshotFixture } from "./snapshot-fixture.mjs";
 
 const ROOT = path.resolve(new URL("../..", import.meta.url).pathname);
 const WEB_DIST = path.join(ROOT, "web/dist");
-const FIXTURES = ["02-math-heavy.rabbithole", "04-assets-png-svg.rabbithole"];
 const STREAM_CHUNKS = Array.from({ length: 40 }, (_, i) => `${i ? " " : "# Budget stream\n\n"}token-${i}`);
 
 /** @type {Array<{id: string, description: string, unit: string, tolerance: number, rationale: string, floor?: number}>} */
@@ -21,10 +20,10 @@ export const budgetDefinitions = [
   ["bundle_frozen_client_bytes", "Built frozen client bundle size", "bytes", 0.05, "Exact file size after a deterministic build."],
   ["web_initial_js_bytes", "JavaScript loaded before the hosted app becomes interactive", "bytes", 0.05, "Exact size of every initial script and the app module's static closure; export-only runtimes are excluded."],
   ["web_initial_css_bytes", "CSS loaded before the hosted app becomes interactive", "bytes", 0.05, "Exact size of every initial stylesheet; math fonts and rules remain lazy with the canvas runtime."],
-  ["snapshot_math_bytes", "Frozen HTML size for the math-heavy reference corpus", "bytes", 0.05, "Exact UTF-8 snapshot size."],
-  ["snapshot_assets_bytes", "Frozen HTML size for the PNG/SVG reference corpus", "bytes", 0.05, "Exact UTF-8 snapshot size including assets."],
-  ["snapshot_math_build_ms", "Mean frozen-HTML build time (20 warm builds) for the math-heavy reference corpus", "ms", 2, "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.", 25],
-  ["snapshot_assets_build_ms", "Mean frozen-HTML build time (20 warm builds) for the PNG/SVG reference corpus", "ms", 2, "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.", 25],
+  ["snapshot_math_bytes", "Frozen HTML size for the math-heavy sample", "bytes", 0.05, "Exact UTF-8 snapshot size."],
+  ["snapshot_assets_bytes", "Frozen HTML size for the PNG/SVG sample", "bytes", 0.05, "Exact UTF-8 snapshot size including assets."],
+  ["snapshot_math_build_ms", "Mean frozen-HTML build time (20 warm builds) for the math-heavy sample", "ms", 2, "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.", 25],
+  ["snapshot_assets_build_ms", "Mean frozen-HTML build time (20 warm builds) for the PNG/SVG sample", "ms", 2, "Mean of a 20-build loop defeats timer coarsening; 3x ceiling plus a 25ms floor absorbs host noise.", 25],
   ["cold_open_ms", "Cold navigation to the visible interactive setup landing", "ms", 2, "Minimum of isolated browser-context samples; 3x ceiling absorbs startup noise."],
   ["stream_dom_batches", "DOM mutation batches for a fixed 40-update synthetic stream", "batches", 1, "Minimum observed batch count on an otherwise-quiescent page; 2x ceiling with a 6-batch floor catches loss of rAF coalescing (which produces dozens of batches) without flaking.", 6],
   ["stream_update_ms", "Total browser duration for a fixed 40-update synthetic stream", "ms", 2, "Minimum of repeated samples; 3x ceiling absorbs browser scheduling noise."],
@@ -142,9 +141,8 @@ async function initialStylesheetBytes(webDist) {
 async function measureSnapshots(samples, onSample) {
   const exact = {};
   const timings = { snapshot_math_build_ms: [], snapshot_assets_build_ms: [] };
-  for (const fixtureName of FIXTURES) {
-    const source = JSON.parse(await fs.readFile(path.join(ROOT, "test/fixtures/corpus", fixtureName), "utf8"));
-    const stem = fixtureName.startsWith("02-") ? "math" : "assets";
+  const inputs = { math: portableSample("Inline $e^{i\\pi}+1=0$ and \\(a^2+b^2=c^2\\).\n\n$$\\int_0^1 x^2 dx=\\frac13$$\n\n\\[\\sum_{n=1}^{\\infty}n^{-2}=\\pi^2/6\\]"), assets: assetSample() };
+  for (const [stem, source] of Object.entries(inputs)) {
     let html = "";
     for (let i = 0; i < samples; i++) {
       const runs = 20;

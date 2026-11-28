@@ -83,37 +83,27 @@ function reduceNodeExtensionsPatch(state, event, options) {
   const namespace = String(event.namespace || "");
   const node = state.nodes.get(nodeId);
   if (!node || !/^[a-z][a-z0-9_-]*$/.test(namespace)) return withState(state);
-  if (Object.prototype.hasOwnProperty.call(node, "view")
-    || Object.prototype.hasOwnProperty.call(node, "progress")) {
-    const next = { ...node };
-    const value = cloneJson(event.value);
-    const objectValue = /** @type {Record<string, any>} */ (value && typeof value === "object" && !Array.isArray(value) ? value : {});
-    if (namespace === "canvas") {
-      const { docked, reaction, ..._canvas } = next.view || {};
-      next.view = {
-        ...objectValue,
-        ...(docked === true ? { docked: true } : {}),
-        ...(reaction === true ? { reaction: true } : {}),
-      };
-    }
-    else if (namespace === "note") {
-      const { docked: _docked, reaction: _reaction, ...view } = next.view || {};
-      next.view = {
-        ...view,
-        ...(objectValue.docked === true ? { docked: true } : {}),
-        ...(objectValue.reaction === true ? { reaction: true } : {}),
-      };
-    } else if (namespace === "learn") next.progress = objectValue;
-    else next.extensions = { ...next.extensions, [namespace]: value };
-    const nodes = cloneNodes(state, options);
-    nodes.set(nodeId, next);
-    return withState(namespace === "generation" ? stateWithNodeAsk({ ...state, nodes }, next, options) : { ...state, nodes }, { node_id: nodeId });
+  const next = makeNode(node);
+  const value = cloneJson(event.value);
+  const objectValue = /** @type {Record<string, any>} */ (value && typeof value === "object" && !Array.isArray(value) ? value : {});
+  if (namespace === "canvas") {
+    const { docked, reaction, ..._canvas } = next.view || {};
+    next.view = {
+      ...objectValue,
+      ...(docked === true ? { docked: true } : {}),
+      ...(reaction === true ? { reaction: true } : {}),
+    };
   }
-  // The reducer corpus is also the public schema-v2 replay contract, so raw
-  // schema-v2 inputs keep their historical namespace spelling.
-  const extensions = { ...(node.extensions ?? {}), [namespace]: cloneJson(event.value) };
+  else if (namespace === "note") {
+    const { docked: _docked, reaction: _reaction, ...view } = next.view || {};
+    next.view = {
+      ...view,
+      ...(objectValue.docked === true ? { docked: true } : {}),
+      ...(objectValue.reaction === true ? { reaction: true } : {}),
+    };
+  } else if (namespace === "learn") next.progress = objectValue;
+  else next.extensions = { ...next.extensions, [namespace]: value };
   const nodes = cloneNodes(state, options);
-  const next = { ...node, extensions };
   nodes.set(nodeId, next);
   return withState(namespace === "generation" ? stateWithNodeAsk({ ...state, nodes }, next, options) : { ...state, nodes }, { node_id: nodeId });
 }
@@ -124,22 +114,12 @@ function reduceBlockState(state, event, options) {
   const blockId = String(event.block_id || "");
   const node = state.nodes.get(nodeId);
   if (!node || !blockId || !event.state || typeof event.state !== "object" || Array.isArray(event.state)) return withState(state);
-  if (Object.prototype.hasOwnProperty.call(node, "progress")) {
-    const progress = node.progress || {};
-    const previous = progress[blockId] && typeof progress[blockId] === "object" && !Array.isArray(progress[blockId])
-      ? progress[blockId] : {};
-    const nodes = cloneNodes(state, options);
-    nodes.set(nodeId, { ...node, progress: { ...progress, [blockId]: { ...previous, ...cloneJson(event.state) } } });
-    return withState({ ...state, nodes }, { node_id: nodeId });
-  }
-  const extensions = { ...(node.extensions ?? {}) };
-  const learn = /** @type {Record<string, any>} */ (extensions.learn && typeof extensions.learn === "object" && !Array.isArray(extensions.learn)
-    ? extensions.learn : {});
-  const previous = learn[blockId] && typeof learn[blockId] === "object" && !Array.isArray(learn[blockId])
-    ? learn[blockId] : {};
-  extensions.learn = { ...learn, [blockId]: { ...previous, ...cloneJson(event.state) } };
+  const canonical = makeNode(node);
+  const progress = canonical.progress || {};
+  const previous = progress[blockId] && typeof progress[blockId] === "object" && !Array.isArray(progress[blockId])
+    ? progress[blockId] : {};
   const nodes = cloneNodes(state, options);
-  nodes.set(nodeId, { ...node, extensions });
+  nodes.set(nodeId, { ...canonical, progress: { ...progress, [blockId]: { ...previous, ...cloneJson(event.state) } } });
   return withState({ ...state, nodes }, { node_id: nodeId });
 }
 

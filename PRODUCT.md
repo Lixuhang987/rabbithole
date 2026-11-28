@@ -25,8 +25,6 @@ The first version connects nodes in two ways:
   facet field. The field and value explain the connection, for example
   `topics` containing `分布式系统` on both nodes. Either end can be explored first.
 
-See the [Learning Atlas proposal](docs/proposals/learning-atlas.md).
-
 ## Canvas and generation
 
 Answers retain the complete quoted content and question at their beginning.

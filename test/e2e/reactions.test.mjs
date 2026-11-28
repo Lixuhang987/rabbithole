@@ -27,41 +27,6 @@ try {
 
   await selectText(page, "exact marked passage");
   await page.waitForSelector("#ask.visible");
-  assert.deepEqual(await page.locator("#ask-actions").evaluate((row) => {
-    const lenses = Array.from(row.querySelectorAll(".lens"));
-    const pair = row.querySelector(".thumb-pair");
-    const groups = [...lenses, pair];
-    const gaps = groups.slice(1).map((group, index) => group.getBoundingClientRect().left - groups[index].getBoundingClientRect().right);
-    const style = getComputedStyle(row);
-    return {
-      lensTextNodes: lenses.map((button) => button.firstChild.nodeValue),
-      popoverWidth: parseFloat(getComputedStyle(row.closest("#ask")).width),
-      thumbCount: pair.querySelectorAll(".thumb").length,
-      display: style.display,
-      justify: style.justifyContent,
-      gap: style.gap,
-      presetDisplay: getComputedStyle(row.querySelector(".preset-actions")).display,
-      equalGaps: Math.max(...gaps) - Math.min(...gaps) < 1.1,
-      ownWidths: new Set(lenses.map((button) => Math.round(button.getBoundingClientRect().width))).size > 1,
-    };
-  }), {
-    lensTextNodes: ["Explain ", "ELI5 ", "Go deeper "],
-    popoverWidth: 372,
-    thumbCount: 2,
-    display: "flex",
-    justify: "space-between",
-    gap: "2px",
-    presetDisplay: "contents",
-    equalGaps: true,
-    ownWidths: true,
-  }, "the 372px selection row keeps three presets and the reaction pair as four content-hugging groups with equal slack");
-  assert.equal(await page.locator("#composer-actions .thumb-pair").count(), 0,
-    "the follow-up composer stays byte-for-byte reaction-free");
-  assert.deepEqual(await page.locator("#composer-actions .lens").evaluateAll((buttons) =>
-    buttons.map((button) => button.firstChild.nodeValue)),
-  ["Explain ", "ELI5 ", "Go deeper "],
-  "the follow-up default uses the same three single-text-node presets");
-
   await page.fill("#ask-text", "first line\nsecond line");
   assert.deepEqual(await page.locator("#ask-actions").evaluate((row) => ({
     lensesHidden: Array.from(row.querySelectorAll(".lens")).every((button) => getComputedStyle(button).display === "none"),

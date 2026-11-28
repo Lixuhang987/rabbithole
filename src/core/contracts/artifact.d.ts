@@ -11,7 +11,6 @@
  * `validatePortableProjection`).
  */
 
-export type SchemaVersion = 2 | 3;
 export type BaseUrlSource = "explicit" | "frontmatter" | "inherited";
 export type NodeStatus = "pending" | "answered";
 
@@ -70,7 +69,6 @@ export interface PersistedNode {
 
 /** Canonical local document accepted by `validatePersistedHole`. */
 export interface PersistedHole {
-  schema_version: SchemaVersion;
   hole_id: string;
   title: string;
   folderId?: string | null;

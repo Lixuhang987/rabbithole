@@ -1,22 +1,15 @@
 # Data and protocol contracts
 
-Rabbithole currently has one canonical representation at every persistence
-boundary. Inputs must match the current representation; the codebase does not
-carry format-upgrade paths.
+Every persistence boundary accepts one current representation.
 
 ## Persisted holes
 
-Local canvases use the current schema and carry a nullable `folderId`. A null
-`folderId` places the canvas in the library root. Portable documents use the
-portable envelope schema. The runtime authority is `src/core/schema.js`:
+Local and portable documents use the same current schema. Local canvases carry
+a nullable `folderId`; null places the canvas in the library root. The runtime
+authority is `src/core/schema.js`.
 
-- `toPersistedHole` creates the canonical record written by the bridge store.
-- `parsePersistedHole` clones and validates untrusted records.
-- `validatePersistedHole` enforces the current document and node shape.
-
-Missing, null, or unsupported schema versions are rejected. A version greater
-than the current version fails with the explicit update-to-open message before
-the record is mutated.
+Persisted records are validated by their fields, without a schema-version gate.
+Producers, consumers, and fixtures change together; readers do not migrate records.
 
 Library summaries report `null` for root canvases. Folder membership belongs
 to the local library.
@@ -41,21 +34,9 @@ snapshots. Markdown source is not rewritten.
 
 ## Portable files and snapshots
 
-Local Markdown image paths under `/docs/` are references, not managed assets.
-Portable files retain the paths without including the files. Frozen HTML export
-refuses documents containing those images so the result remains self-contained.
-See [local document import](deploy/local-dev.md#import-a-local-document).
-
-Portable `.rabbithole` files use this envelope:
-
-```json
-{
-  "format": "rabbithole",
-  "format_version": 1,
-  "hole": { "schema_version": 2 },
-  "assets": {}
-}
-```
+Local `/docs/` images are references, not managed assets. Portable files retain
+the paths; frozen export refuses them to stay self-contained. See
+[local document import](deploy/local-dev.md#import-a-local-document).
 
 Imports validate the envelope, size caps, asset names and bytes, and the current
 hole schema before writing anything. Identity collisions receive a fresh hole
@@ -64,10 +45,9 @@ ID. Partial imports are removed if asset persistence fails.
 Snapshot HTML is self-contained and carries the same portable envelope in one
 inert `application/vnd.rabbithole+json` script element. Snapshot projection:
 
-- includes only referenced assets;
+- includes only referenced assets and the shareable canvas view;
 - clears personal extensions while retaining note and canvas presentation;
-- includes the shareable canvas view;
-- contains no credentials, settings, live transport, or external assets.
+- contains no credentials, settings, live transport, or external assets;
 - embeds the pinned Mermaid runtime only when a node contains a Mermaid fence,
   preserving offline diagram rendering without changing the portable payload.
 
@@ -75,25 +55,19 @@ The frozen client derives hydration exclusively from that portable payload.
 
 ## Local storage
 
-The paired bridge owns `documents/<hole_id>/hole.json`, binary
-`documents/<hole_id>/assets/<name>`, and `staging/<ingest_id>/<name>` under
-`RABBITHOLE_DIR` (default `~/.rabbithole/`). Summaries derive from hole records.
-The browser's `HttpStore` uses authenticated GET/POST `/bridge/store/` routes;
-asset uploads/downloads carry binary bytes with filename-derived MIME types.
-Completed saves replace the hole record before HTTP acknowledgment. There is no
-IndexedDB document adapter, data migration, offline cache or synchronization.
-Whimsical `hole_id` values locate documents within that bridge, not network share
-tokens.
+The paired bridge owns documents, assets, and staging under `RABBITHOLE_DIR`.
+Authenticated store routes acknowledge only completed saves. The browser has no
+document cache or synchronization layer. Document IDs locate documents within
+the paired bridge; they are not network share tokens.
 
 Folders live under `folders/<folderId>/`. Folder metadata and instruction text
 are available through authenticated `/bridge/store/folders` routes. See
 [Local canvas folders](decisions/0005-local-canvas-folders.md) for workspace
 identity and instruction ownership.
 
-Model choices and bridge pairing use `rh-web-settings`, separate from document
-storage. The local `backend_conversation` extension stores backend, sessionId and
-scopeId only after successful generation. Portable projections remove it without
-mutating live state. Settings and session references have no migrations.
+Model choices and bridge pairing stay separate from document storage. Only a
+successful generation binds the local `backend_conversation` reference. Portable
+projections remove it without mutating live state.
 
 Incomplete articles keep `status: pending`. Their local `extensions.generation`
 records `state` as `running`, `failed` or `stopped`, the native turn's `session`
@@ -121,15 +95,6 @@ sanitizing renderer, reject unsafe URLs, and keep imported HTML inert. Portable
 imports enforce file, payload, node, asset-count, per-asset, and aggregate-byte
 caps before decoding expensive data.
 
-The contract suites covering these boundaries are:
-
-- `test/contracts/data-boundaries.test.mjs`
-- `test/contracts/artifact-roundtrip.test.mjs`
-- `test/contracts/backend-store.test.mjs`
-
-## Changing a format
-
-Until Rabbithole makes a public backward-compatibility promise, a format change
-should update the canonical schema, producers, consumers, fixtures, and docs in
-one change. Do not add speculative upgrade code. Keep future-version refusal so
-newer data can never be reconstructed lossily by an older binary.
+The breaking-change policy lives in [AGENTS.md](../AGENTS.md). Update the current
+schema, producers, consumers, fixtures, and docs together. Keep validation at
+trust boundaries; add no historical readers, migrations, or downgrade paths.

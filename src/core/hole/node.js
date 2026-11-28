@@ -18,8 +18,8 @@ const STATEFUL = Object.freeze(["persist", "hydrate", "portable", "snapshot"]);
 /**
  * The single declaration of the Node field list. A descriptor owns the
  * default, normalization rule, and the projections that carry the field.
- * Schema-v2 projection translates the canonical source/view/progress fields
- * back into their historical extension namespaces at the boundary.
+ * Storage projections encode presentation and progress in their owned
+ * extension namespaces at the boundary.
  */
 export const FIELDS = Object.freeze({
   id: field("", (value) => String(value ?? ""), ALL),
@@ -50,10 +50,10 @@ export function makeNode(partial) {
     const fallback = cloneDefault(descriptor.default);
     node[name] = descriptor.normalize(Object.prototype.hasOwnProperty.call(raw, name) ? raw[name] : fallback);
   }
-  const legacy = splitLegacyExtensions(raw.extensions);
-  if (!Object.keys(node.view).length) node.view = legacy.view;
-  if (!Object.keys(node.progress).length) node.progress = legacy.progress;
-  node.extensions = legacy.extensions;
+  const stored = decodeStoredExtensions(raw.extensions);
+  if (!Object.hasOwn(raw, "view")) node.view = stored.view;
+  if (!Object.hasOwn(raw, "progress")) node.progress = stored.progress;
+  node.extensions = stored.extensions;
   return /** @type {HoleNode} */ (node);
 }
 
@@ -90,7 +90,7 @@ export function projectNode(node, target) {
     projection[name] = cloneJson(normalized[name]);
   }
   if (FIELDS.extensions.targets.includes(target)) {
-    projection.extensions = joinLegacyExtensions(normalized, target);
+    projection.extensions = encodeStoredExtensions(normalized, target);
     if (target === "portable") delete projection.extensions.generation;
   }
   return /** @type {PersistedNode} */ (projection);
@@ -160,7 +160,7 @@ export function normalizeSize(size) {
 }
 
 /** @param {unknown} extensions @returns {{ view: Record<string, any>, progress: Record<string, any>, extensions: Record<string, any> }} */
-function splitLegacyExtensions(extensions) {
+function decodeStoredExtensions(extensions) {
   const raw = normalizeObject(extensions);
   const canvas = normalizeObject(raw.canvas);
   const note = normalizeObject(raw.note);
@@ -178,7 +178,7 @@ function splitLegacyExtensions(extensions) {
 }
 
 /** @param {HoleNode & Record<string, any>} node @param {NodeProjectionTarget} target */
-function joinLegacyExtensions(node, target) {
+function encodeStoredExtensions(node, target) {
   const extensions = { ...normalizeObject(node.extensions) };
   const view = normalizeObject(node.view);
   const { docked, reaction, ...canvas } = view;

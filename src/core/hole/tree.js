@@ -30,7 +30,7 @@ export function collectSubtreeIds(nodes, rootId) {
 /**
  * Return every node in deterministic depth-first order. The document root is
  * visited first, followed by parentless canvas nodes, then any malformed
- * disconnected components so legacy data is never silently omitted.
+ * disconnected components so every document component remains reachable.
  * @param {NodeCollection} nodes
  * @param {string | null} rootId
  * @returns {HoleNode[]}

@@ -276,7 +276,7 @@ assertGoldens(nodeResults, "node");
   const placed = reduceHoleEvent(reduceHoleEvent(docked.state, {
     type: "node_extensions_patch", node_id: "docked-note", namespace: "note", value: {},
   }).state, { type: "node_update", node_id: "docked-note", position: { x: 550, y: 0 }, size: { w: 420, h: 460 } });
-  assert.deepEqual(placed.state.nodes.get("docked-note").extensions, { note: {} }, "placing a note clears the docked flag");
+  assert.equal(placed.state.nodes.get("docked-note").view.docked, undefined, "placing a note clears the docked flag");
   assert.deepEqual(placed.state.nodes.get("docked-note").size, { w: 420, h: 460 }, "placing a note gives it geometry");
   assert.equal(placed.state.nodes.get("docked-note").markdown, "Kept on the card it marks.", "placing a note never touches its words");
   const standaloneDocked = reduceHoleEvent(standalone.state, {
@@ -377,7 +377,8 @@ assert.equal(JSON.stringify(holeStateToHole(acceptedTagged.state)).includes("pro
 const heavyExtensionState = createHoleState({ root_id: "heavy", nodes: [{
   id: "heavy",
   markdown: "```check id=q1\n{}\n```",
-  extensions: { history: { entries: Array.from({ length: 2000 }, (_, index) => ({ index })) }, learn: { old: { selected: 0 } } },
+  extensions: { history: { entries: Array.from({ length: 2000 }, (_, index) => ({ index })) } },
+  progress: { old: { selected: 0 } },
 }] });
 const priorHeavyNode = heavyExtensionState.nodes.get("heavy");
 const learnedHeavy = reduceHoleEvent(heavyExtensionState, {
@@ -385,8 +386,8 @@ const learnedHeavy = reduceHoleEvent(heavyExtensionState, {
 }).state.nodes.get("heavy");
 assert.strictEqual(learnedHeavy.extensions.history, priorHeavyNode.extensions.history,
   "updating one extension namespace should structurally share an untouched namespace");
-assert.notStrictEqual(learnedHeavy.extensions.learn, priorHeavyNode.extensions.learn);
-assert.equal(priorHeavyNode.extensions.learn.q1, undefined, "structural sharing must not mutate the previous learn namespace");
+assert.notStrictEqual(learnedHeavy.progress, priorHeavyNode.progress);
+assert.equal(priorHeavyNode.progress.q1, undefined, "structural sharing must not mutate the previous learn namespace");
 
 // Production hosts exclusively own their state and opt into map reuse so a
 // long stream does not clone every node for every chunk. The public/default

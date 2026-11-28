@@ -6,6 +6,7 @@ This is a usage inventory, not a promise that every variable is public configura
 
 | Variable | Read by |
 | --- | --- |
+| `AGY_CA_CERT` | `src/node/bridge/agents/antigravity-cache-proxy.js` |
 | `ANTHROPIC_BASE_URL` | `src/node/bridge/agents/claude.js` |
 | `CLAUDE_CODE_SIMPLE` | `src/node/bridge/agents/claude.js` |
 | `CLAUDE_CONFIG_DIR` | `src/node/bridge/agents/claude.js` |
@@ -29,7 +30,9 @@ This is a usage inventory, not a promise that every variable is public configura
 | `COPILOT_PROVIDER_WIRE_MODEL` | `src/node/bridge/agents/copilot-config.js` |
 | `GEMINI_HOME` | `src/node/bridge/agents/antigravity.js` |
 | `HOME` | `src/node/bridge/agents/antigravity.js`, `src/node/bridge/agents/claude.js`, `src/node/bridge/agents/codex.js`, `src/node/bridge/agents/copilot-config.js`, `src/node/bridge/agents/ego-browser.js`, `src/node/bridge/agents/opencode-config.js`, `src/node/bridge/token.js` |
-| `NO_PROXY` | `src/node/bridge/agents/claude.js` |
+| `HTTP_PROXY` | `src/node/bridge/agents/antigravity-cache-proxy.js` |
+| `HTTPS_PROXY` | `src/node/bridge/agents/antigravity-cache-proxy.js` |
+| `NO_PROXY` | `src/node/bridge/agents/antigravity-cache-proxy.js`, `src/node/bridge/agents/claude.js` |
 | `OPENCODE_CONFIG` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_CONTENT` | `src/node/bridge/agents/opencode-config.js` |
 | `OPENCODE_CONFIG_DIR` | `src/node/bridge/agents/opencode-config.js` |

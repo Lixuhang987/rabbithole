@@ -36,6 +36,7 @@
     "test:unit": "node test/run.mjs unit",
     "test:contracts": "node test/run.mjs contracts",
     "test:integration": "node test/support/local-tier.mjs integration",
+    "test:antigravity-live": "node scripts/antigravity-live-test.mjs",
     "test:e2e": "node test/support/local-tier.mjs e2e",
     "test:quick": "node test/support/quick-test.mjs",
     "test:performance": "node test/run.mjs performance",
@@ -69,6 +70,7 @@
     "jsonc-parser": "^3.3.1",
     "katex": "^0.17.0",
     "marked": "^15.0.7",
+    "selfsigned": "^4.0.1",
     "zod": "^3.24.2"
   },
   "engines": {

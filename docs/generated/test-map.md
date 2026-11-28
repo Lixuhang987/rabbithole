@@ -25,7 +25,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/unit/markdown-renderer.test.mjs` — markdown renderer capability contracts.
 - `test/unit/model-notes.test.mjs` — model notes capability contracts.
 - `test/unit/preferences-store.test.mjs` — preferences store capability contracts.
-- `test/unit/reactions.test.mjs` — reaction note normalization and selection-only action markup.
+- `test/unit/reactions.test.mjs` — reaction note normalization.
 - `test/unit/reader-preferences.test.mjs` — reader preferences capability contracts.
 - `test/unit/reducer.test.mjs` — reducer capability contracts.
 - `test/unit/subscription-source-guard.test.mjs` — subscription source guard capability contracts.
@@ -35,10 +35,8 @@ Each description is harvested from the test file's `@protects` declaration.
 
 - `test/contracts/artifact-roundtrip.test.mjs` — artifact roundtrip capability contracts.
 - `test/contracts/assets.test.mjs` — asset Markdown resolution and trust boundaries.
-- `test/contracts/backend-store.test.mjs` — filesystem and authenticated HTTP store contracts and document host persistence.
 - `test/contracts/compatibility-security.test.mjs` — compatibility security capability contracts.
 - `test/contracts/css-integrity.test.mjs` — CSS source and generated-artifact integrity contracts.
-- `test/contracts/data-boundaries.test.mjs` — data boundaries capability contracts.
 - `test/contracts/docs-tour.test.mjs` — The offline, zero-network architecture tour.
 - `test/contracts/fetch-proxy-worker.test.mjs` — fetch proxy worker capability contracts.
 - `test/contracts/node-projection.test.mjs` — node projection capability contracts.
@@ -49,7 +47,8 @@ Each description is harvested from the test file's `@protects` declaration.
 
 ## integration
 
-- `test/integration/antigravity-backend.test.mjs` — Antigravity catalog, streamed native answers, interactive native forks and restart persistence through the HTTP bridge.
+- `test/integration/antigravity-backend.test.mjs` — real agy Gemini 3.8 Flash cache reuse across native forks and Bridge restart.
+- `test/integration/antigravity-cache-proxy.test.mjs` — Antigravity fork cache transport: precise system deletion, independent native identity, authenticated TLS, upstream routing, streaming and cleanup.
 - `test/integration/backend-persistence.test.mjs` — fresh-browser document, attachment and native-conversation reopening after bridge restart.
 - `test/integration/branch-layout.test.mjs` — independently centered depth columns, direct-child cluster spacing, and folding.
 - `test/integration/bridge-failure-modes.test.mjs` — native bridge search failures, required MCP recovery, cancellation, concurrency and backend availability.

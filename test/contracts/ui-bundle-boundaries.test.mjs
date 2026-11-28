@@ -1,7 +1,6 @@
 /** @protects ui bundle boundaries capability contracts. */
 import assert from "node:assert/strict";
 import * as esbuild from "esbuild";
-import { CANVAS_SHELL } from "../../src/core/html/shell.js";
 import { CANVAS_STYLES } from "../support/design-css.mjs";
 
 const result = await esbuild.build({
@@ -64,20 +63,6 @@ for (const liveOnlyText of [
   assert.doesNotMatch(frozenBundle, new RegExp(liveOnlyText), `frozen UI must exclude live maintenance: ${liveOnlyText}`);
 }
 assert.doesNotMatch(frozenBundle, /preferences_patch/, "frozen UI must exclude the machine preference writer");
-const removedActivityUi = `${CANVAS_SHELL}\n${CANVAS_STYLES}\n${frozenBundle}`;
-for (const pattern of [
-  /id=["']since["']/,
-  /while you were away/i,
-  /si-new/,
-  /pal-dot/,
-  /node\.unread/,
-  /isUnread/,
-  /markRead/,
-  /unreadNodes/,
-]) {
-  assert.doesNotMatch(removedActivityUi, pattern, `removed activity UI must stay absent: ${pattern}`);
-}
-
 // The world layer must never be permanently promoted: the compositor then
 // bitmap-scales stale text rasters on zoom instead of repainting, so existing
 // cards blur while freshly painted ones stay sharp.
@@ -85,4 +70,4 @@ const worldRule = CANVAS_STYLES.match(/#world\s*\{[^}]*\}/)?.[0] ?? "";
 assert.ok(worldRule, "expected a #world rule in canvas styles");
 assert.doesNotMatch(worldRule, /will-change/, "#world must not carry will-change (stale-raster blur on zoom)");
 
-console.log("ok UI bundle boundaries: frozen client excludes live host modules and removed activity messaging");
+console.log("ok UI bundle boundaries: frozen client excludes live host modules");

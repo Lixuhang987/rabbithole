@@ -2,7 +2,7 @@ import http from "node:http";
 import https from "node:https";
 import { randomBytes } from "node:crypto";
 
-function forwardingHeaders(source) {
+export function forwardingHeaders(source) {
   const headers = { ...source };
   const connection = String(headers.connection || "").split(",");
   for (const name of [...connection, "connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"]) {

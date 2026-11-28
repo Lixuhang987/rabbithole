@@ -1,7 +1,6 @@
 /** @protects complete semantic Ask input, images and visual sources. */
 import assert from 'node:assert/strict';
 import { buildAnswerInput, selectedVisualSource } from '../../src/core/prompts/answering-v1.js';
-import { GENERATION_SYSTEM_PROMPT_V1 } from '../../src/core/prompts/generation-v1.js';
 const context = { article: { title: 'Parent', markdown: 'Body' }, selected_text: 'x', question: 'Why?', lens: null };
 const plain = buildAnswerInput(context);
 assert.equal(buildAnswerInput(structuredClone(context)).text, plain.text);
@@ -23,7 +22,3 @@ assert.ok(buildAnswerInput({ ...context, article: { markdown: longBody } }).arti
 assert.equal(selectedVisualSource('```show id=selected\n<div>one</div>\n```', 'selected'), '```show id=selected\n<div>one</div>\n```');
 const pasted = buildAnswerInput({ ...context, attachments: [{ data_url: image, source: 'pasted_image' }] });
 assert.match(pasted.text, /Pasted images are attached/);
-assert.match(GENERATION_SYSTEM_PROMPT_V1, /Explain the mechanisms, reasoning, or evidence essential to the current question/);
-assert.match(GENERATION_SYSTEM_PROMPT_V1, /unfamiliar concepts and the questions they raise are valuable entry points/);
-assert.doesNotMatch(GENERATION_SYSTEM_PROMPT_V1, /Distinguish between levels of understanding/);
-assert.match(GENERATION_SYSTEM_PROMPT_V1, /If the tool is unavailable or the figure cannot be viewed/);

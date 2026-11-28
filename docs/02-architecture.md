@@ -36,6 +36,9 @@ does not expose fork through headless mode or ACP, so the bridge invokes the
 official interactive `/fork` in a PTY and confirms the new native conversation
 is persisted before continuing it headlessly. PTY forks serialize to distinguish
 new session files; only the native conversation ID is stored by Rabbithole.
+Its generation processes use a private HTTPS proxy that removes the built-in
+conversation-ID and artifact-directory system lines to keep fork prefixes stable.
+Only those Google generation requests are rewritten; native identities stay independent.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -63,7 +66,7 @@ removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
 all backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
 The general user skill catalog and user MCP servers remain disabled. Antigravity
-gets read-only access to the canvas folder and document-image, configured
+gets read-only access to local files accessible to the Bridge account and document-image, configured
 haiku.rag, and explicitly selected Ego tools through a bridge-owned workspace
 MCP profile; known global/plugin MCP servers are denied without rewriting user
 configuration.

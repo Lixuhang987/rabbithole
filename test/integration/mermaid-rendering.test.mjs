@@ -385,7 +385,6 @@ function projectionWith(markdown) {
     format: "rabbithole",
     format_version: 1,
     hole: {
-      schema_version: 2,
       hole_id: "conditional-snapshot",
       title: "Conditional snapshot",
       root_id: "root",
@@ -404,7 +403,6 @@ function portableFixture() {
     format: "rabbithole",
     format_version: 1,
     hole: {
-      schema_version: 2,
       hole_id: "mermaid-rendering",
       title: "Mermaid rendering",
       root_id: "root",

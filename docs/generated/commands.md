@@ -28,6 +28,7 @@
 | `npm run generate:icons` | `node scripts/generate-ionicons.mjs` |
 | `npm run icons:studio` | `node tools/icon-studio/server.mjs` |
 | `npm run test` | `node test/run.mjs all` |
+| `npm run test:antigravity-live` | `node scripts/antigravity-live-test.mjs` |
 | `npm run test:contracts` | `node test/run.mjs contracts` |
 | `npm run test:e2e` | `node test/support/local-tier.mjs e2e` |
 | `npm run test:integration` | `node test/support/local-tier.mjs integration` |

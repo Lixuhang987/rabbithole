@@ -1,4 +1,4 @@
-import type { PersistedHole, SchemaVersion } from "./artifact.js";
+import type { PersistedHole } from "./artifact.js";
 
 /**
  * Storage port implemented by the bridge's `FsStore` and browser's `HttpStore`.
@@ -36,8 +36,7 @@ export interface SaveHoleOptions {
 }
 
 /** In-memory document accepted for canonicalization by both store backends. */
-export type HoleForPersistence = Omit<PersistedHole, "schema_version" | "updated_at"> & {
-  schema_version?: SchemaVersion;
+export type HoleForPersistence = Omit<PersistedHole, "updated_at"> & {
   updated_at?: string | null;
 };
 

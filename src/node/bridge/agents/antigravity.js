@@ -8,32 +8,38 @@ import pty from "@homebridge/node-pty-prebuilt-multiarch";
 import { parse } from "jsonc-parser";
 
 import { BridgeError, abortError } from "../errors.js";
-import { startingAgent, unavailableAgent } from "../state.js";
+import { readyAgent, startingAgent, unavailableAgent } from "../state.js";
 import { bridgeDirectory } from "../token.js";
 import { errorCode } from "../../shared/errno.js";
-import { probeAgent, tokenUsage } from "./agent.js";
+import { tokenUsage } from "./agent.js";
 import { resolveExecutable, runCaptured, terminateChild } from "./isolation.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
 import { HAIKU_TOOLS, haikuRagMcpConfig } from "./haiku-rag.js";
 import { DOCUMENT_IMAGE_TOOL, DOCUMENT_IMAGE_SERVER, documentImageCommand } from "./document-image-tool.js";
+import { createAntigravityCacheProxy } from "./antigravity-cache-proxy.js";
 
 const BACKEND = "antigravity";
 const INSTALL = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
 const LOGIN = "agy";
 const UPDATE = "agy update";
-const MODEL_EFFORTS = new Set(["low", "medium", "high", "xhigh", "max"]);
+const MODEL_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const ORCHESTRATOR_PLANNERS = new Map([
+  ["gemini-pro-orchestrator-neon", "gemini-4-neon"],
+  ["gemini-pro-orchestrator", "gemini-4-carbon"],
+  ["gemini-pro-orchestrator-argon", "gemini-4-argon"],
+]);
 const SESSION_ID = /^[a-zA-Z0-9_-]{1,128}$/;
-const FORK_TIMEOUT_MS = 30_000;
+const FORK_TIMEOUT_MS = 60_000;
 const DENIED_PERMISSIONS = ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "unsandboxed(*)"];
 
 function egoBrowserCommand(ego) {
   return [process.execPath, fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), ego.executable, ego.skillPath];
 }
 
-function isolatedSettings(readRoots, mcpTools, deniedMcpServers) {
-  return JSON.stringify({ toolPermission: "strict", allowNonWorkspaceAccess: false, altScreenMode: "never",
-    permissions: { allow: [...readRoots.map((root) => `read_file(${root})`), ...mcpTools.map(({ server, name }) => `mcp(${server}/${name})`)],
-      deny: [...DENIED_PERMISSIONS, ...deniedMcpServers.map((server) => `mcp(${server}/*)`)] } });
+function isolatedSettings(mcpTools, deniedMcpServers) {
+  return { toolPermission: "request-review", allowNonWorkspaceAccess: true, altScreenMode: "never",
+    permissions: { allow: ["read_file(*)", ...mcpTools.map(({ server, name }) => `mcp(${server}/${name})`)],
+      deny: [...DENIED_PERMISSIONS, ...deniedMcpServers.map((server) => `mcp(${server}/*)`)] } };
 }
 
 function historyUnavailable() {
@@ -44,6 +50,11 @@ function nativeFailure(message, code = "turn_failed", statusCode = 502) {
   return new BridgeError(message, code, statusCode);
 }
 
+// agy can lose a database initialization race before it submits the first turn.
+class NewConversationStartConflict extends BridgeError {
+  constructor(message) { super(message, "turn_failed", 502); }
+}
+
 function effortModel(modelId) {
   const match = /-(low|medium|high|xhigh|max)$/.exec(modelId);
   return match ? { base: modelId.slice(0, -match[0].length), effort: match[1] } : { base: modelId };
@@ -52,23 +63,22 @@ function effortModel(modelId) {
 function parseCatalog(text) {
   const entries = new Map();
   for (const line of String(text || "").split(/\r?\n/)) {
-    const match = /^\s*(\S+)\s{2,}(.+?)\s*$/.exec(line);
-    if (!match || !MODEL_EFFORTS.has(effortModel(match[1]).effort || "medium") && !/^[a-z0-9][a-z0-9._:-]*$/i.test(match[1])) continue;
+    const match = /^\s*(\S+)(?:\t+| {2,})(.+?)\s*$/.exec(line);
+    if (!match || !/^[a-z0-9][a-z0-9._:-]*$/i.test(match[1])) continue;
     const parsed = effortModel(match[1]);
-    const current = entries.get(parsed.base) || { id: parsed.base, name: match[2], images: false,
-      reasoning: { options: [], default: parsed.effort || "default" } };
-    if (parsed.effort) current.reasoning.options.push(parsed.effort);
-    current.name = current.name || match[2];
+    const name = parsed.effort ? match[2].replace(new RegExp(`\\s+\\(${parsed.effort}\\)$`, "i"), "") : match[2];
+    const current = entries.get(parsed.base) || { id: parsed.base, name, images: false,
+      efforts: new Set() };
+    if (parsed.effort) current.efforts.add(parsed.effort);
     entries.set(parsed.base, current);
   }
-  return [...entries.values()].map((entry) => ({
-    ...entry,
-    reasoning: {
-      options: [...new Set(entry.reasoning.options)].sort((a, b) => ["low", "medium", "high", "xhigh", "max"].indexOf(a)
-        - ["low", "medium", "high", "xhigh", "max"].indexOf(b)),
-      default: entry.reasoning.options.includes("medium") ? "medium" : entry.reasoning.options[0] || "default",
-    },
-  }));
+  return [...entries.values()].map(({ efforts, ...model }) => {
+    const planner = ORCHESTRATOR_PLANNERS.get(model.id);
+    const variants = planner ? entries.get(planner)?.efforts : efforts;
+    const options = MODEL_EFFORTS.filter((effort) => variants?.has(effort));
+    if (planner || !options.length) options.unshift("default");
+    return { ...model, reasoning: { options, default: !planner && options.includes("medium") ? "medium" : options[0] } };
+  });
 }
 
 function isSignedOut(text) {
@@ -114,20 +124,25 @@ function stripTerminal(text) {
 }
 
 class AntigravityFork {
-  constructor({ executable, env, cwd, sourceId, conversationDirectory, settings, signal }) {
+  constructor({ executable, env, cwd, sourceId, conversationDirectory, settings, model, reasoningEffort, signal }) {
     this.executable = executable;
     this.env = env;
     this.cwd = cwd;
     this.sourceId = sourceId;
     this.conversationDirectory = conversationDirectory;
     this.settings = settings;
+    this.model = model;
+    this.reasoningEffort = reasoningEffort;
     this.signal = signal;
     this.output = "";
   }
 
   async run() {
     const before = await conversationIds(this.conversationDirectory);
-    const terminal = pty.spawn(this.executable, ["--conversation", this.sourceId, "--settings", this.settings], {
+    const args = ["--model", this.model];
+    if (this.reasoningEffort && this.reasoningEffort !== "default") args.push("--effort", this.reasoningEffort);
+    args.push("--conversation", this.sourceId, "--settings", this.settings);
+    const terminal = pty.spawn(this.executable, args, {
       name: "xterm-256color", cols: 120, rows: 40, cwd: this.cwd,
       env: { ...this.env, TERM: "xterm-256color", NO_COLOR: "1" },
     });
@@ -135,23 +150,33 @@ class AntigravityFork {
     let sent = false;
     let settled = false;
     let launchTimer;
+    let queries = "";
+    let promptReady = false;
+    let workspaceTrusted = false;
     const abort = () => { terminal.kill(); };
     const onData = (chunk) => {
       this.output = (this.output + chunk).slice(-32 * 1024);
-      if (isSignedOut(stripTerminal(this.output)) && !sent) {
-        terminal.kill();
-        return;
+      queries = (queries + chunk).slice(-1024);
+      for (const [query, reply] of [["\x1b]11;?\x07", "\x1b]11;rgb:0000/0000/0000\x07"],
+        ["\x1b[?2026$p", "\x1b[?2026;2$y"], ["\x1b[?2027$p", "\x1b[?2027;2$y"], ["\x1b[?u", "\x1b[?0u"]]) {
+        if (queries.includes(query)) { queries = queries.replaceAll(query, ""); terminal.write(reply); }
       }
-      if (!sent) {
+      if (!workspaceTrusted && stripTerminal(this.output).includes("Do you trust the contents of this project?")) {
+        workspaceTrusted = true;
+        terminal.write("\r");
+      }
+      if (!sent && stripTerminal(this.output).includes("? for shortcuts")) {
+        promptReady = true;
         sent = true;
-        clearTimeout(launchTimer);
-        launchTimer = setTimeout(() => terminal.write("/fork\r"), 300);
+        terminal.write("\x1b"); // Dismiss the native announcement overlay.
+        launchTimer = setTimeout(() => {
+          terminal.write("\x15/fork");
+          launchTimer = setTimeout(() => terminal.write("\r"), 300);
+        }, 300);
       }
     };
     terminal.onData(onData);
     this.signal?.addEventListener("abort", abort, { once: true });
-    launchTimer = setTimeout(() => { if (!sent) { sent = true; terminal.write("/fork\r"); } }, 1500);
-    launchTimer.unref?.();
     const deadline = Date.now() + FORK_TIMEOUT_MS;
     try {
       while (!settled && Date.now() < deadline) {
@@ -168,7 +193,6 @@ class AntigravityFork {
       }
       if (this.signal?.aborted) throw abortError(this.signal);
       const output = stripTerminal(this.output);
-      if (isSignedOut(output)) throw nativeFailure(`Antigravity is signed out. Run \`${LOGIN}\` and sign in.`, "agent_signed_out", 503);
       if (/conversation .*not found|not found.*conversation/i.test(output)) throw historyUnavailable();
       throw nativeFailure("Antigravity did not create a forked conversation.", "conversation_invalid");
     } finally {
@@ -189,6 +213,7 @@ export class AntigravityBackend {
     this.cwd = path.join(bridgeDirectory(env), "antigravity/workspace");
     this.conversationDirectory = path.join(this.geminiHome, "antigravity-cli", "conversations");
     this.processes = new Set();
+    this.proxies = new Set();
     this.closed = false;
     this.scopeMarkers = new Map();
     this.forkQueue = Promise.resolve();
@@ -203,7 +228,11 @@ export class AntigravityBackend {
     await this.ensureGeminiHome();
     await fs.mkdir(this.cwd, { recursive: true, mode: 0o700 });
     const result = await runCaptured(this.executable, ["models"], { cwd: this.cwd, env: this.env, timeoutMs: 30_000 });
-    return { signedIn: result.code === 0, stdout: result.stdout };
+    if (isSignedOut(result.stdout) || isSignedOut(result.stderr)) return { signedIn: false, stdout: result.stdout };
+    if (result.code !== 0) {
+      throw nativeFailure(`Antigravity model discovery failed (exit code ${result.code ?? "unknown"}). Check the Bridge network/proxy and CLI configuration, then retry.`, "turn_failed", 503);
+    }
+    return { signedIn: true, stdout: result.stdout };
   }
 
   async listModels() {
@@ -218,8 +247,18 @@ export class AntigravityBackend {
   }
 
   async probe() {
-    return probeAgent({ name: BACKEND, executable: this.executable, installFix: INSTALL, loginFix: LOGIN, errorFix: UPDATE,
-      status: () => this.status(), models: () => this.listModels() });
+    if (!this.executable) return unavailableAgent(BACKEND, "missing", INSTALL);
+    try {
+      const status = await this.status();
+      if (!status.signedIn) return unavailableAgent(BACKEND, "signed_out", LOGIN);
+      const models = parseCatalog(status.stdout);
+      if (!models.length) return unavailableAgent(BACKEND, "error", UPDATE, "Empty model catalog");
+      this.models = new Map(models.map((model) => [model.id, model]));
+      return readyAgent(BACKEND, { models });
+    } catch (error) {
+      if (error?.code === "agent_signed_out") return unavailableAgent(BACKEND, "signed_out", LOGIN);
+      return unavailableAgent(BACKEND, "error", UPDATE, "Model discovery failed");
+    }
   }
 
   async historyScope(cwd) {
@@ -287,11 +326,11 @@ export class AntigravityBackend {
     const deniedMcpServers = await this.deniedMcpServers();
     const collision = tools.find(({ server }) => deniedMcpServers.includes(server));
     if (collision) throw nativeFailure(`Antigravity MCP server name conflicts with a user-configured server: ${collision.server}.`, "agent_configuration", 503);
-    return { workspace, sourceDirectory, tools, ego,
+    return { workspace: await fs.realpath(workspace), sourceDirectory, tools, ego,
       deniedMcpServers, instructions: egoBrowserInstructions(ego) };
   }
 
-  async fork(sourceSession, cwd, settings, signal) {
+  async fork(sourceSession, cwd, settings, model, reasoningEffort, signal) {
     const previous = this.forkQueue;
     let release = (_value) => {};
     this.forkQueue = new Promise((resolve) => { release = resolve; });
@@ -299,29 +338,60 @@ export class AntigravityBackend {
     try {
       await fs.mkdir(this.conversationDirectory, { recursive: true, mode: 0o700 });
       return await new AntigravityFork({ executable: this.executable, env: this.env, cwd, sourceId: sourceSession.sessionId,
-        conversationDirectory: this.conversationDirectory, settings, signal }).run();
+        conversationDirectory: this.conversationDirectory, settings, model, reasoningEffort, signal }).run();
     } finally { release(); }
   }
 
-  async headless({ model, reasoningEffort, conversationId, prepared, prompt, settings, signal, onDelta, onSession, scopeId }) {
-    const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
-      "--settings", settings];
-    const selected = effortModel(model);
+  async headless(options) {
+    if (options.signal?.aborted) throw abortError(options.signal);
+    const proxy = await createAntigravityCacheProxy({ env: this.env });
+    this.proxies.add(proxy);
+    try {
+      return await this.runHeadless({ ...options, env: proxy.env });
+    } finally {
+      this.proxies.delete(proxy);
+      await proxy.close();
+    }
+  }
+
+  async runHeadless({ model, reasoningEffort, conversationId, prepared, prompt, settings, signal, onDelta, onSession, scopeId, env }) {
     const catalog = this.models.get(model);
     const selectedEffort = reasoningEffort || catalog?.reasoning.default;
-    const selectedModel = selectedEffort && selectedEffort !== "default" && catalog?.reasoning.options.includes(selectedEffort)
-      && catalog.reasoning.options.length ? `${selected.base}-${selectedEffort}` : model;
+    const planner = ORCHESTRATOR_PLANNERS.get(model);
+    const hasVariant = selectedEffort && selectedEffort !== "default" && catalog?.reasoning.options.includes(selectedEffort);
+    let sessionSettings = settings;
+    if (planner && hasVariant) {
+      // agy replaces the whole orchestrator setting, so carry forward the saved executor.
+      const saved = await fs.readFile(path.join(this.geminiHome, "antigravity-cli", "settings.json"), "utf8")
+        .then((text) => parse(text), (error) => {
+          if (error.code !== "ENOENT") throw error;
+          return null;
+        });
+      const executor = saved?.orchestrator?.executor;
+      sessionSettings = { ...settings, orchestrator: {
+        planner: `${planner}-${selectedEffort}`,
+        ...(typeof executor === "string" && executor ? { executor } : {}),
+      } };
+    }
+    const args = ["--input-format", "stream-json", "--output-format", "stream-json", "--disable-slash-commands",
+      "--settings", JSON.stringify(sessionSettings)];
+    const selectedModel = !planner && hasVariant ? `${effortModel(model).base}-${selectedEffort}` : model;
     args.push("--model", selectedModel);
-    if (selectedEffort && selectedEffort !== "default") args.push("--effort", selectedEffort);
+    if (!planner && selectedEffort && selectedEffort !== "default") args.push("--effort", selectedEffort);
     args.push("--add-dir", prepared.sourceDirectory);
     if (conversationId) args.push("--conversation", conversationId);
-    const child = spawn(this.executable, args, { cwd: prepared.workspace, env: this.env, stdio: ["pipe", "pipe", "pipe"] });
+    if (signal?.aborted) throw abortError(signal);
+    if (this.closed) throw nativeFailure("Antigravity backend is closed.", "turn_failed", 503);
+    const child = spawn(this.executable, args, { cwd: prepared.workspace, env, stdio: ["pipe", "pipe", "pipe"] });
     this.processes.add(child);
     child.stdin.on("error", () => {});
     const closed = new Promise((resolve) => child.once("close", resolve));
     let buffer = "";
     let text = "";
     let sessionId = conversationId;
+    let stepSeen = false;
+    const usageByStep = new Map();
+    let deniedTool = "";
     let resultSeen = false;
     let settled = false;
     let stderr = "";
@@ -332,21 +402,36 @@ export class AntigravityBackend {
       const result = await new Promise((resolve, reject) => {
       const fail = (error) => complete(() => reject(error));
       const handle = (event) => {
-        if (!event || typeof event !== "object") return;
+        if (settled || !event || typeof event !== "object") return;
         const id = event.conversation_id || event.init?.conversation_id || event.step_update?.conversation_id || event.result?.conversation_id;
         if (id && !sessionId) {
           if (!SESSION_ID.test(id)) return fail(nativeFailure("Antigravity returned an invalid conversation ID.", "conversation_invalid"));
           sessionId = id;
           onSession({ backend: BACKEND, sessionId, scopeId });
         }
-        if (event.event === "step_update" && event.step_update?.step_type === "agent_response"
-          && typeof event.step_update.text_delta === "string") {
-          text += event.step_update.text_delta;
-          onDelta(event.step_update.text_delta);
+        if (event.event === "step_update") {
+          stepSeen = true;
+          const step = event.step_update;
+          if (step?.step_type === "agent_response" && step.usage) usageByStep.set(step.step_index ?? 0, step.usage);
+          if (step?.step_type === "agent_response" && typeof step.text_delta === "string") {
+            text += step.text_delta;
+            onDelta(step.text_delta);
+          }
+          if (step?.step_type === "tool" && step.state === "ERROR"
+            && typeof step.tool_info?.error === "string" && /permission check failed/i.test(step.tool_info.error)) {
+            deniedTool = step.tool_name || step.tool_info.name || "unknown";
+          }
         }
         if (event.event !== "result") return;
         resultSeen = true;
         const payload = event.result || {};
+        if (payload.status === "ERROR" && !sessionId && !stepSeen && !payload.response
+          && (payload.num_turns === undefined || payload.num_turns === 0)
+          && typeof payload.error === "string"
+          && /^failed to start conversation: backend returned an empty conversation id$/i.test(payload.error.trim())) {
+          // Wait for the failed CLI to exit before launching another one against the same store.
+          return complete(() => resolve(new NewConversationStartConflict(payload.error)));
+        }
         if (payload.status !== "SUCCESS") {
           return fail(isSignedOut(payload.error) ? nativeFailure(`Antigravity is signed out. Run \`${LOGIN}\` and sign in.`, "agent_signed_out", 503)
             : nativeFailure(payload.error || "Antigravity did not complete its answer."));
@@ -354,9 +439,24 @@ export class AntigravityBackend {
         const response = typeof payload.response === "string" ? payload.response : "";
         if (response && !response.startsWith(text)) return fail(nativeFailure("Antigravity replaced streamed answer text.", "conversation_incomplete"));
         if (response.length > text.length) { const tail = response.slice(text.length); text += tail; onDelta(tail); }
+        if (!text.trim()) {
+          const message = deniedTool === "read_file"
+            ? "Antigravity stopped because file access was denied. Check that the Bridge account can read the file, or paste the relevant text."
+            : deniedTool
+              ? "Antigravity stopped after a tool was denied. Try asking it to answer from the article or to use read_file for local files."
+              : "Antigravity completed without an answer.";
+          return fail(nativeFailure(message, "conversation_incomplete"));
+        }
         if (!sessionId || !SESSION_ID.test(sessionId)) return fail(nativeFailure("Antigravity did not return a conversation ID.", "conversation_invalid"));
         if (conversationId && sessionId !== conversationId) return fail(nativeFailure("Antigravity resumed a different conversation.", "conversation_invalid"));
-        complete(() => resolve({ session: { backend: BACKEND, sessionId, scopeId }, usage: tokenUsage(payload.usage) }));
+        const usage = usageByStep.size ? tokenUsage([...usageByStep.values()].reduce((sum, value) => {
+          const cached = Number(value.cache_read_tokens) || 0;
+          sum.inputTokens += (Number(value.input_tokens) || 0) + cached;
+          sum.cachedInputTokens += cached;
+          sum.outputTokens += Number(value.output_tokens) || 0;
+          return sum;
+        }, { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 })) : undefined;
+        complete(() => resolve({ session: { backend: BACKEND, sessionId, scopeId }, usage }));
         child.stdin.end();
       };
       const consume = (chunk) => {
@@ -390,6 +490,7 @@ export class AntigravityBackend {
         await closed;
         throw nativeFailure("Antigravity did not save and close its conversation.", "conversation_incomplete");
       }
+      if (result instanceof NewConversationStartConflict) throw result;
       return result;
     } finally {
       signal?.removeEventListener("abort", abort);
@@ -406,21 +507,31 @@ export class AntigravityBackend {
     if (this.closed) throw nativeFailure("Antigravity backend is closed.", "turn_failed", 503);
     const tools = await this.prepareTools(cwd);
     const scopeId = await this.historyScope(tools.sourceDirectory);
-    const settings = isolatedSettings([tools.workspace, tools.sourceDirectory], tools.tools, tools.deniedMcpServers);
+    const settings = isolatedSettings(tools.tools, tools.deniedMcpServers);
     const history = resumeSession || sourceSession;
     if (history && (history.backend !== BACKEND || history.scopeId !== scopeId || !SESSION_ID.test(history.sessionId))) {
       throw historyUnavailable();
     }
     let sessionId = resumeSession?.sessionId;
     if (sourceSession) {
-      sessionId = await this.fork(sourceSession, tools.workspace, settings, signal);
+      sessionId = await this.fork(sourceSession, tools.workspace, JSON.stringify(settings), model,
+        reasoningEffort || this.models.get(model)?.reasoning.default, signal);
       if (!SESSION_ID.test(sessionId) || sessionId === sourceSession.sessionId) throw nativeFailure("Antigravity did not create an independent fork.", "conversation_invalid");
       onSession({ backend: BACKEND, sessionId, scopeId });
     } else if (resumeSession) {
       onSession({ backend: BACKEND, sessionId, scopeId });
     }
-    const result = await this.headless({ model, reasoningEffort, conversationId: sessionId, prepared: tools, settings,
-      prompt: promptText(input, instructions + tools.instructions), signal, onDelta, onSession, scopeId });
+    const capabilityInstructions = [
+      "Read local files with read_file. Use absolute paths when provided. Do not use shell commands.",
+      "If a referenced file is inaccessible, answer from the available article text or explain what material is needed.",
+    ].join(" ");
+    const prompt = promptText(input, `${instructions}${tools.instructions}\n\n${capabilityInstructions}`);
+    const run = () => this.headless({ model, reasoningEffort, conversationId: sessionId, prepared: tools, settings,
+      prompt, signal, onDelta, onSession, scopeId });
+    const result = await run().catch((error) => {
+      if (!(error instanceof NewConversationStartConflict)) throw error;
+      return run();
+    });
     if (sourceSession && result.session.sessionId === sourceSession.sessionId) throw nativeFailure("Antigravity fork reused the source conversation.", "conversation_invalid");
     return { text: undefined, session: result.session, ...(result.usage ? { usage: result.usage } : {}) };
   }
@@ -429,5 +540,6 @@ export class AntigravityBackend {
     this.closed = true;
     for (const child of this.processes) terminateChild(child);
     this.processes.clear();
+    await Promise.all([...this.proxies].map((proxy) => proxy.close()));
   }
 }
