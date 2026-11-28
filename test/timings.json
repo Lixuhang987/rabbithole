@@ -19,10 +19,6 @@
     "ms": 4500,
     "browsers": []
   },
-  "learning-atlas.test.mjs": {
-    "ms": 2000,
-    "browsers": []
-  },
   "local-document-import.test.mjs": {
     "ms": 7800,
     "browsers": []

@@ -50,7 +50,6 @@ let holeTransition = Promise.resolve();
 let railOpen = false;
 let blankZoom = 1;
 let composerDialog = null;
-let atlasDialog = null;
 let settingsController = null;
 let settingsRuntimePromise = null;
 let settingsWarmScheduled = false;
@@ -92,20 +91,6 @@ function consumeInitialBridgePairing() {
 
 async function boot() {
   document.body.classList.add("web-app");
-  if (location.pathname === "/atlas") {
-    const paired = loadSettings();
-    window.addEventListener("storage", event => {
-      if (event.key !== SETTINGS_KEY && event.key !== null) return;
-      const next = loadSettings();
-      if (event.key === null || next.token !== paired.token || next.base_url !== paired.base_url) location.reload();
-    });
-    window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
-    const { mountAtlas } = await import("./atlas/page.js");
-    await mountAtlas();
-    return;
-  }
-  const requestedNode = new URLSearchParams(location.search).get("node");
-  const requestedHole = holeIdFromPathname(location.pathname);
   renderShell();
   initAppChrome();
   initComposer();
@@ -113,10 +98,6 @@ async function boot() {
 
   showBlankCanvas();
   await syncLibrary().catch(showStorageError);
-  if (requestedNode && requestedHole && currentHoleId === requestedHole) {
-    if (currentHost.state.nodes.has(requestedNode)) (await loadCanvasRuntime()).openNode(requestedNode);
-    else showToast({ message: "This source node is no longer available." });
-  }
   if (initialBridgePairing) beginBridgePairingSetup();
   warmSettingsRuntime();
   installTestSeam({
@@ -223,12 +204,7 @@ function initAppChrome() {
   // Settings are shared through localStorage, so let a tab that is sitting on
   // the "waiting to pair" panel advance the moment another tab pairs.
   window.addEventListener("storage", (event) => {
-    if (atlasDialog && event.key === null) { location.reload(); return; }
     if (event.key !== SETTINGS_KEY) return;
-    if (atlasDialog) {
-      const next = new HttpStore(loadSettings());
-      if (store?.token !== next.token || store?.baseUrl !== next.baseUrl) { location.reload(); return; }
-    }
     refreshLibrary();
     syncGenerationSetupUi();
     settingsController?.syncConnection();
@@ -457,49 +433,7 @@ function moveProjectMenuFocus(event) {
   items[next].focus({ preventScroll: true });
 }
 
-function closeAtlasView() {
-  if (!atlasDialog) return;
-  document.title = atlasDialog.dataset.previousTitle;
-  atlasDialog.close();
-  atlasDialog.remove();
-  atlasDialog = null;
-}
-
-async function openAtlasView(pushHistory) {
-  if (atlasDialog) return;
-  const documentStore = store;
-  await currentUi?.flush();
-  await currentHost?.flushSave();
-  const { mountAtlas } = await import("./atlas/page.js");
-  if (documentStore !== store || atlasDialog) return;
-  const dialog = document.createElement("dialog");
-  dialog.className = "atlas-dialog";
-  dialog.setAttribute("aria-label", "Learning Atlas");
-  dialog.dataset.previousTitle = document.title;
-  document.body.append(dialog);
-  atlasDialog = dialog;
-  if (pushHistory) history.pushState(null, "", "/atlas");
-  dialog.addEventListener("keydown", event => event.stopPropagation());
-  dialog.addEventListener("cancel", event => { event.preventDefault(); history.back(); });
-  dialog.showModal();
-  await mountAtlas(dialog, {
-    back: () => history.back(),
-    openSource: async (hole, nodeId) => {
-      if (atlasDialog !== dialog || documentStore !== store) return;
-      const runtime = await loadCanvasRuntime();
-      if (hole.hole_id !== currentHoleId) await startHole(hole, { sourceStore: documentStore });
-      else history.pushState(null, "", pathnameForHole(currentHoleId));
-      closeAtlasView();
-      setRailOpen(false);
-      if (currentHoleId === hole.hole_id && currentHost?.state.nodes.has(nodeId)) runtime.openNode(nodeId);
-      else showToast({ message: "This source node is no longer available." });
-    },
-  });
-}
-
 function openHistoryLocation() {
-  if (location.pathname === "/atlas") return openAtlasView(false).catch(showStorageError);
-  closeAtlasView();
   const documentStore = store;
   const transition = holeTransition.then(async () => {
     const holeId = holeIdFromPathname(location.pathname);
@@ -1014,18 +948,7 @@ async function renderRail({ refresh = true, firstHoleId = null } = {}) {
     create.className = "rail-new-folder";
     create.type = "button";
     create.innerHTML = `${iconSvg("plus")}New folder`;
-    const atlas = document.createElement("a");
-    atlas.className = "rail-atlas";
-    atlas.href = "/atlas";
-    atlas.textContent = "Learning Atlas";
-    atlas.addEventListener("click", async event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      try {
-        await openAtlasView(true);
-      } catch (error) { showStorageError(error); }
-    });
-    inner.append(atlas, create, list); rail.replaceChildren(inner);
+    inner.append(create, list); rail.replaceChildren(inner);
   }
   /** @type {HTMLElement} */ (inner.querySelector(".rail-new-folder")).hidden = !store;
   const rows = new Map(Array.from(/** @type {NodeListOf<HTMLElement>} */ (list.querySelectorAll(".rail-row")), (row) => [row.dataset.hole, row]));

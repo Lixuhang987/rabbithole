@@ -48,7 +48,7 @@ date: 2026-10-30
 
 [Ask 投影](../../src/core/hole/ask.js)和[节点创建](../../src/core/hole/node.js)已分别保留 question、selected_text、anchor、parent_id、Markdown、Note 作者和创建时间；已有信息足以开始离线验证。但 Ask.author 表达的是现有 Ask/产物模型，不能直接解释为问题文本的作者；导入材料也不能冒充本人行为。
 
-[FsStore](../../src/node/bridge/store/fs-store.js)可提供已保存文档；首版从配对的本地库按需投影节点和提问边，用同字段同值的成员组表示共享边。概念焦点、种类和分类采用本地词法规则；焦点不明时保留原问题并提示。[生成协议](../compatibility.md)目前只支持 explain、author、ask；后续模型增强需要新增受限分析任务，不能让前端拼 Prompt 或旁路调用 Codex。
+[FsStore](../../src/node/bridge/store/fs-store.js)可提供已保存文档；当前没有 Atlas 索引、任务队列或语义关系服务。[生成协议](../compatibility.md)目前只支持 explain、author、ask；需要新增受限分析任务，不能让前端拼 Prompt 或旁路调用 Codex。
 
 用户描述的学习记录用于定义待检验案例；本研究未取得该文件，未复核其节点统计，也未证明任何候选概念实际达到推荐条件。
 
