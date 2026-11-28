@@ -4,7 +4,7 @@ import { createStoreFixture } from "../support/backend-store.mjs";
 
 const fixture = await createStoreFixture();
 try {
-  for (const hole_id of ["12345678", "abcdef12"]) {
+  for (const hole_id of ["amber-acorn-000001", "calm-rabbit-000002"]) {
     await fixture.store.saveHole({
       hole_id,
       root_id: "root",
@@ -30,7 +30,7 @@ try {
     });
   }
   const graph = await fixture.store.loadAtlas();
-  const child = graph.nodes.find((n) => n.holeId === "12345678" && n.nodeId === "child" && n.field === "question");
+  const child = graph.nodes.find((n) => n.holeId === "amber-acorn-000001" && n.nodeId === "child" && n.field === "question");
   assert.equal(child.kind, "method");
   assert.ok(child.facets.concepts.includes("Checkpoint"));
   assert.ok(
@@ -44,7 +44,7 @@ try {
         g.field === "concepts" &&
         g.value === "Checkpoint" &&
         g.members.includes(child.id) &&
-        g.members.some((id) => graph.nodes.find((n) => n.id === id)?.holeId === "abcdef12"),
+        g.members.some((id) => graph.nodes.find((n) => n.id === id)?.holeId === "calm-rabbit-000002"),
     ),
   );
   const byId = new Map(graph.nodes.map((n) => [n.id, n]));
@@ -53,8 +53,8 @@ try {
   assert.ok(preset.facets.topics.includes("分布式系统"));
   assert.ok(preset.facets.mechanisms.includes("状态持久化"));
   assert.ok(!preset.facets.concepts.includes("five"));
-  await fixture.store.deleteHole("12345678");
-  assert.ok((await fixture.store.loadAtlas()).nodes.every((n) => n.holeId === "abcdef12"));
+  await fixture.store.deleteHole("amber-acorn-000001");
+  assert.ok((await fixture.store.loadAtlas()).nodes.every((n) => n.holeId === "calm-rabbit-000002"));
 } finally {
   await fixture.close();
 }

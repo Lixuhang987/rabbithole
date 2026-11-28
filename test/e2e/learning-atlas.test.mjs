@@ -8,7 +8,7 @@ try {
   const context = await app.browser.newContext();
   const fixture = await seedStorageBridge(context);
   await fixture.store.saveHole({
-    hole_id: "12345678",
+    hole_id: "amber-acorn-000001",
     title: "Systems",
     root_id: "root",
     nodes: [
@@ -23,7 +23,7 @@ try {
     ],
   });
   await fixture.store.saveHole({
-    hole_id: "abcdef12",
+    hole_id: "calm-rabbit-000002",
     title: "Other canvas",
     root_id: "other",
     nodes: [{ id: "other", title: "Other question", origin: { web_root_question: "When is Session restored?" } }],
@@ -32,7 +32,7 @@ try {
   await page.goto(app.baseUrl);
   await page.getByRole("button", { name: "Toggle rabbitholes" }).click();
   await page.getByRole("link", { name: "Learning Atlas" }).click();
-  await page.getByRole("combobox", { name: "Canvas scope" }).selectOption("12345678");
+  await page.getByRole("combobox", { name: "Canvas scope" }).selectOption("amber-acorn-000001");
   assert.equal(await page.getByRole("button", { name: "When is Session restored?", exact: true }).count(), 0);
   await page.getByRole("combobox", { name: "Canvas scope" }).selectOption("");
   await page.getByRole("button", { name: "When is Session restored?", exact: true }).click();
@@ -41,7 +41,7 @@ try {
   await page.getByRole("button", { name: /Follow question.*How does Session recover/ }).click();
   await page.getByRole("link", { name: "Open original question" }).click();
   await page.locator("#reader:visible").getByText("Session recovery details", { exact: true }).first().waitFor();
-  assert.equal(new URL(page.url()).pathname, "/12345678");
+  assert.equal(new URL(page.url()).pathname, "/amber-acorn-000001");
   await page.goto(app.baseUrl + "/atlas");
   await page.getByRole("button", { name: "How does Session recover?", exact: true }).click();
   await page.getByRole("link", { name: "Open original question" }).click();
