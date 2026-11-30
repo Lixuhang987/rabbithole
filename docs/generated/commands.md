@@ -12,7 +12,6 @@
 | `npm run atlas:typecheck` | `tsc -p tsconfig.atlas.json --noEmit` |
 | `npm run build` | `node build.mjs` |
 | `npm run build:docs` | `node scripts/build-docs.mjs` |
-| `npm run build:publish` | `node scripts/build-publish.mjs` |
 | `npm run calibrate:budgets` | `node test/support/calibrate-budgets.mjs` |
 | `npm run check:bridge-live` | `node scripts/bridge-live-check.mjs` |
 | `npm run check:css` | `node scripts/check-css-integrity.mjs` |

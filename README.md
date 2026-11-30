@@ -50,13 +50,13 @@ the bridge if it is not already managed as a background service:
 node bin/rabbithole.js bridge --no-open
 ```
 
-The development server uses temporary build output; `npm run build` still creates
-production assets. See [local operation](docs/deploy/local-dev.md) for this installation.
+The development server uses temporary build output. Run `npm run build` to
+generate static assets. See [local operation](docs/deploy/local-dev.md) for this installation.
 
 - [Architecture](docs/02-architecture.md)
 - [Data and trust](docs/03-data-and-trust.md)
 - [Testing](docs/testing.md)
-- [Deployment and bridge operations](docs/06-deploy.md)
+- [Local operation and backend setup](docs/06-deploy.md)
 - [Data contracts](docs/compatibility.md)
 - [Design system](docs/design-system.md)
 - [Historical proposals](docs/proposals/README.md)

@@ -2,22 +2,10 @@
 
 Stateless GET-only proxy for the static web app's URL-open flow.
 
-Deploy with Wrangler:
-
-```bash
-cd workers/fetch-proxy && wrangler deploy
-```
-
-From the repo root, the original one-liner also works:
-
-```bash
-wrangler deploy workers/fetch-proxy/index.js --name rabbithole-fetch-proxy
-```
-
-The deployed Worker at `https://rabbithole-fetch-proxy.khemanishlok.workers.dev` is baked
-into every build as the default link relay (`PUBLIC_FETCH_PROXY_URL` in `build.mjs`).
-Set `RABBITHOLE_PROXY_URL` at build time to override it, or set it to an empty string to
-ship a build with no default relay. The app sends requests as:
+The frontend uses the upstream link relay by default for academic pages
+that block direct browser requests. Set `RABBITHOLE_PROXY_URL` at build time
+to use a different relay, or set it to an empty string to disable the build
+default. The app sends requests in this form.
 
 ```text
 https://your-worker.example/?url=https%3A%2F%2Farxiv.org%2Fabs%2F1706.03762

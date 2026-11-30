@@ -23,7 +23,7 @@ state/artifacts through the shipped test seam.
 [generated commands](docs/generated/commands.md) owns command inventory.
 
 Before handoff, run affected tiers and structural checks, rebuild committed
-`dist/` output, and regenerate documentation. `web/dist/` and `publish/` are ignored
+`dist/` output, and regenerate documentation. `web/dist/` is ignored
 build output. Never hand-edit generated bundles or raise performance budgets only
 to make a check pass.
 
@@ -31,4 +31,4 @@ Keep shared core independent of Node and UI. Native sessions belong to backends;
 articles retain only completed local references. Frozen snapshots embed everything
 needed to read offline and strip personal/session configuration.
 
-[Deployment](docs/06-deploy.md) owns operational procedures.
+[Local operation](docs/deploy/local-dev.md) owns operational procedures.

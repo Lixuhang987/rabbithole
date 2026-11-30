@@ -6,14 +6,13 @@ on:
     paths-ignore: ["docs/**"]
   pull_request:
 
-# A newer push to the same ref supersedes in-flight verification; the newer
-# run's verdict is the one deploy-pages.yml consumes.
+# A newer push to the same ref supersedes in-flight verification.
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # Node-only gates plus the production build artifact deploy-pages consumes.
+  # Node-only gates.
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -27,21 +26,11 @@ jobs:
       - run: npm run check:types
       - run: npm run check:dist
       # check:dist must verify the committed dist bytes before build rewrites
-      # them; build then recreates identical dist plus web/dist for docs/deploy.
+      # them; build then recreates identical dist plus web/dist for docs checks.
       - run: npm run build
       - run: npm run check:purity
       - run: npm run check:docs
       - run: npm run test:unit
-      - name: Build the production site for deploy
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: npm run build:publish -- --skip-build
-      - name: Upload the production site artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
-        with:
-          name: publish
-          path: publish
-          retention-days: 3
 
   integration:
     runs-on: ubuntu-latest

@@ -1,26 +1,16 @@
-# Deploy
+# Local operation and backend setup
 
-The browser app is static; documents and attachments live on disk behind the local
-bridge. Serving the app does not start the bridge: live document use and agent
-generation require a running bridge on the browser
-user's computer. A bridge on a remote site server cannot reach a visitor's CLI.
+The browser app runs on loopback. The local bridge connects it to the document
+store and the installed backend CLIs.
 
 For local development, run `npm run dev` and open `http://localhost:3000`.
 Frontend edits trigger a temporary build and a full page reload; failed builds
-keep the last successful page available. The bridge runs separately. NGINX is
-not needed for local use. See [local operation](deploy/local-dev.md).
+keep the last successful page available. The bridge runs separately. See
+[local operation](deploy/local-dev.md).
 
-Build `web/dist/` with `npm run build`; `npm run build:publish` produces the site
-plus public assets in `publish/`. Serve complete output with an entry-page fallback
-and JavaScript MIME types for `.js`/`.mjs`. Revalidate mutable assets; hashed chunks
-may be cached. NGINX needs equivalent policy because it does not read `_headers`.
-
-Stage assets before switching entry HTML, and retain older hashed chunks while old
-pages remain open. A browser build and a bridge update must deploy together when
-the generation or storage contract changes. This release replaces IndexedDB
-document storage without migrating old browser data.
-Wait for active answers, then restart the bridge to load backend source changes.
-Ordinary restarts retain pairing; `--new-token` requires browsers to pair again.
+After updating code that changes generation or storage, use the frontend and
+bridge from the same checkout. Wait for active answers, then restart the bridge
+to load backend source changes. Ordinary restarts retain pairing.
 
 Codex inherits its normal provider, credentials and search configuration. The bridge
 does not rewrite user configuration and exposes native local command execution.

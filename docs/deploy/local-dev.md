@@ -1,8 +1,8 @@
 # Local development and agent bridge
 
 This installation uses `npm run dev` for the frontend and the existing launchd
-bridge service for persistence and generation. For deployment boundaries, see
-[Deploy](../06-deploy.md).
+bridge service for persistence and generation. See
+[backend setup](../06-deploy.md) for operating details shared by all backends.
 
 ## Run the frontend
 
@@ -19,7 +19,7 @@ page. Stop it with Ctrl+C. Use `npm run dev -- --port 3001` to select another po
 Reloads replace page state, including unsent input; finish active answers before
 editing frontend code. This is full page reload, not state-preserving module HMR.
 Changes to the development server itself require restarting the command.
-Production artifacts still come from `npm run build`.
+Run `npm run build` to generate static assets in `web/dist/`.
 
 Keep the existing origin: `localhost:3000` and `127.0.0.1:3000` have separate
 pairing/preferences. Changing a port also changes the origin and needs pairing.
@@ -46,11 +46,11 @@ relative to that root and work in both the local frontend and `read_image`.
 Moving or deleting the files breaks those references; deleting a draft or
 article does not remove the files. If saving fails, the existing draft is kept.
 
-For a local static deployment, `npm run build -- --local-images` copies supported
+For local static serving, `npm run build -- --local-images` copies supported
 regular files into the `/docs/` mount in `web/dist/`. Keep the image root outside build outputs
 and serve `/docs/` as static files rather than falling back to the app page.
-Rebuild after changing the directory. Public builds omit these files, and
-frozen HTML export rejects articles containing local image references.
+Rebuild after changing the directory. The default build omits these files.
+Frozen HTML export rejects articles containing local image references.
 
 ## Keep the bridge running
 

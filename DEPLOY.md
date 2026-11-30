@@ -1,3 +1,3 @@
-# Deployment
+# Local operation
 
-See [Deploy](docs/06-deploy.md) and the [local NGINX runbook](docs/deploy/local-nginx.md).
+See the [local frontend and Bridge runbook](docs/deploy/local-dev.md).
