@@ -24,7 +24,7 @@ export function sourceOrder(parent, child) {
     // Unscrolled document coordinates keep sibling order stable while reading.
     return (rect.top - body.getBoundingClientRect().top) / view.scale + body.scrollTop;
   }
-  if (parent.collapsed) {
+  if (parent.collapsed || !body?.offsetHeight) {
     const anchor = child.origin?.anchor;
     const fragment = anchor?.pdf?.fragments?.[0];
     if (fragment) return fragment.page * 1e7 + (fragment.quads?.[0]?.[0]?.[1] || 0);

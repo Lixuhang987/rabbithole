@@ -1,6 +1,6 @@
 import { TREE_PARENT_GAP, TREE_STACK_GAP, unionBounds } from "./layout.js";
 
-const CLUSTER_GAP = 90;
+export const CLUSTER_GAP = 90;
 
 /** @param {BranchEntry[]} column @param {number} index */
 function gapBefore(column, index) {

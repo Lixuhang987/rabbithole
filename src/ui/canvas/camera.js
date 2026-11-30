@@ -142,9 +142,8 @@ export function showPinnedOriginal(node, source) {
     }, 300);
 }
 
-// Asking from a card spawns the answer card wherever placeChild puts it —
-// possibly off-screen. Pan just enough to bring it into view (user-initiated,
-// so moving the viewport is expected; streaming never does this).
+// A new answer card can start off-screen. Pan just enough to bring it into
+// view on submission. Streaming content never moves the camera.
 export function revealNode(n, source) {
   if (mode !== "canvas" || !n || isNoteNode(n)) return;
   const pad = 30,

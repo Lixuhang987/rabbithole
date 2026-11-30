@@ -1,3 +1,4 @@
+export { positionNewBranch } from "./branch-arrangement.js";
 export { cancelViewAnimation, diveToNode, revealNode } from "./camera.js";
 export { createNodeEl } from "./card.js";
 export { autoGrowEl, updateCardComposer } from "./card-composer.js";

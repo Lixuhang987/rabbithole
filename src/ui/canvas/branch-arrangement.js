@@ -1,4 +1,4 @@
-import { layoutBranches } from "../../core/branch-layout.js";
+import { CLUSTER_GAP, layoutBranches } from "../../core/branch-layout.js";
 import { boundsOverlap, shiftBounds, TREE_STACK_GAP } from "../../core/layout.js";
 import { nodes, view } from "../core.js";
 import { layoutCards, measureBranches } from "./branch-geometry.js";
@@ -8,6 +8,65 @@ import { scheduleEdges } from "./edges.js";
 import { clearCollapseStack, discardAllCollapseStacks } from "./fold.js";
 import { layoutNode } from "./gestures.js";
 import { r } from "./runtime.js";
+import { canvasCard } from "./shared.js";
+
+// Project the tidy position onto the existing canvas, then find room in that
+// column. A free-positioned canvas can have no room between ordered neighbors.
+export function positionNewBranch(node) {
+  const parent = nodes[node.parent_id];
+  const cards = layoutCards({ includeUnbuilt: true });
+  if (!cards.includes(parent)) cards.push(parent);
+  const entries = measureBranches(cards);
+  const { positions, trees } = layoutBranches(entries);
+  const target = positions.get(node.id);
+  const origin = positions.get(parent.id);
+  const tree = new Set(trees.find(({ ids }) => ids.includes(node.id)).ids);
+  const x = parent.position.x + target.x - origin.x;
+  const y = parent.position.y + target.y - origin.y;
+  const blocked = [];
+  let first = -Infinity;
+  let last = Infinity;
+
+  for (const entry of entries) {
+    if (entry.id === node.id) continue;
+    const other = nodes[entry.id];
+    const { x: left, y: top } = other.position;
+    if (x >= left + entry.width || x + node.size.w <= left) continue;
+
+    const planned = positions.get(entry.id);
+    const sameColumn = tree.has(entry.id) && planned.x === target.x;
+    const gap = sameColumn && entry.parent_id !== parent.id ? CLUSTER_GAP : TREE_STACK_GAP;
+    // Leave room for a pending answer to grow to its card's height cap.
+    const height = other.status === "pending" ? Math.max(entry.height, other.size.h) : entry.height;
+    const start = top - node.size.h - gap;
+    const end = top + height + gap;
+    blocked.push({ start, end });
+    if (sameColumn) {
+      if (planned.y < target.y) first = Math.max(first, end);
+      else last = Math.min(last, start);
+    }
+  }
+
+  blocked.sort((a, b) => a.start - b.start);
+  const ordered = first <= last ? nearestOpenY(Math.max(first, Math.min(last, y)), blocked, first, last) : null;
+  node.position = { x, y: ordered ?? nearestOpenY(y, blocked) };
+  if (canvasCard(node)) layoutNode(node);
+}
+
+function nearestOpenY(y, blocked, first = -Infinity, last = Infinity) {
+  let below = y;
+  for (const { start, end } of blocked) {
+    if (start < below && below < end) below = end;
+  }
+  let above = y;
+  for (let i = blocked.length - 1; i >= 0; i--) {
+    const { start, end } = blocked[i];
+    if (start < above && above < end) above = start;
+  }
+  if (above < first) return below <= last ? below : null;
+  if (below > last) return above;
+  return y - above <= below - y ? above : below;
+}
 
 export function organizeCanvas({ roots = null, anchorId = null } = {}) {
   // A full organization replaces every saved fold restore point. Scoped

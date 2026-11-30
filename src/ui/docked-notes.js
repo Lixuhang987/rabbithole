@@ -257,9 +257,7 @@ function rollbackCreatedNote(node) {
 }
 
 /* Placement is spatial, never a change of identity: the note keeps its id and
-   its words and gains a position, using the same free-spot search a new branch
-   uses. Docked siblings are invisible to that search — they have no place to
-   collide with. */
+   its words and gains a position. The search considers siblings with cards. */
 function placeNoteChild(parent, branchType) {
   return sharedPlaceChild(parent, branchType, {
     childrenOf: placedChildrenOf,
@@ -270,7 +268,7 @@ function placeNoteChild(parent, branchType) {
 }
 
 /** Children that actually occupy canvas space. */
-export function placedChildrenOf(id) {
+function placedChildrenOf(id) {
   return childrenOf(id).filter(function (node) {
     return !isDockedNote(node);
   });

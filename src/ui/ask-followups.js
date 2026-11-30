@@ -2,22 +2,16 @@ import { systemClock } from "../core/clock.js";
 import { BRANCH_FOLLOWUP, BRANCH_SELECTION } from "../core/hole/ask.js";
 import { truncate } from "../core/hole/lens.js";
 import { makeNode } from "../core/hole/node.js";
-import {
-  DEFAULT_CHILD,
-  nodeOrder,
-  placeChild as sharedPlaceChild,
-  subtreeBounds as sharedSubtreeBounds,
-} from "../core/layout.js";
+import { DEFAULT_CHILD } from "../core/layout.js";
 import { presetFor, refreshAskPresetActions, renderAskPresetActions } from "./ask-presets.js";
 import { createComposerAttachments, noteWithImages } from "./authoring/composer-attachments.js";
 import {
   autoGrowEl,
   createNodeEl,
   drawEdges,
-  effH,
+  positionNewBranch,
   renderVisibility,
   revealNode,
-  scheduleEdges,
 } from "./canvas/index.js";
 import { applyComposerState, wireComposerActions } from "./composer-state.js";
 import {
@@ -42,7 +36,7 @@ import {
   shouldReduceMotion,
   uuid,
 } from "./core.js";
-import { createDockedNote, createPlacedNote, placedChildrenOf } from "./docked-notes.js";
+import { createDockedNote, createPlacedNote } from "./docked-notes.js";
 import { closestEl } from "./dom.js";
 import { easeOutMotion } from "./easing.js";
 import { cancelFrame, createModuleLifecycle, nextFrame } from "./kit/scope.js";
@@ -560,7 +554,6 @@ function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
   const instruction = preset?.instruction || null;
   const requestId = uuid(),
     childId = uuid();
-  const pos = placeChild(parent, BRANCH_SELECTION);
   const anchor = selectionDraft.blockAnchor
     ? { block: selectionDraft.blockAnchor }
     : { offset_start: selectionDraft.startOff, offset_end: selectionDraft.endOff };
@@ -583,7 +576,6 @@ function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
         branch_type: BRANCH_SELECTION,
         ...(attachmentNames.length ? { attachment_assets: attachmentNames } : {}),
       },
-      position: { x: pos.x, y: pos.y },
       size: { w: DEFAULT_CHILD.w, h: DEFAULT_CHILD.h },
       collapsed: false,
       status: "pending",
@@ -591,28 +583,18 @@ function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
     { html: "", _order: nextOrder(), _startTs: systemClock.now() },
   );
   registerNode(node);
-  function revealCreatedBranch(response) {
-    if (canvasBuilt && !node.el) {
-      createNodeEl(node, true);
-      renderVisibility();
-      drawEdges();
-    }
-
-    // Mark inline in whichever views currently render the parent doc. Wrap via
-    // offsets (always text-node endpoints) — a live Range can end on an element
-    // boundary, which the text-walker can't terminate on.
-    if (mode === "reader") {
-      const rdc = readerMain.querySelector('.doc-content[data-node-id="' + parent.id + '"]');
-      wrapInContainer(rdc, anchor, childId, "hl mark-pending");
-      if (currentNodeId === parent.id) renderMarginNotes();
-    }
-    if (parent.bodyEl) {
-      wrapInContainer(parent.bodyEl.querySelector(".doc-content"), anchor, childId, "hl mark-pending");
-      scheduleEdges();
-    }
-    revealNode(node, source);
-    if (anchor.block) refreshVisualMarks(parent.id, anchor.block.block_id);
+  // Paint the source mark before measuring so it participates in Tidy order.
+  if (mode === "reader") {
+    const rdc = readerMain.querySelector('.doc-content[data-node-id="' + parent.id + '"]');
+    wrapInContainer(rdc, anchor, childId, "hl mark-pending");
+    if (currentNodeId === parent.id) renderMarginNotes();
   }
+  if (parent.bodyEl) wrapInContainer(parent.bodyEl.querySelector(".doc-content"), anchor, childId, "hl mark-pending");
+  if (parent.canvasBodyEl && parent.canvasBodyEl !== parent.bodyEl) {
+    wrapInContainer(parent.canvasBodyEl.querySelector(".doc-content"), anchor, childId, "hl mark-pending");
+  }
+  if (anchor.block) refreshVisualMarks(parent.id, anchor.block.block_id);
+  placePendingBranch(node);
 
   const sel = window.getSelection();
   if (sel) sel.removeAllRanges();
@@ -635,7 +617,7 @@ function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
     position: { x: node.position.x, y: node.position.y },
     size: { w: node.size.w, h: node.size.h },
   });
-  revealCreatedBranch(null);
+  revealNode(node, source);
   request.then(function (res) {
     if (!res || !res.ok) rollbackBranch(node);
   });
@@ -643,8 +625,7 @@ function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
 }
 
 // An ordinary Note commit docks on the words it marks. The hidden place
-// chord takes the same note path but asks the shared placement primitive to
-// give it geometry immediately.
+// chord instead places the note on the canvas immediately.
 function submitNote(source, placed, attachmentNames = []) {
   if (!selectionDraft || closed) return;
   if (selectionDraft.blockAnchor) return;
@@ -741,7 +722,6 @@ function autoGrowComposer() {
 export function sendFollowup(parent, question, lens, instruction = null, attachmentNames = []) {
   const requestId = uuid(),
     childId = uuid();
-  const pos = placeChild(parent, BRANCH_FOLLOWUP);
   const node = Object.assign(
     makeNode({
       id: childId,
@@ -761,7 +741,6 @@ export function sendFollowup(parent, question, lens, instruction = null, attachm
         branch_type: BRANCH_FOLLOWUP,
         ...(attachmentNames.length ? { attachment_assets: attachmentNames } : {}),
       },
-      position: { x: pos.x, y: pos.y },
       size: { w: DEFAULT_CHILD.w, h: DEFAULT_CHILD.h },
       collapsed: false,
       status: "pending",
@@ -769,11 +748,7 @@ export function sendFollowup(parent, question, lens, instruction = null, attachm
     { html: "", _order: nextOrder(), _startTs: systemClock.now() },
   );
   registerNode(node);
-  if (canvasBuilt) {
-    createNodeEl(node, true);
-    renderVisibility();
-    drawEdges();
-  }
+  placePendingBranch(node);
   if (currentNodeId === parent.id && mode === "reader") renderMarginNotes();
   const payload = {
     type: "branch_request",
@@ -794,6 +769,15 @@ export function sendFollowup(parent, question, lens, instruction = null, attachm
     if (!res || !res.ok) rollbackBranch(node);
   });
   return node;
+}
+
+function placePendingBranch(node) {
+  if (canvasBuilt) createNodeEl(node, true);
+  positionNewBranch(node);
+  if (canvasBuilt) {
+    renderVisibility();
+    drawEdges();
+  }
 }
 
 // scrollTo({behavior:"smooth"}) proved unreliable here, so the one deliberate
@@ -917,18 +901,4 @@ export function rollbackBranch(node, restore) {
   if (canvasBuilt) drawEdges();
   if (mode === "reader" && currentNodeId === node.parent_id) renderMarginNotes();
   flashHint("Couldn't reach the agent — that ask was undone.");
-}
-
-function subtreeBounds(node) {
-  return sharedSubtreeBounds(node, { childrenOf: placedChildrenOf, effH: effH, sort: nodeOrder });
-}
-// Only cards take up room: a docked note is drawn on its parent and has no
-// bounds a new branch could collide with.
-function placeChild(parent, branchType) {
-  return sharedPlaceChild(parent, branchType, {
-    childrenOf: placedChildrenOf,
-    effH: effH,
-    sort: nodeOrder,
-    childSize: DEFAULT_CHILD,
-  });
 }

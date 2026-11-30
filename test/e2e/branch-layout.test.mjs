@@ -31,7 +31,18 @@ try {
     return card;
   }
   const later = await ask("Second anchor", "Explain second", "Second source answer.");
+  const laterId = await later.getAttribute("data-id");
+  const beforeEarlier = await readCanvasGeometry(page);
   const earlier = await ask("First anchor", "Explain first", "First source answer with a child.");
+  const earlierId = await earlier.getAttribute("data-id");
+  const afterEarlier = await readCanvasGeometry(page);
+  const initialLater = afterEarlier.cards.find((card) => card.id === laterId);
+  const initialEarlier = afterEarlier.cards.find((card) => card.id === earlierId);
+  assert.equal(initialEarlier.x, initialLater.x, "selection Asks start in the same depth column");
+  assert(initialEarlier.y + initialEarlier.h < initialLater.y,
+    "an Ask from an earlier quotation starts above one from a later quotation");
+  assert.deepEqual(afterEarlier.cards.filter((card) => card.id !== earlierId), beforeEarlier.cards,
+    "an Ask leaves existing cards in place");
   await ask("First anchor", "Explain first another way", "Another answer from the same earlier quotation.");
   await page.locator("#t-tidy").click();
   await page.evaluate(() => window.__rabbitholeTest.waitForCanvasViewSettled());
@@ -39,12 +50,25 @@ try {
   await page.keyboard.press("Enter");
   await earlier.locator(".nc-inner textarea").fill("Add a deeper answer.");
   await earlier.locator(".nc-inner textarea").press("Control+Enter");
-  await page.locator(".card", { hasText: "Deep paragraph 39." }).waitFor();
+  const deepCard = page.locator(".card", { hasText: "Deep paragraph 39." });
+  await deepCard.waitFor();
   await later.locator(".nc-handle").focus();
   await page.keyboard.press("Enter");
   await later.locator(".nc-inner textarea").fill("Create another child cluster.");
   await later.locator(".nc-inner textarea").press("Control+Enter");
-  await page.locator(".card", { hasText: "Child of the later source." }).waitFor();
+  const otherCard = page.locator(".card", { hasText: "Child of the later source." });
+  await otherCard.waitFor();
+  const beforeTidy = await readCanvasGeometry(page);
+  const followupColumn = Math.max(...beforeTidy.cards.filter((card) => card.x === initialEarlier.x)
+    .map((card) => card.x + card.w)) + 70;
+  const deepId = await deepCard.getAttribute("data-id");
+  const otherId = await otherCard.getAttribute("data-id");
+  const initialDeep = beforeTidy.cards.find((card) => card.id === deepId);
+  const initialOther = beforeTidy.cards.find((card) => card.id === otherId);
+  assert.equal(initialDeep.x, followupColumn, "a whole-article follow-up starts in the next depth column before Tidy");
+  assert.equal(initialOther.x, followupColumn, "other parents' follow-ups start in the same depth column");
+  assert(initialOther.y - initialDeep.y - initialDeep.h >= 90,
+    "new follow-ups leave room between different parents' clusters before Tidy");
 
   await page.keyboard.press("Control+K");
   await page.locator(".pal-item", { hasText: "New note" }).click();
@@ -57,7 +81,6 @@ try {
   const portable = await page.evaluate(() => window.__rabbitholeTest.exportPortable());
   const geometry = await readCanvasGeometry(page);
   assertCanvasConnections(geometry, portable.hole.nodes);
-  const earlierId = await earlier.getAttribute("data-id"), laterId = await later.getAttribute("data-id");
   const earlierBox = geometry.cards.find((card) => card.id === earlierId);
   const laterBox = geometry.cards.find((card) => card.id === laterId);
   assert(earlierBox.y < laterBox.y, "source quotation order takes precedence over reverse creation order");

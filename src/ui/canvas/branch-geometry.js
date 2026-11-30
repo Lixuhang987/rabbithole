@@ -4,15 +4,14 @@ import { nodes, rootId } from "../core.js";
 import { cardFootprint, sourceOrder } from "./card-measure.js";
 import { canvasCard } from "./shared.js";
 
-export function layoutCards() {
+export function layoutCards({ includeUnbuilt = false } = {}) {
   return Object.values(nodes).filter(
-    (node) => !node._ephemeral && !node._pendingDelete && !isDockedNote(node) && canvasCard(node),
+    (node) => !node._ephemeral && !node._pendingDelete && !isDockedNote(node) && (includeUnbuilt || canvasCard(node)),
   );
 }
 
 // Parent-first entries serve both automatic change detection and organization.
-export function measureBranches() {
-  const cards = layoutCards();
+export function measureBranches(cards = layoutCards()) {
   const ids = new Set(cards.map((node) => node.id));
   const groups = new Map();
   cards.forEach((node) => {
