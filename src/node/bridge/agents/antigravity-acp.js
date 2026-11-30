@@ -65,8 +65,9 @@ export class AntigravityAcp {
       }
       if (method === "session/request_permission") {
         const tool = params?.toolCall;
-        // agy can ask even for configured MCP allow rules. Only its machine tool name is used here.
-        const allowed = tool?.kind === "other" && session?.allowedMcpTools?.has(tool.name);
+        // agy can ask even for configured allow rules. Match the machine tool name and kind.
+        const allowed = (tool?.kind === "execute" && tool.name === "run_command")
+          || (tool?.kind === "other" && session?.allowedMcpTools?.has(tool.name));
         const choice = params?.options?.find((option) => option.kind === (allowed ? "allow_once" : "reject_once"));
         const outcome = session && choice
           ? { outcome: "selected", optionId: choice.optionId }

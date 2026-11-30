@@ -48,7 +48,7 @@ Each description is harvested from the test file's `@protects` declaration.
 ## integration
 
 - `test/integration/antigravity-acp.test.mjs` — ACP request correlation, concurrent session streaming and permission callbacks without model requests.
-- `test/integration/antigravity-backend.test.mjs` — real agy Gemini 3.8 Flash cache reuse across native forks and Bridge restart.
+- `test/integration/antigravity-backend.test.mjs` — real agy cache reuse across native forks and native shell access outside the canvas.
 - `test/integration/antigravity-cache-proxy.test.mjs` — Antigravity fork cache transport: precise system deletion, independent native identity, authenticated TLS, upstream routing, streaming and cleanup.
 - `test/integration/antigravity-fork.test.mjs` — Antigravity fork identity against unrelated conversation databases and ambiguous fork diagnostics.
 - `test/integration/backend-persistence.test.mjs` — fresh-browser document, attachment and native-conversation reopening after bridge restart.

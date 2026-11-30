@@ -30,7 +30,7 @@ const ORCHESTRATOR_PLANNERS = new Map([
 ]);
 const FORK_QUEUE = Symbol("Antigravity PTY fork");
 const nativeReservations = new Map();
-const DENIED_PERMISSIONS = ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "unsandboxed(*)"];
+const DENIED_PERMISSIONS = ["write_file(*)", "read_url(*)", "execute_url(*)", "unsandboxed(*)"];
 
 function egoBrowserCommand(ego) {
   return [process.execPath, fileURLToPath(new URL("./ego-browser-mcp.js", import.meta.url)), ego.executable, ego.skillPath];
@@ -38,7 +38,7 @@ function egoBrowserCommand(ego) {
 
 function isolatedSettings(mcpTools, deniedMcpServers) {
   return { toolPermission: "request-review", allowNonWorkspaceAccess: true, altScreenMode: "never",
-    permissions: { allow: ["read_file(*)", ...mcpTools.map(({ server, name }) => `mcp(${server}/${name})`)],
+    permissions: { allow: ["read_file(*)", "command(*)", ...mcpTools.map(({ server, name }) => `mcp(${server}/${name})`)],
       deny: [...DENIED_PERMISSIONS, ...deniedMcpServers.map((server) => `mcp(${server}/*)`)] } };
 }
 
@@ -445,7 +445,8 @@ export class AntigravityBackend {
         JSON.stringify(settings), model, reasoningEffort || this.models.get(model)?.reasoning.default, signal));
     }
     const capabilityInstructions = [
-      "Read local files with read_file. Use absolute paths when provided. Do not use shell commands.",
+      "Use read_file to read local files, including outside the workspace. Use absolute paths when provided.",
+      "Use the native shell tool for commands such as ls, find, tree, and grep.",
       "If a referenced file is inaccessible, answer from the available article text or explain what material is needed.",
     ].join(" ");
     const prompt = promptText(input, `${instructions}${prepared.instructions}\n\n${capabilityInstructions}`);

@@ -64,9 +64,9 @@ removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
 all backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
 The general user skill catalog and user MCP servers remain disabled. Antigravity
-gets read-only access to local files accessible to the Bridge account. Its ACP
-workers attach document-image, configured haiku.rag, and explicitly selected Ego
-tools per session. The bridge supplies its own ACP runtime settings.
+can read local files and run native shell commands under the Bridge account.
+The Bridge supplies its own ACP runtime settings and attaches document-image,
+configured haiku.rag, and explicitly selected Ego tools per session.
 
 Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all

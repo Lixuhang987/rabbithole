@@ -1,10 +1,11 @@
-/** @protects real agy Gemini 3.8 Flash cache reuse across native forks and Bridge restart. */
+/** @protects real agy cache reuse across native forks and native shell access outside the canvas. */
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
+import { AntigravityAcp } from "../../src/node/bridge/agents/antigravity-acp.js";
 import { AntigravityBackend } from "../../src/node/bridge/agents/antigravity.js";
 
 test("real agy reuses Gemini 3.8 Flash prefix cache across native forks", {
@@ -87,4 +88,44 @@ test("real agy reuses Gemini 3.8 Flash prefix cache across native forks", {
   await assert.rejects(stopped, { name: "AbortError" });
   assert.ok(cancellation.retry, "retry must be queued while cancellation is still in progress");
   assert.equal((await cancellation.retry).session.sessionId, independent.session.sessionId);
+});
+
+test("real agy runs native shell commands and reads files outside the canvas", {
+  skip: process.env.RABBITHOLE_TEST_AGY_LIVE !== "1",
+  timeout: 180_000,
+}, async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "rh-agy-live-files-"));
+  const outside = path.join(root, "outside canvas");
+  const backend = new AntigravityBackend({ env: { ...process.env, RABBITHOLE_DIR: path.join(root, "bridge") } });
+  t.after(async () => { await backend.close(); await fs.rm(root, { recursive: true, force: true }); });
+  await fs.mkdir(path.join(outside, "nested"), { recursive: true });
+  const name = `${randomUUID()}.txt`;
+  const filename = path.join(outside, "nested", name);
+  const marker = `text-${randomUUID()}`;
+  await fs.writeFile(filename, `fixture\n${marker}\n`);
+  const readMarker = `read-${randomUUID()}`;
+  const readPath = path.join(outside, "read.txt");
+  await fs.writeFile(readPath, readMarker);
+
+  const completed = new Set();
+  const pendingTools = new Map();
+  const receive = AntigravityAcp.prototype.receive;
+  t.mock.method(AntigravityAcp.prototype, "receive", function (message) {
+    const update = message.params?.update;
+    if (update?.sessionUpdate === "tool_call" && update.name === "run_command") pendingTools.set(update.toolCallId, update.name);
+    if (update?.status === "completed" && pendingTools.has(update.toolCallId)) completed.add(update.toolCallId);
+    return receive.call(this, message);
+  });
+  let answer = "";
+  await backend.generate({
+    model: "gemini-3.8-flash", cwd: path.join(root, "canvas"), instructions: "Use the requested local tools on this synthetic fixture.",
+    input: [{ type: "text", text: `Execute the following four shell commands in separate calls to the native terminal tool. Afterward, use read_file on ${JSON.stringify(readPath)}. Report the filename and both text markers verbatim.
+1. ls ${JSON.stringify(outside)}
+2. find ${JSON.stringify(path.join(outside, "nested"))} -name '*.txt'
+3. tree ${JSON.stringify(outside)}
+4. grep -r text- ${JSON.stringify(outside)}` }],
+    signal: AbortSignal.timeout(150_000), onDelta: (delta) => { answer += delta; },
+  });
+  for (const value of [name, marker, readMarker]) assert.ok(answer.includes(value), answer);
+  assert.ok(completed.size >= 4, `Expected four successful run_command calls, saw ${completed.size}`);
 });

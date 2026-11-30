@@ -39,7 +39,9 @@ test("ACP routes interleaved answers and permission requests to their own sessio
   for (const [sessionId, toolCall, optionId] of [
     ["a", mcp, "allow"],
     ["b", mcp, "deny"],
-    ["a", { kind: "execute", name: "run_command", title: mcp.name }, "deny"],
+    ["a", { kind: "execute", name: "run_command" }, "allow"],
+    ["a", { kind: "other", name: "run_command" }, "deny"],
+    ["a", { kind: "execute", name: "unrecognized_tool", title: "run_command" }, "deny"],
   ]) {
     send({ method: "session/request_permission", id: "permission", params: { sessionId, toolCall,
       options: [{ optionId: "allow", kind: "allow_once" }, { optionId: "deny", kind: "reject_once" }] } });

@@ -22,4 +22,4 @@ Performance ceilings are reviewed product decisions. Recalibration merges new me
 
 Live-provider evaluations are opt-in quality probes, not deterministic gates. Credentials and private documents never belong in fixtures, logs, snapshots, or committed output.
 
-The Antigravity live acceptance test requires a signed-in local `agy` CLI with Gemini 3.8 Flash available. It uses synthetic input and checks native cache counters across real forks. It is excluded from `npm test`; invoke it explicitly with `npm run test:antigravity-live`.
+The Antigravity live acceptance tests require a signed-in local `agy` CLI with Gemini 3.8 Flash available and `tree` on the PATH. Synthetic fixtures exercise cache reuse across native forks and native shell commands outside the canvas. Run them with `npm run test:antigravity-live`.

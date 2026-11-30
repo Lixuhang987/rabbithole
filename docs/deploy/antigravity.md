@@ -46,14 +46,16 @@ generation requests and collects their per-turn token counts by native session.
 Existing HTTP(S) proxy and `NO_PROXY` settings and `AGY_CA_CERT` trust are retained
 upstream. The bridge removes the temporary certificate when the ACP front exits.
 
-This backend sends text and can read local files accessible to the Bridge's
-system account, including outside the canvas folder. For files outside the
-canvas folder, provide an absolute path. It also supports
-`read_image` for `/docs/` images, configured haiku.rag tools, and
-the explicitly configured Ego browser skill. ACP attaches these servers to
-each session. The bridge uses a private Gemini profile for ACP permissions and
-shares the native conversation and artifact directories. If ACP requests
-approval, the bridge allows only the configured tools attached to that session.
-Shell commands, writes, and direct URL tools are denied. Restart Bridge after
-changing the executable, authentication, MCP setup, or Gemini home.
+Antigravity can read local files accessible to the Bridge's system account,
+including outside the canvas folder. Provide an absolute path for files outside
+the canvas. The Bridge approves Antigravity's native shell commands. They run
+under the Bridge's system account and use executables on its PATH. Install
+`tree` if it is missing (`brew install tree` on macOS).
+
+ACP also attaches `read_image` for `/docs/` images, configured haiku.rag tools,
+and the explicitly configured Ego browser skill. The Bridge uses a private
+Gemini profile for ACP permissions and shares native conversation and artifact
+directories. ACP approves native shell calls and configured MCP tools for active
+sessions. Restart Bridge after changing the executable, authentication, MCP setup,
+or Gemini home.
 See [Local operation](local-dev.md).
