@@ -80,8 +80,10 @@ separate from model choice. Backend choices include Codex, OpenCode, GitHub
 Copilot CLI, and Claude Code. Claude Code uses the reader's local CLI setup
 and supports the same article generation and reading workflows as Codex.
 
-Model settings offer a separate model choice for [Quick Ask](CONTEXT.md#language)
-so readers can use a faster, smaller model for simple questions about a passage.
+Quick Ask creates a child article from the selection composer, alongside Ask
+and Note. Readers can choose a separate model and reasoning effort for Quick Ask
+within each backend. Each Quick Ask requests a brief answer with focused research
+for the current question.
 
 Readers can stop generation of a new article or an answer to an article Ask,
 ending that attempt and retrying later. Failed attempts expose an explicit Retry

@@ -28,7 +28,8 @@ export function applyComposerState(elements, state, copy) {
     state.pending && state.phase !== "frozen" && state.phase !== "closed" ? "pending" : state.phase;
   elements.text.placeholder = copy[placeholderPhase];
   for (const commit of elements.commits) {
-    const intentBlocked = commitsDown || ((state.pending || state.askUnavailable) && commit.dataset.commit === "ask");
+    const isAsk = commit.dataset.commit === "ask" || commit.dataset.commit === "quick-ask";
+    const intentBlocked = commitsDown || ((state.pending || state.askUnavailable) && isAsk);
     commit.dataset.intentBlocked = intentBlocked ? "true" : "false";
     commit.disabled = intentBlocked || !hasDraft;
   }

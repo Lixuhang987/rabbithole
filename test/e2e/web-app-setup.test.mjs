@@ -2,8 +2,13 @@
 import assert from 'node:assert/strict';
 import { bootWebApp } from '../support/web-app-harness.mjs';
 import { installBridgeFetchStub } from '../support/bridge-browser-fixture.mjs';
-import { MOCK_STATE } from '../support/provider-mock.mjs';
+import { MOCK_STATE as BASE_STATE } from '../support/provider-mock.mjs';
 import { selectVisibleText } from '../support/visible-selection.mjs';
+const MOCK_STATE = { ...BASE_STATE, agents: BASE_STATE.agents.map((agent) => ({
+  ...agent, models: agent.models.map((model) => model.id === 'gpt-text'
+    ? { ...model, reasoning: { options: ['low', 'medium'], default: 'medium' } }
+    : model),
+})) };
 const app = await bootWebApp();
 try {
   const context = await app.browser.newContext();
@@ -45,6 +50,9 @@ try {
   await page.click('.model-option[data-value="gpt-text"]');
   assert.equal(await page.locator('[data-reasoning="medium"]').getAttribute('aria-pressed'), 'true');
   await page.click('#bridge-model'); await page.click('.model-option[data-value="gpt-fake"]');
+  await page.click('#bridge-quick-ask-model'); await page.click('.model-option[data-value="gpt-text"]');
+  await page.click('[data-quick-ask-reasoning="low"]');
+  assert.equal(await page.locator('[data-reasoning="medium"]').getAttribute('aria-pressed'), 'true');
   await page.click('#restart-bridge');
   await page.waitForFunction(() => window.__bridgeStub.requests.some((request) => request.kind === 'restart'));
   assert.equal(await page.locator('#restart-bridge').getAttribute('aria-busy'), 'true');
@@ -77,11 +85,25 @@ try {
   await selectVisibleText(page, { text: 'Found', rootSelector: '.card.root .doc-content' });
   await page.fill('#ask-text', 'Selected article question'); await page.locator('#ask [data-commit="ask"]').click();
   await page.locator('.card:not(.root)', { hasText: 'Selection follow-up completed.' }).waitFor();
+  await page.evaluate(() => window.__bridgeStub.queueGeneration({ text: '# Quick follow-up\n\nQuick follow-up completed.' }));
+  await selectVisibleText(page, { text: 'Example', rootSelector: '.card.root .doc-content' });
+  await page.fill('#ask-text', 'Quick question');
+  await page.locator('#ask').getByRole('button', { name: 'Quick Ask', exact: true }).click();
+  const quickAnswer = page.locator('.card:not(.root)', { hasText: 'Quick follow-up completed.' });
+  await quickAnswer.waitFor();
+  assert.equal(await quickAnswer.locator('.origin-question').innerText(), 'Quick question');
   requests = await page.evaluate(() => window.__bridgeStub.requests.filter((request) => request.kind === 'generate'));
   assert.deepEqual(requests[1].body.sourceSession, root.extensions.backend_conversation);
   assert.deepEqual(requests[2].body.sourceSession, root.extensions.backend_conversation);
   assert.equal(requests[1].body.input.question, 'Whole article question');
   assert.equal(requests[2].body.input.selected_text, 'Found');
+  assert.equal(requests[2].body.model, 'gpt-fake');
+  assert.equal(requests[2].body.reasoning, 'medium');
+  assert.deepEqual(requests[3].body.sourceSession, root.extensions.backend_conversation);
+  assert.deepEqual(requests[3].body.input, { kind: 'ask', question: 'Quick question', selected_text: 'Example', quick_ask: true });
+  assert.equal(requests[3].body.backend, 'codex');
+  assert.equal(requests[3].body.model, 'gpt-text');
+  assert.equal(requests[3].body.reasoning, 'low');
   assert.ok(requests.every((request) => request.authorization === 'Bearer paired-token'));
   await page.click('#t-settings'); await page.click('[data-settings-section="model"]');
   await page.evaluate(() => window.__bridgeStub.kill());

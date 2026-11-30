@@ -53,8 +53,8 @@ The source passage selected from an article node when making an Ask. It is
 distinct from the question the reader asks about that passage.
 
 **Quick Ask**:
-The selection action alongside Note and Ask for asking a simple question about
-quoted content.
+A selection Ask that uses the reader's Quick Ask model and reasoning effort
+and requests a brief answer to the current question.
 
 **Answer attempt**:
 One generation of a new article or an answer to an article Ask. Stopping ends

@@ -19,6 +19,7 @@ export interface GenerationState {
   state: "running" | "failed" | "stopped";
   message?: string;
   code?: string | null;
+  quick_ask?: true;
   session?: import("../conversation.js").BackendConversation;
 }
 

@@ -591,7 +591,9 @@ body:not(.mode-canvas) .tb-group[data-mode="canvas"] { display: none; }
 #ask:not(.mobile-sheet) #ask-actions.has-four-presets .commit-actions,
 .asking-surface[data-set="selection"] .ask-actions.has-four-presets .commit-actions { grid-column: 1 / -1; }
 .commit-actions { position: relative; display: flex; flex: 1 1 auto; min-width: 0; gap: 2px; }
-.commit-actions::before { content: ""; position: absolute; z-index: var(--layer-local-base); top: 6px; bottom: 6px; left: 50%; width: 1px; transform: translateX(-0.5px); background: var(--border); pointer-events: none; }
+.commit-actions::before, #ask-actions .commit-actions::after { content: ""; position: absolute; z-index: var(--layer-local-base); top: 6px; bottom: 6px; left: 50%; width: 1px; transform: translateX(-0.5px); background: var(--border); pointer-events: none; }
+#ask-actions .commit-actions::before { left: calc(100% / 3); }
+#ask-actions .commit-actions::after { left: calc(200% / 3); }
 .lens, .ask-commit, .note-pop-btn { flex: 0 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-family: var(--font-ui); font-size: var(--text-sm); font-weight: var(--weight-medium);
   color: var(--fg-dim); background: none; border: none; border-radius: 8px; padding: 5.5px 9px; cursor: pointer; white-space: nowrap;
   transition: color var(--duration-fast), background var(--duration-fast); }
@@ -623,8 +625,9 @@ body:not(.mode-canvas) .tb-group[data-mode="canvas"] { display: none; }
   background: color-mix(in srgb, var(--fg) 8%, transparent); }
 .lens:hover kbd, .ask-commit:hover kbd, .note-pop-btn:hover kbd { color: var(--fg-dim); background: color-mix(in srgb, var(--fg) 13%, transparent); }
 .ask-commit { flex: 1 1 50%; min-width: 0; }
+#ask-actions .ask-commit { flex-basis: 0; }
 .ask-commit-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* The row swap: lenses at rest, the commit pair once the surface (#ask or a
+/* The row swap: lenses at rest, commit actions once the surface (#ask or a
    .followup-composer) carries has-draft. Buttons hide individually alongside
    their container so each button's own computed display tells the truth. */
 .ask-actions .commit-actions, .ask-actions .ask-commit { display: none; }

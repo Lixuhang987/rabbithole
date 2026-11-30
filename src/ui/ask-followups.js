@@ -125,8 +125,8 @@ export function initAskFollowups() {
     listen: scopeListen,
     onCommit: function (kind, e) {
       selectionAttachments.submit((names) =>
-        kind === "ask"
-          ? submitAsk(null, composerSource(e), names)
+        kind === "ask" || kind === "quick-ask"
+          ? submitAsk(null, composerSource(e), names, kind === "quick-ask")
           : submitNote(composerSource(e), kind === "note-window", names),
       );
     },
@@ -546,7 +546,7 @@ export function updateSelectionComposerState() {
   });
 }
 
-function submitAsk(lensKey, source, attachmentNames = []) {
+function submitAsk(lensKey, source, attachmentNames = [], quickAsk = false) {
   if (!selectionDraft || closed) return;
   const parent = nodes[selectionDraft.parentId];
   if (!parent) {
@@ -621,6 +621,7 @@ function submitAsk(lensKey, source, attachmentNames = []) {
   if (closeVisualPreview) closeLightbox();
   const request = postBrowserEvent({
     type: "branch_request",
+    ...(quickAsk ? { quick_ask: true } : {}),
     request_id: requestId,
     node_id: childId,
     parent_id: parent.id,

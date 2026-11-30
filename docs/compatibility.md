@@ -71,8 +71,10 @@ projections remove it without mutating live state.
 
 Incomplete articles keep `status: pending`. Their local `extensions.generation`
 records `state` as `running`, `failed` or `stopped`, the native turn's `session`
-reference when available, and optional failure `message` and `code`. Success
-clears it. Reopening recovers unfinished attempts as stopped
+reference when available, and optional failure `message` and `code`. An
+incomplete Quick Ask carries `quick_ask: true` so retry uses the current Quick
+Ask model and reasoning for the selected backend. Success clears the lifecycle
+record. Reopening recovers unfinished attempts as stopped
 without automatically generating again. Portable files and snapshots remove this
 machine-local metadata, retain partial Markdown, and expose no frozen generation
 controls. See [generation controls](proposals/generation-interruption-retry.md).
@@ -84,6 +86,8 @@ reasoning, semantic input, and an optional `holeId` to resolve a stored canvas's
 working directory. Explain creates a persistent session. Ask creates
 or forks using `sourceSession`. Continue requires the node's `resumeSession` and
 sends only `继续` to that session. The bridge owns product instructions.
+Ask input can carry `quick_ask: true` to append the one-answer instruction for
+focused research and a brief reply. The original question stays in the article.
 The `session` SSE event identifies the native turn's session before text or
 search output. The terminal `completed` event confirms its identity. EOF alone
 fails. Missing history, scope and backend mismatch fail explicitly.

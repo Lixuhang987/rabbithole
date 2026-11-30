@@ -49,7 +49,8 @@ export function generationRequest(body) {
       fields(value, ['kind', 'question']); string(value.question, 'question', true);
       prepared = buildExplainerInput(value); break;
     case 'ask':
-      fields(value, ['kind', 'article', 'question', 'selected_text', 'lens', 'instruction', 'visual_source', 'attachments']);
+      fields(value, ['kind', 'article', 'question', 'selected_text', 'lens', 'instruction', 'visual_source', 'attachments', 'quick_ask']);
+      if (value.quick_ask !== undefined && value.quick_ask !== true) invalid('Invalid Quick Ask flag.');
       for (const key of ['question', 'selected_text', 'lens', 'instruction', 'visual_source']) string(value[key], key);
       if (!['question', 'selected_text', 'lens', 'instruction', 'visual_source'].some((key) => value[key]?.trim())
         && !value.attachments?.length) invalid('An Ask needs a question, selection, preset or image.');

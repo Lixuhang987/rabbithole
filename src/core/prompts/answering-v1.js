@@ -1,9 +1,13 @@
 import { parseBlockInfo } from "../blocks.js";
 
+const QUICK_ASK_INSTRUCTION = "仅本次回答，不需要广泛搜索，快速简要回答";
+
 export const LEARNING_GUIDANCE_V1 = `
 Your task is to build a knowledge framework that supports rigorous, in-depth study.
 Reader likes to keep asking follow-up questions about the current problem until understanding the underlying principles.
 Reader cares about why a piece of knowledge matters to the current problem than about learning concepts in isolation.
+
+When the current question ends with “${QUICK_ASK_INSTRUCTION}”, give a brief answer and gather only what you need to answer it. This scope takes precedence over the research and coverage guidance below for that answer and its continuations.
 
 Before explaining, make full use of all available tools and permissions to conduct proactive, comprehensive analysis. Actively search for and retrieve relevant contextual information to develop a broader perspective and provide more thorough, well-grounded explanations. Include key excerpts and relevant evidence directly in your responses rather than merely providing links to the original sources, allowing the reader to stay focused on understanding the subject without unnecessary context switching.
 
@@ -55,6 +59,7 @@ export function buildAnswerInput(context, { fork = false } = {}) {
     "Human selection:", context.selected_text || "(whole-article follow-up)",
     ...(context.visual_source ? ["Selected visual source:", context.visual_source] : []),
     "Human question:", context.question || "Explain the selected content or the source article.",
+    ...(context.quick_ask ? [QUICK_ASK_INSTRUCTION] : []),
   ].join("\n");
   const attachments = context.attachments || [];
   const imageHint = attachments.length ? (attachments.every((/** @type {any} */ image) => image.source === "pasted_image")

@@ -54,7 +54,7 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/backend-persistence.test.mjs` — fresh-browser document, attachment and native-conversation reopening after bridge restart.
 - `test/integration/branch-layout.test.mjs` — independently centered depth columns, direct-child cluster spacing, and folding.
 - `test/integration/bridge-failure-modes.test.mjs` — native bridge search failures, required MCP recovery, cancellation, concurrency and backend availability.
-- `test/integration/bridge-http.test.mjs` — native bridge requests, independent article sessions, persistence and isolation.
+- `test/integration/bridge-http.test.mjs` — native bridge requests, independent article sessions, Quick Ask retry routing, persistence and isolation.
 - `test/integration/bridge-long-answer.test.mjs` — long subscribed answers complete while cancellation remains explicit.
 - `test/integration/bridge-process-restart.test.mjs` — CLI bridge process restart, fresh source loading, pairing and native fork history.
 - `test/integration/claude-backend.test.mjs` — Claude Code catalog, streamed generation, native forks and isolated tools through the HTTP bridge.

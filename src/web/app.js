@@ -821,6 +821,7 @@ async function mountHole(hole, { replace = false, startGeneration = false } = {}
     store,
     hole,
     provider,
+    quickAskProvider: quickAskProviderForSettings(settings),
     providerRequiredError: providerRequiredErrorForSettings(settings),
     registerAssetUrl: (name, blob) => currentAssetLease?.register(name, blob),
     revokeAssetUrl: (name) => currentAssetLease?.revoke(name),
@@ -1177,6 +1178,7 @@ function applyRailState() {
 function refreshCurrentProvider(settings = loadSettings()) {
   if (!currentHost) return;
   currentHost.provider = providerForSettings(settings);
+  currentHost.quickAskProvider = quickAskProviderForSettings(settings);
   currentHost.providerRequiredError = providerRequiredErrorForSettings(settings);
 }
 
@@ -1185,6 +1187,11 @@ function providerForSettings(settings) {
   if (!runtime) return null;
   if (!settings.token || !settings.model) return null;
   return runtime.createProvider(settings, { holeId: currentHoleId });
+}
+
+function quickAskProviderForSettings(settings) {
+  const choice = settings.quick_ask[settings.backend];
+  return choice ? providerForSettings({ ...settings, ...choice }) : null;
 }
 
 function providerRequiredErrorForSettings(_settings) {
@@ -1201,7 +1208,7 @@ async function handleBranchAuthRequired({ error }) {
 }
 
 async function handleBranchProviderFailure({ node, error, retry }) {
-  if (["agent_signed_out", "agent_missing", "model_unknown"].includes(error?.code)) {
+  if (["agent_signed_out", "agent_missing", "model_unknown", "quick_ask_model_required"].includes(error?.code)) {
     showToast({ message: error.message, actionLabel: "Open settings", timeoutMs: 10000,
       onAction: async () => (await loadSettingsController()).recoverBridge({ trigger: document.getElementById("t-settings") }) });
     return;

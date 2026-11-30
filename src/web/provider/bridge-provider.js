@@ -33,6 +33,7 @@ export class BridgeProvider {
     const sourceSession = context.conversation;
     const block = context.anchor?.block?.block_id;
     const input = { kind: 'ask', question: context.question || '', selected_text: context.selected_text || '',
+      ...(context.quick_ask ? { quick_ask: true } : {}),
       ...(context.lens ? { lens: context.lens } : {}), ...(context.instruction ? { instruction: context.instruction } : {}),
       ...(block ? { visual_source: selectedVisualSource(context.parent_markdown || '', block) } : {}),
       ...(!sourceSession ? { article: { title: context.parent_title, markdown: context.parent_markdown } } : {}),

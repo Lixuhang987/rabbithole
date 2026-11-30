@@ -1,4 +1,4 @@
-/** @protects native bridge requests, independent article sessions, persistence and isolation. */
+/** @protects native bridge requests, independent article sessions, Quick Ask retry routing, persistence and isolation. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -213,15 +213,22 @@ try {
   assert.equal((await turns()).length, beforeInvalid);
 
   const errors = []; host.onEvent = (event) => { if (event.type === 'node_error') errors.push(event); };
-  await host.handleBrowserEvent({ type: 'branch_request', node_id: 'failed', parent_id: article.id, question: 'SEARCH FAIL ONCE', position: { x: 0, y: 0 } });
+  const quickAskProvider = createProvider(settings('gpt-second'), { holeId: hole.hole_id });
+  host.quickAskProvider = quickAskProvider;
+  await host.handleBrowserEvent({ type: 'branch_request', node_id: 'failed', parent_id: article.id, question: 'SEARCH FAIL ONCE',
+    selected_text: 'root context', branch_type: 'selection', quick_ask: true, position: { x: 0, y: 0 } });
   await waitFor(() => errors.length);
   assert.equal(errors.at(-1).code, 'web_search_failed');
   assert.equal(host.state.nodes.get('failed').extensions.backend_conversation, undefined);
-  const failedThread = (await turns()).at(-1).threadId;
+  const failedTurn = (await turns()).at(-1);
+  const failedThread = failedTurn.threadId;
+  assert.equal(failedTurn.model, 'gpt-second');
+  assert.ok(failedTurn.input[0].text.endsWith('SEARCH FAIL ONCE\n仅本次回答，不需要广泛搜索，快速简要回答'));
   const failedSession = host.state.nodes.get('failed').extensions.generation.session;
   assert.equal(failedSession?.sessionId, failedThread);
   await host.flushSave();
   const retryHost = hostFor(await new HttpStore(settings()).loadHole(hole.hole_id));
+  retryHost.quickAskProvider = quickAskProvider;
   await retryHost.recoverInterruptedAnswers();
   const beforeRetry = (await calls()).length;
   retryHost.handleRetry({ node_id: 'failed' });
@@ -230,11 +237,18 @@ try {
   assert.equal(retried.extensions.generation, undefined);
   const continuation = (await turns()).at(-1);
   assert.equal(continuation.threadId, failedThread);
+  assert.equal(continuation.model, 'gpt-second');
   assert.deepEqual(continuation.input, [{ type: 'text', text: '继续' }]);
   assert.match(JSON.stringify(continuation.inheritedHistory), /SEARCH FAIL ONCE/);
+  assert.equal(retried.origin.question, 'SEARCH FAIL ONCE');
   assert.deepEqual((await calls()).slice(beforeRetry)
     .filter((call) => ['thread/start', 'thread/fork', 'thread/resume'].includes(call.method))
     .map((call) => [call.method, call.params.threadId]), [['thread/resume', failedThread]]);
+  await ask(retryHost, 'after-quick', retried.id, 'Ordinary follow-up');
+  const followup = (await turns()).at(-1);
+  assert.equal(followup.model, 'gpt-fake');
+  assert.ok(followup.input[0].text.endsWith('Ordinary follow-up'));
+  assert.equal((await calls()).filter((call) => call.method === 'thread/fork').at(-1).params.threadId, failedThread);
   await retryHost.flushSave();
   const beforeCancel = (await turns()).length;
   await retryHost.handleBrowserEvent({ type: 'branch_request', node_id: 'cancelled', parent_id: article.id, question: 'SLOW cancelled', position: { x: 0, y: 0 } });

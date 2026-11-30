@@ -92,6 +92,7 @@ function validatePersistedNode(node) {
     || !["running", "failed", "stopped"].includes(generation.state)
     || (generation.message != null && typeof generation.message !== "string")
     || (generation.code != null && typeof generation.code !== "string")
+    || (generation.quick_ask !== undefined && generation.quick_ask !== true)
     || (generation.session !== undefined && !normalizeBackendConversation(generation.session)))) {
     throw new Error(`Persisted node ${node.id} generation state is invalid`);
   }

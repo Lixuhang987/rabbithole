@@ -11,9 +11,10 @@ const SAVE_DEBOUNCE_MS = 400;
 /** Web-host state, adapter surface, and browser command boundary. */
 export class DirectHostBase {
   /** @param {any} [options] */
-  constructor({ store, hole, provider = null, providerRequiredError = null, registerAssetUrl = null, revokeAssetUrl = null, onToast = null, onDone = null, onAuthRequired = null, onProviderFailure = null, onRootAnswered = null, mintRunId = defaultRunId } = {}) {
+  constructor({ store, hole, provider = null, quickAskProvider = null, providerRequiredError = null, registerAssetUrl = null, revokeAssetUrl = null, onToast = null, onDone = null, onAuthRequired = null, onProviderFailure = null, onRootAnswered = null, mintRunId = defaultRunId } = {}) {
     this.store = store;
     this.provider = provider;
+    this.quickAskProvider = quickAskProvider;
     this.providerRequiredError = providerRequiredError;
     this.onEvent = null;
     this.onToast = onToast;

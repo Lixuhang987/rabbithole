@@ -55,15 +55,12 @@ export function buttonMarkup(options = {}) {
   return "<button" + buttonAttributes(options, false) + ">" + content + "</button>";
 }
 
-// The one composer action row: a runtime-generated preset group and the shared
-// commit pair. Every composer surface (selection popover, reader composer,
-// card drawer, standalone note/ask surface, note editor) renders this same
-// commit markup — one Note and one Ask, worded once here so no surface can
-// grow a dialect; surfaces without a parent document omit lenses.
+// Share composer actions across surfaces; the selection popover also offers Quick Ask.
 /** @param {{ id?: string, includeLenses?: boolean }} [options] */
 export function composerActionsMarkup(options = {}) {
   const lenses = options.includeLenses === false ? "" : '<div class="preset-actions" data-preset-set></div>';
-  const reactions = options.id === "ask-actions"
+  const selection = options.id === "ask-actions";
+  const reactions = selection
     ? '<span class="thumb-pair">' +
       '<button type="button" class="thumb" data-react="up" title="Thumbs up" aria-label="Thumbs up">👍 <kbd>↑</kbd></button>' +
       '<button type="button" class="thumb" data-react="down" title="Thumbs down" aria-label="Thumbs down">👎 <kbd>↓</kbd></button>' +
@@ -79,6 +76,8 @@ export function composerActionsMarkup(options = {}) {
     buttonMarkup({ bare: true, className: "ask-commit", dataAttrs: { commit: "ask" },
       title: "Ask (Command/Control+Enter)",
       label: "Ask ", labelClass: "ask-commit-label", kbdHint: "⌘↵" }) +
+    (selection ? buttonMarkup({ bare: true, className: "ask-commit", dataAttrs: { commit: "quick-ask" },
+      label: "Quick Ask", labelClass: "ask-commit-label" }) : "") +
     "</div></div>";
 }
 

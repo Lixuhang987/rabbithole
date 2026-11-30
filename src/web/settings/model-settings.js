@@ -11,6 +11,10 @@ import { fieldMarkup, wireField } from '../../ui/primitives/field.js';
 import { comboboxMarkup, wireCombobox } from '../../ui/primitives/combobox.js';
 import { isCommandEnter } from '../../ui/input-intent.js';
 
+const ASK_FIELDS = { id: 'bridge-model', label: 'Model', reasoningId: 'reasoning', reasoningLabel: 'Reasoning' };
+const QUICK_ASK_FIELDS = { id: 'bridge-quick-ask-model', label: 'Quick Ask model', reasoningId: 'quick-ask-reasoning', reasoningLabel: 'Quick Ask reasoning' };
+const EMPTY_CHOICE = { model: '', reasoning: '' };
+
 /** @param {{trigger?: any, onSettingsChange?: () => void, onBridgeState?: () => void, beforeRestart?: () => Promise<void>}} [options] */
 export function createModelSettings({ trigger: defaultTrigger, onSettingsChange = () => {}, onBridgeState = () => {}, beforeRestart = async () => {} } = {}) {
   let surface = null;
@@ -20,7 +24,7 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
   let pairingDraft = '';
   let notice = '';
   let restarting = false;
-  let picker = null;
+  const pickers = [];
   let renderKey = '';
   let pendingPairing = false;
   const connection = createBridgeConnection({ loadSettings, isConfigured: () => true, consumeEvents: consumeBridgeEvents,
@@ -29,12 +33,20 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     onState(next) {
       state = next; view = 'stream';
       onBridgeState();
-      const models = bridgeModelsForAgent(state, loadSettings().backend);
       const settings = loadSettings();
+      const models = bridgeModelsForAgent(state, settings.backend);
       const selected = models.find((model) => model.id === settings.model) || (!settings.model ? models[0] : null);
+      const quick = settings.quick_ask[settings.backend];
+      const quickModel = models.find((model) => model.id === quick?.model);
+      let updated = settings;
       if (selected && (!settings.model || !selected.reasoning.options.includes(settings.reasoning))) {
-        saveSettings({ ...settings, model: selected.id, reasoning: selected.reasoning.default });
+        updated = { ...updated, model: selected.id, reasoning: selected.reasoning.default };
       }
+      if (quickModel && !quickModel.reasoning.options.includes(quick.reasoning)) {
+        const choice = { model: quick.model, reasoning: quickModel.reasoning.default };
+        updated = { ...updated, quick_ask: { ...settings.quick_ask, [settings.backend]: choice } };
+      }
+      if (updated !== settings) saveSettings(updated);
       render(); finishPairing();
     },
     onView(next) { view = next; render(); connection.syncProbe(); },
@@ -53,13 +65,34 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
         placeholder: 'https://rabbithole.ing/#bridge=…', autocomplete: 'off', spellcheck: 'false' })}
       <${BUTTON_TAG} id="bridge-pair" type="button" class="web-primary">Connect</button></div></div>`;
   }
+  function modelChoiceMarkup(fields, choice, selected, unavailable) {
+    const { id, label, reasoningId, reasoningLabel: effortLabel } = fields;
+    return `<div class="settings-section model-section"><div class="settings-row"><span id="${id}-label" class="settings-label">${label}</span>
+      ${comboboxMarkup({ id, labelledBy: `${id}-label`, value: choice.model, label: selected?.name || choice.model || 'Choose a model', iconHtml: iconSvg('chevron') })}</div></div>
+      ${selected ? `<div class="settings-section reasoning-section"><span id="${reasoningId}-label" class="settings-label">${effortLabel}</span>
+      <div class="reasoning-choice" role="group" aria-labelledby="${reasoningId}-label">${selected.reasoning.options.map((value) => `<${BUTTON_TAG} type="button" data-${reasoningId}="${escapeHtml(value)}" aria-pressed="${value === choice.reasoning}">${escapeHtml(reasoningLabel(value))}</button>`).join('')}</div></div>` : unavailable}`;
+  }
   function readyMarkup(settings, models) {
     const selected = models.find((model) => model.id === settings.model);
-    return `<div class="settings-section model-section"><div class="settings-row"><span id="bridge-model-label" class="settings-label">Model</span>
-      ${comboboxMarkup({ id: 'bridge-model', labelledBy: 'bridge-model-label', value: settings.model, label: selected?.name || settings.model || 'Choose a model', iconHtml: iconSvg('chevron') })}</div></div>
-      ${selected ? `<div class="settings-section reasoning-section"><span id="reasoning-label" class="settings-label">Reasoning</span>
-      <div class="reasoning-choice" role="group" aria-labelledby="reasoning-label">${selected.reasoning.options.map((value) => `<${BUTTON_TAG} type="button" data-reasoning="${escapeHtml(value)}" aria-pressed="${value === settings.reasoning}">${escapeHtml(reasoningLabel(value))}</button>`).join('')}</div></div>` : '<p role="status">The selected model is unavailable. Choose a current model.</p>'}
+    const quick = settings.quick_ask[settings.backend] || EMPTY_CHOICE;
+    const quickModel = models.find((model) => model.id === quick.model);
+    return `${modelChoiceMarkup(ASK_FIELDS, settings, selected, '<p role="status">The selected model is unavailable. Choose a current model.</p>')}
+      ${modelChoiceMarkup(QUICK_ASK_FIELDS, quick, quickModel, quick.model ? '<p role="status">The selected Quick Ask model is unavailable. Choose a current model.</p>' : '')}
       <div class="settings-section settings-complete-section"><${BUTTON_TAG} id="complete-model-setup" type="button" class="web-primary" ${selected ? '' : 'disabled'}>${readyCallback ? 'Finish setup' : 'Done'}</button></div>`;
+  }
+  function closePickers() {
+    for (const picker of pickers.splice(0)) picker.close();
+  }
+  function wireModelChoice({ id, reasoningId }, choice, models, saveChoice) {
+    const effortAttribute = `data-${reasoningId}`;
+    surface.querySelectorAll(`[${effortAttribute}]`).forEach((element) => element.addEventListener('click', () => {
+      saveChoice({ model: choice.model, reasoning: element.getAttribute(effortAttribute) });
+    }));
+    pickers.push(wireCombobox(surface, { id, labelledBy: `${id}-label`, placeholder: 'Search models…', searchIconHtml: iconSvg('search', { size: 13 }), getValue: (model) => model.id,
+      source: { load: async () => models, filter: (items, query) => items.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase())),
+        renderOption: (model, { index }) => `<${BUTTON_TAG} type="button" class="model-option" role="option" data-value="${escapeHtml(model.id)}" data-label="${escapeHtml(model.name)}" data-item-index="${index}" aria-selected="${model.id === choice.model}"><span class="model-option-name">${escapeHtml(model.name)}</span><span class="model-option-price">${model.vision ? 'vision' : ''}</span></button>`,
+        loading: () => '<p>Loading models…</p>', empty: () => '<p>No matching models.</p>', error: (retry) => `<p>Model discovery failed.</p>${retry}` },
+      onChange: (id) => { const model = models.find((entry) => entry.id === id); if (model) saveChoice({ model: id, reasoning: model.reasoning.default }); } }));
   }
   function render() {
     if (!surface) return;
@@ -71,7 +104,7 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     if (key === renderKey) return;
     renderKey = key;
     const active = surface.contains(document.activeElement) ? document.activeElement?.id : '';
-    picker?.close();
+    closePickers();
     const models = bridgeModelsForAgent(state, settings.backend);
     let body;
     if (current === 'ready') body = readyMarkup(settings, models);
@@ -106,9 +139,6 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
       catch (error) { notice = error.message; }
       finally { restarting = false; render(); }
     });
-    surface.querySelectorAll('[data-reasoning]').forEach((element) => element.addEventListener('click', () => {
-      saveSettings({ ...loadSettings(), reasoning: element.dataset.reasoning });
-    }));
     surface.querySelectorAll('[data-backend]').forEach((element) => element.addEventListener('click', () => {
       const backend = element.dataset.backend;
       if (backend === loadSettings().backend) return;
@@ -116,11 +146,13 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
       notice = '';
       saveSettings({ ...loadSettings(), backend, model: model?.id || '', reasoning: model?.reasoning.default || '' });
     }));
-    picker = wireCombobox(surface, { id: 'bridge-model', labelledBy: 'bridge-model-label', placeholder: 'Search models…', searchIconHtml: iconSvg('search', { size: 13 }), getValue: (model) => model.id,
-      source: { load: async () => models, filter: (items, query) => items.filter((model) => `${model.name} ${model.id}`.toLowerCase().includes(query.toLowerCase())),
-        renderOption: (model, { index }) => `<${BUTTON_TAG} type="button" class="model-option" role="option" data-value="${escapeHtml(model.id)}" data-label="${escapeHtml(model.name)}" data-item-index="${index}" aria-selected="${model.id === settings.model}"><span class="model-option-name">${escapeHtml(model.name)}</span><span class="model-option-price">${model.vision ? 'vision' : ''}</span></button>`,
-        loading: () => '<p>Loading models…</p>', empty: () => '<p>No matching models.</p>', error: (retry) => `<p>Model discovery failed.</p>${retry}` },
-      onChange: (id) => { const model = models.find((entry) => entry.id === id); if (model) saveSettings({ ...loadSettings(), model: id, reasoning: model.reasoning.default }); } });
+    if (current === 'ready') {
+      wireModelChoice(ASK_FIELDS, settings, models, (choice) => saveSettings({ ...loadSettings(), ...choice }));
+      wireModelChoice(QUICK_ASK_FIELDS, settings.quick_ask[settings.backend] || EMPTY_CHOICE, models, (choice) => {
+        const currentSettings = loadSettings();
+        saveSettings({ ...currentSettings, quick_ask: { ...currentSettings.quick_ask, [currentSettings.backend]: choice } });
+      });
+    }
     if (active) surface.querySelector(`#${active}`)?.focus({ preventScroll: true });
   }
   function finishPairing() {
@@ -129,7 +161,7 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
   }
   function mountPane(host) {
     surface = host; renderKey = ''; render(); connection.start(); connection.syncProbe();
-    return () => { picker?.close(); surface = null; renderKey = ''; connection.stopProbe(); };
+    return () => { closePickers(); surface = null; renderKey = ''; connection.stopProbe(); };
   }
   function open({ trigger = defaultTrigger, status = '', onReady = null } = {}) {
     notice = status; readyCallback = onReady; renderKey = ''; render();
@@ -142,5 +174,5 @@ export function createModelSettings({ trigger: defaultTrigger, onSettingsChange 
     beginPairingSetup({ onComplete = null } = {}) { pendingPairing = true; readyCallback = onComplete; connection.start(); finishPairing(); },
     showBridgeUnauthorized, syncConnection: () => connection.start(),
     recoverBridge({ trigger = defaultTrigger, onReady = null } = {}) { open({ trigger, onReady }); },
-    dispose() { unsubscribe(); picker?.close(); connection.dispose(); } };
+    dispose() { unsubscribe(); closePickers(); connection.dispose(); } };
 }
