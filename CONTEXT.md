@@ -52,6 +52,10 @@ _Avoid_: Current thread, latest thread
 The source passage selected from an article node when making an Ask. It is
 distinct from the question the reader asks about that passage.
 
+**Quick Ask**:
+The selection action alongside Note and Ask for asking a simple question about
+quoted content.
+
 **Answer attempt**:
 One generation of a new article or an answer to an article Ask. Stopping ends
 that attempt; retrying begins another attempt rather than resuming it.

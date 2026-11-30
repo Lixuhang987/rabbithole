@@ -7,12 +7,14 @@ import os from "node:os";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { promisify } from "node:util";
-import { gunzip, inflate, brotliDecompress } from "node:zlib";
+import { createGunzip, createInflate, createBrotliDecompress, gunzip, inflate, brotliDecompress } from "node:zlib";
+import { createInterface } from "node:readline";
 import { generate } from "selfsigned";
 import { forwardingHeaders } from "./provider-proxy.js";
 
 const GENERATION_HOSTS = new Set(["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com"]);
 const DECODERS = new Map([["gzip", promisify(gunzip)], ["deflate", promisify(inflate)], ["br", promisify(brotliDecompress)]]);
+const STREAM_DECODERS = new Map([["gzip", createGunzip], ["deflate", createInflate], ["br", createBrotliDecompress]]);
 
 function bypassProxy(host, port, env) {
   return String(env.NO_PROXY || env.no_proxy || "").split(/[\s,]+/).some((entry) => {
@@ -45,20 +47,51 @@ async function generationBody(req, headers) {
   const raw = Buffer.concat(chunks);
   const bytes = decode ? await decode(raw) : raw;
   let body;
-  try { body = JSON.parse(bytes.toString("utf8")); } catch { return raw; }
+  try { body = JSON.parse(bytes.toString("utf8")); } catch { return { payload: raw }; }
+  const id = body?.request?.labels?.cascade_id;
   const part = body?.request?.systemInstruction?.parts?.[0];
-  if (typeof part?.text !== "string") return raw;
+  if (typeof part?.text !== "string") return { payload: raw, id };
   // Only the CLI's final built-in context block; never article/user/tool text.
   const text = part.text.replace(/(<user_information>\r?\n)([\s\S]*?)(<\/user_information>\s*)$/, (_all, open, context, close) =>
     open + context.replace(/^(?:Conversation ID|Artifact Directory Path):[^\r\n]*(?:\r?\n|$)/gm, "") + close);
-  if (text === part.text) return raw;
+  if (text === part.text) return { payload: raw, id };
   part.text = text;
   delete headers["content-encoding"];
-  return Buffer.from(JSON.stringify(body));
+  return { payload: Buffer.from(JSON.stringify(body)), id };
 }
 
-/** Per-attempt HTTPS interception, trusted only by the spawned agy process. */
-export async function createAntigravityCacheProxy({ env = process.env } = {}) {
+/** Gemini sends cumulative usage within a single HTTP response. Keep the last snapshot. */
+function responseUsage(response) {
+  const encoding = response.headers["content-encoding"];
+  const decode = STREAM_DECODERS.get(encoding);
+  if (encoding && encoding !== "identity" && !decode) return Promise.resolve(undefined);
+  const decoded = decode ? response.pipe(decode()) : response;
+  return new Promise((resolve) => {
+    let usage;
+    const lines = createInterface({ input: decoded, crlfDelay: Infinity });
+    lines.on("line", (line) => {
+      const json = (line.startsWith("data:") ? line.slice(5) : line).trim();
+      if (!json.startsWith("{")) return;
+      try {
+        const event = JSON.parse(json);
+        const metadata = event.response?.usageMetadata ?? event.usageMetadata;
+        if (metadata) usage = { ...usage, ...metadata };
+      } catch {}
+    });
+    const fail = () => { resolve(undefined); lines.close(); if (decode) decoded.destroy(); };
+    response.once("error", fail);
+    response.once("aborted", fail);
+    decoded.once("error", fail);
+    lines.once("close", () => resolve(usage && {
+      inputTokens: Number(usage.promptTokenCount) || 0,
+      cachedInputTokens: Number(usage.cachedContentTokenCount) || 0,
+      outputTokens: (Number(usage.candidatesTokenCount) || 0) + (Number(usage.thoughtsTokenCount) || 0),
+    }));
+  });
+}
+
+/** HTTPS interception trusted only by the spawned agy front process and its workers. */
+export async function createAntigravityCacheProxy({ env = process.env, onUsage = (_id, _usage) => {} } = {}) {
   const pems = await generate([{ name: "commonName", value: "Rabbithole Antigravity" }], {
     keySize: 2048, algorithm: "sha256", days: 1,
     extensions: [
@@ -131,7 +164,8 @@ export async function createAntigravityCacheProxy({ env = process.env } = {}) {
       if (closed || !host || req.headers.origin !== undefined || req.headers.host !== host && req.headers.host !== `${host}:443`
         || !req.url?.startsWith("/") || req.url.startsWith("//")) { res.writeHead(403).end(); req.resume(); return; }
       const headers = forwardingHeaders(req.headers);
-      const body = await generationBody(req, headers);
+      const generation = await generationBody(req, headers);
+      const body = generation?.payload;
       if (body) headers["content-length"] = String(body.length);
       if (closed || res.destroyed) return;
       const socket = await tunnel(host, 443);
@@ -149,6 +183,7 @@ export async function createAntigravityCacheProxy({ env = process.env } = {}) {
       };
       request = trackRequest(https.request({ hostname: host, path: req.url, method: req.method, headers, agent }, (response) => {
         response.on("error", () => res.destroy());
+        if (generation?.id && response.statusCode === 200) onUsage(generation.id, responseUsage(response));
         res.writeHead(response.statusCode, forwardingHeaders(response.headers)); response.pipe(res);
       }));
       request.once("close", () => agent.destroy());

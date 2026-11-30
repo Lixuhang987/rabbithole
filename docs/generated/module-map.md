@@ -64,7 +64,9 @@ This inventory is derived from the source tree.
 ## src/node
 
 - `src/node/bridge/agents/agent.js`
+- `src/node/bridge/agents/antigravity-acp.js`
 - `src/node/bridge/agents/antigravity-cache-proxy.js`
+- `src/node/bridge/agents/antigravity-fork.js`
 - `src/node/bridge/agents/antigravity.js`
 - `src/node/bridge/agents/cache-roots.js`
 - `src/node/bridge/agents/claude-cache-proxy.js`

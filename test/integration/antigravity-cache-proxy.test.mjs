@@ -24,6 +24,10 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   const originalCa = path.join(directory, "original.pem");
   await fs.writeFile(originalCa, pems.cert);
   const captured = [];
+  const usage = new Map();
+  const streamed = (id) => "data: 文\n\n" + `data: ${JSON.stringify({ response: { usageMetadata: {
+    promptTokenCount: 110, cachedContentTokenCount: id === "child" ? 100 : 0, candidatesTokenCount: 7, thoughtsTokenCount: 3,
+  } } })}\n\ndata: [DONE]\n\n`;
   let disconnected;
   const upstream = https.createServer({ key: pems.private, cert: pems.cert }, async (req, res) => {
     const chunks = [];
@@ -37,7 +41,7 @@ test("Antigravity removes dynamic system identity through private TLS while pres
     } else if (req.url.includes("error")) res.writeHead(429, { "Retry-After": "7" }).end("rate limited");
     else {
       res.writeHead(200, { "Content-Type": "text/event-stream", "X-Upstream": "kept" });
-      res.write("data: 文\n\n"); res.end("data: [DONE]\n\n");
+      res.end(streamed(JSON.parse(raw.toString()).request?.sessionId));
     }
   });
   upstream.listen(0, "127.0.0.1"); await once(upstream, "listening");
@@ -56,7 +60,7 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   });
   parent.listen(0, "127.0.0.1"); await once(parent, "listening");
   const env = { HTTPS_PROXY: `http://user:pass@127.0.0.1:${parent.address().port}`, AGY_CA_CERT: originalCa };
-  const proxy = await createAntigravityCacheProxy({ env });
+  const proxy = await createAntigravityCacheProxy({ env, onUsage(id, result) { usage.set(id, result); } });
   t.after(async () => {
     await proxy.close();
     upstream.closeAllConnections(); parent.closeAllConnections();
@@ -107,10 +111,12 @@ test("Antigravity removes dynamic system identity through private TLS while pres
     tools: [{ description: "Artifact Directory Path: keep" }],
   } });
   const responses = await Promise.all([post(body("root")), post(body("child"), "?alt=sse", "gzip")]);
-  for (const response of responses) {
+  for (const [index, response] of responses.entries()) {
     assert.equal(response.headers["x-upstream"], "kept");
-    assert.equal(await read(response), "data: 文\n\ndata: [DONE]\n\n");
+    assert.equal(await read(response), streamed(index ? "child" : "root"));
   }
+  assert.deepEqual(await usage.get("root"), { inputTokens: 110, cachedInputTokens: 0, outputTokens: 10 });
+  assert.deepEqual(await usage.get("child"), { inputTokens: 110, cachedInputTokens: 100, outputTokens: 10 });
   for (const request of captured) {
     const expected = body(request.body.request.sessionId);
     expected.request.systemInstruction.parts[0].text = "Static instructions\r\n<user_information>\r\nOS: mac\r\n</user_information>\r\n";

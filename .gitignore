@@ -27,3 +27,4 @@ prototypes/
 pdf-reader-*.png
 
 playground/
+.atlas-dist/

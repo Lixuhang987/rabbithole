@@ -4,6 +4,12 @@
 
 | Command | Expansion |
 | --- | --- |
+| `npm run atlas:build` | `node scripts/build-atlas.mjs` |
+| `npm run atlas:compile` | `tsx src/atlas/node/cli.ts compile` |
+| `npm run atlas:lint` | `biome check --config-path=biome.atlas.json src/atlas test/atlas` |
+| `npm run atlas:serve` | `tsx src/atlas/node/cli.ts serve` |
+| `npm run atlas:test` | `vitest run --config vitest.atlas.config.ts` |
+| `npm run atlas:typecheck` | `tsc -p tsconfig.atlas.json --noEmit` |
 | `npm run build` | `node build.mjs` |
 | `npm run build:docs` | `node scripts/build-docs.mjs` |
 | `npm run build:publish` | `node scripts/build-publish.mjs` |

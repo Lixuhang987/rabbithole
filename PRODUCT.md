@@ -80,6 +80,9 @@ separate from model choice. Backend choices include Codex, OpenCode, GitHub
 Copilot CLI, and Claude Code. Claude Code uses the reader's local CLI setup
 and supports the same article generation and reading workflows as Codex.
 
+Model settings offer a separate model choice for [Quick Ask](CONTEXT.md#language)
+so readers can use a faster, smaller model for simple questions about a passage.
+
 Readers can stop generation of a new article or an answer to an article Ask,
 ending that attempt and retrying later. Failed attempts expose an explicit Retry
 action; the reader decides when to retry. The interaction rules are described in [Generation interruption and retry](docs/proposals/generation-interruption-retry.md).

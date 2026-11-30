@@ -31,14 +31,12 @@ assistant response establishes completion. Copilot runs as a bridge-owned stdio
 JSON-RPC child. Claude Code runs one non-interactive CLI process per attempt,
 uses native resume and fork, and requires an explicit successful result.
 Each backend retains its own history.
-Antigravity streams through the official CLI's headless JSON protocol. Its CLI
-does not expose fork through headless mode or ACP, so the bridge invokes the
-official interactive `/fork` in a PTY and confirms the new native conversation
-is persisted before continuing it headlessly. PTY forks serialize to distinguish
-new session files; only the native conversation ID is stored by Rabbithole.
-Its generation processes use a private HTTPS proxy that removes the built-in
-conversation-ID and artifact-directory system lines to keep fork prefixes stable.
-Only those Google generation requests are rewritten; native identities stay independent.
+Antigravity streams through official ACP workers. The bridge still invokes native
+`/fork` in a serialized PTY and takes the child ID from that PTY's private log.
+It waits for the PTY to exit and the named conversation to persist before resuming
+the child through ACP. Different conversations can generate concurrently. The
+bridge coordinates access to the same conversation until its worker closes.
+See [Antigravity operation](deploy/antigravity.md) for the runtime profile and cache.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
 shares the root `Session-Id` and `prompt_cache_key` across a fork tree. Native
@@ -66,10 +64,9 @@ removed. The bridge-owned Ego browser and haiku.rag knowledge-base tools
 remain internal to backend execution. Ego uses an explicitly selected skill;
 all backends connect directly to haiku.rag over HTTP with a native-tool allowlist.
 The general user skill catalog and user MCP servers remain disabled. Antigravity
-gets read-only access to local files accessible to the Bridge account and document-image, configured
-haiku.rag, and explicitly selected Ego tools through a bridge-owned workspace
-MCP profile; known global/plugin MCP servers are denied without rewriting user
-configuration.
+gets read-only access to local files accessible to the Bridge account. Its ACP
+workers attach document-image, configured haiku.rag, and explicitly selected Ego
+tools per session. The bridge supplies its own ACP runtime settings.
 
 Native histories and local node associations survive reopening. Portable files
 and frozen snapshots exclude those associations. Frozen snapshots embed all
