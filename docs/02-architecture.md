@@ -7,6 +7,9 @@ data directory. Browser preferences and pairing remain local to each origin.
 All generation entry surfaces converge on semantic task input through
 `/bridge/generate`. Backend, model and reasoning are explicit configuration.
 The frontend never builds system messages or serializes native conversation history.
+The Bridge owns the generation attempt independently of its HTTP response.
+If the response disconnects, the browser can recover the attempt's complete
+output through the [generation protocol](compatibility.md#generation-protocol).
 The Bridge uses one static product prompt for explain and Ask, including
 document-image guidance. Keep per-request context in the user message so native
 forks can keep a stable cache prefix. Imports save the readable source without
@@ -36,6 +39,11 @@ Antigravity streams through official ACP workers. The bridge still invokes nativ
 It waits for the PTY to exit and the named conversation to persist before resuming
 the child through ACP. Different conversations can generate concurrently. The
 bridge coordinates access to the same conversation until its worker closes.
+Antigravity text is committed per native turn after its upstream response
+telemetry confirms that no visible partial response was aborted or truncated. A
+mixed turn is discarded and retried once from a native fork, preserving the
+session's project and tool context. Proxy inspection is best effort and logs
+unknown request or response shapes without changing forwarding behavior.
 See [Antigravity operation](deploy/antigravity.md) for the runtime profile and cache.
 
 For Responses providers, the bridge privately forwards Codex HTTP requests and
@@ -79,9 +87,9 @@ exported as document assets. See [local operation](deploy/local-dev.md#import-a-
 
 The bridge is the sole document store. Pairing precedes library loading, while
 Backend authentication/model readiness gates generation only. Completed saves survive browser
-storage clearing and bridge replacement. The application assumes reliable local
-requests and one active editor per document; it has no offline document cache,
-automatic migration, retry queue, conflict handling or backup system.
+storage clearing and bridge replacement. Document saves assume reliable local
+requests and one active editor per document. There is no offline document cache,
+automatic migration, save retry queue, conflict handling or backup system.
 
 The CLI launcher owns bridge process lifetime. Restart Bridge replaces the
 HTTP-serving process after acknowledgment and shutdown, loading source afresh.

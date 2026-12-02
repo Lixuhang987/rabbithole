@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -9,8 +10,10 @@ import {
   spawnBridgeProcess,
   withTimeout,
 } from "./bridge-live-support.mjs";
-import { streamBridgeEvents } from "../src/web/provider/bridge-provider.js";
+import { BridgeProvider } from "../src/web/provider/bridge-provider.js";
 import { assertNoDeletedSubscriptionMechanisms } from "../test/support/subscription-source-guard.mjs";
+
+if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
 const EXPECTED_ANSWER = "RABBIT 7319";
 const IMAGE_DESCRIPTION = "uppercase RABBIT over the number 7319";
@@ -101,14 +104,15 @@ async function runVisionTurn({ url, token, backend, model, imageDataUrl }) {
   try {
     let markdown = "";
     let completed = false;
-    for await (const event of streamBridgeEvents({
-      url: `${url}/bridge/generate`, token, signal: controller.signal,
-      body: { backend, model: model.id,
-        reasoning: model.reasoning?.options?.includes("low") ? "low" : model.reasoning?.default,
-        input: { kind: "ask", question: prompt, attachments: [{ kind: "image", data_url: imageDataUrl }] } },
-    })) {
+    const provider = new BridgeProvider({ baseUrl: url, token, backend, model: model.id,
+      reasoning: model.reasoning?.options?.includes("low") ? "low" : model.reasoning?.default });
+    const input = { kind: "ask", question: prompt, attachments: [{ kind: "image", data_url: imageDataUrl }] };
+    for await (const event of provider.generate(input, controller.signal)) {
       if (event.type === "text") markdown += event.delta;
-      if (event.type === "conversation") completed = true;
+      if (event.type === "conversation") {
+        if (typeof event.markdown === "string") markdown = event.markdown;
+        completed = true;
+      }
     }
     assert.equal(completed, true, "vision request must complete a native session");
     const answer = markdown.replace(/^TITLE:[^\n]*\n+/, "").trim();

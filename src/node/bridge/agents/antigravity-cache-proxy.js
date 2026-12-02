@@ -16,6 +16,10 @@ const GENERATION_HOSTS = new Set(["cloudcode-pa.googleapis.com", "daily-cloudcod
 const DECODERS = new Map([["gzip", promisify(gunzip)], ["deflate", promisify(inflate)], ["br", promisify(brotliDecompress)]]);
 const STREAM_DECODERS = new Map([["gzip", createGunzip], ["deflate", createInflate], ["br", createBrotliDecompress]]);
 
+function diagnostic(log, ...args) {
+  try { log?.(...args); } catch {}
+}
+
 function bypassProxy(host, port, env) {
   return String(env.NO_PROXY || env.no_proxy || "").split(/[\s,]+/).some((entry) => {
     if (!entry) return false;
@@ -37,7 +41,7 @@ function bypassProxy(host, port, env) {
   });
 }
 
-async function generationBody(req, headers) {
+async function generationBody(req, headers, log) {
   if (req.method !== "POST" || !/^\/v1internal:(?:streamGenerateContent|generateContent)(?:\?|$)/.test(req.url)) return;
   const encoding = String(headers["content-encoding"] || "identity").toLowerCase();
   const decode = DECODERS.get(encoding);
@@ -45,9 +49,19 @@ async function generationBody(req, headers) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
   const raw = Buffer.concat(chunks);
-  const bytes = decode ? await decode(raw) : raw;
+  let bytes;
+  try {
+    bytes = decode ? await decode(raw) : raw;
+  } catch (error) {
+    diagnostic(log, "[antigravity] request body decode failed", { encoding, message: error?.message });
+    return { payload: raw };
+  }
   let body;
-  try { body = JSON.parse(bytes.toString("utf8")); } catch { return { payload: raw }; }
+  try { body = JSON.parse(bytes.toString("utf8")); }
+  catch (error) {
+    diagnostic(log, "[antigravity] request body is not JSON", { message: error?.message });
+    return { payload: raw };
+  }
   const id = body?.request?.labels?.cascade_id;
   const part = body?.request?.systemInstruction?.parts?.[0];
   if (typeof part?.text !== "string") return { payload: raw, id };
@@ -58,6 +72,73 @@ async function generationBody(req, headers) {
   part.text = text;
   delete headers["content-encoding"];
   return { payload: Buffer.from(JSON.stringify(body)), id };
+}
+
+/**
+ * Observe one upstream generation response without consuming or changing its
+ * bytes. Unknown response shapes are diagnostic only and never fail the
+ * request. The result is used solely to reject a mixed partial/retry answer.
+ */
+function responseTelemetry(response, log) {
+  const result = {
+    complete: false,
+    aborted: false,
+    visibleText: false,
+    partialFrame: false,
+    malformedFrame: false,
+    finishReason: false,
+  };
+  let buffer = "";
+  let settled = false;
+  const inspect = (chunk) => {
+    buffer += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : String(chunk || "");
+    const frames = buffer.split(/\r?\n\r?\n/);
+    buffer = frames.pop() || "";
+    for (const frame of frames) {
+      const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+      if (!data || data === "[DONE]") continue;
+      let event;
+      try { event = JSON.parse(data); }
+      catch (error) {
+        result.malformedFrame = true;
+        diagnostic(log, "[antigravity] upstream response frame is not JSON", { message: error?.message });
+        continue;
+      }
+      try {
+        for (const candidate of event.response?.candidates || []) {
+          if (candidate?.finishReason) result.finishReason = true;
+          for (const part of candidate.content?.parts || []) {
+            if (typeof part?.text === "string" && part.text.trim() && part.thought !== true) result.visibleText = true;
+          }
+        }
+      } catch (error) {
+        result.malformedFrame = true;
+        diagnostic(log, "[antigravity] upstream response shape could not be inspected", { message: error?.message });
+      }
+    }
+  };
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  const settle = (event, error) => {
+    if (settled) return;
+    settled = true;
+    if (buffer.trim()) {
+      result.partialFrame = true;
+      diagnostic(log, "[antigravity] upstream response ended with an incomplete frame", { event });
+    }
+    if (event === "end") result.complete = true;
+    if (event === "aborted") result.aborted = true;
+    if (error) diagnostic(log, "[antigravity] upstream response stream error", { event, message: error?.message });
+    resolve(result);
+  };
+  response.on("data", inspect);
+  response.once("end", () => settle("end"));
+  response.once("aborted", () => settle("aborted"));
+  response.once("error", (error) => settle("error", error));
+  response.once("close", () => {
+    if (!settled && !result.complete && !result.aborted) settle("close");
+  });
+  return promise;
 }
 
 /** Gemini sends cumulative usage within a single HTTP response. Keep the last snapshot. */
@@ -91,7 +172,7 @@ function responseUsage(response) {
 }
 
 /** HTTPS interception trusted only by the spawned agy front process and its workers. */
-export async function createAntigravityCacheProxy({ env = process.env, onUsage = (_id, _usage) => {} } = {}) {
+export async function createAntigravityCacheProxy({ env = process.env, onUsage = (_id, _usage) => {}, onResponse = (_id, _response) => {}, log = (..._args) => {} } = {}) {
   const pems = await generate([{ name: "commonName", value: "Rabbithole Antigravity" }], {
     keySize: 2048, algorithm: "sha256", days: 1,
     extensions: [
@@ -164,7 +245,7 @@ export async function createAntigravityCacheProxy({ env = process.env, onUsage =
       if (closed || !host || req.headers.origin !== undefined || req.headers.host !== host && req.headers.host !== `${host}:443`
         || !req.url?.startsWith("/") || req.url.startsWith("//")) { res.writeHead(403).end(); req.resume(); return; }
       const headers = forwardingHeaders(req.headers);
-      const generation = await generationBody(req, headers);
+      const generation = await generationBody(req, headers, log);
       const body = generation?.payload;
       if (body) headers["content-length"] = String(body.length);
       if (closed || res.destroyed) return;
@@ -183,7 +264,13 @@ export async function createAntigravityCacheProxy({ env = process.env, onUsage =
       };
       request = trackRequest(https.request({ hostname: host, path: req.url, method: req.method, headers, agent }, (response) => {
         response.on("error", () => res.destroy());
-        if (generation?.id && response.statusCode === 200) onUsage(generation.id, responseUsage(response));
+        if (generation?.id && response.statusCode === 200) {
+          const telemetry = responseTelemetry(response, log);
+          try { onResponse(generation.id, telemetry); }
+          catch (error) { diagnostic(log, "[antigravity] response telemetry callback failed", { message: error?.message }); }
+          try { onUsage(generation.id, responseUsage(response)); }
+          catch (error) { diagnostic(log, "[antigravity] response usage callback failed", { message: error?.message }); }
+        }
         res.writeHead(response.statusCode, forwardingHeaders(response.headers)); response.pipe(res);
       }));
       request.once("close", () => agent.destroy());

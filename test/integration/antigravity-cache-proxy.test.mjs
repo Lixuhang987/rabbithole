@@ -25,6 +25,8 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   await fs.writeFile(originalCa, pems.cert);
   const captured = [];
   const usage = new Map();
+  const telemetry = new Map();
+  const diagnostics = [];
   const streamed = (id) => "data: 文\n\n" + `data: ${JSON.stringify({ response: { usageMetadata: {
     promptTokenCount: 110, cachedContentTokenCount: id === "child" ? 100 : 0, candidatesTokenCount: 7, thoughtsTokenCount: 3,
   } } })}\n\ndata: [DONE]\n\n`;
@@ -60,7 +62,11 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   });
   parent.listen(0, "127.0.0.1"); await once(parent, "listening");
   const env = { HTTPS_PROXY: `http://user:pass@127.0.0.1:${parent.address().port}`, AGY_CA_CERT: originalCa };
-  const proxy = await createAntigravityCacheProxy({ env, onUsage(id, result) { usage.set(id, result); } });
+  const proxy = await createAntigravityCacheProxy({ env,
+    onUsage(id, result) { usage.set(id, result); },
+    onResponse(id, result) { telemetry.set(id, result); },
+    log(...args) { diagnostics.push(args); },
+  });
   t.after(async () => {
     await proxy.close();
     upstream.closeAllConnections(); parent.closeAllConnections();
@@ -117,6 +123,10 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   }
   assert.deepEqual(await usage.get("root"), { inputTokens: 110, cachedInputTokens: 0, outputTokens: 10 });
   assert.deepEqual(await usage.get("child"), { inputTokens: 110, cachedInputTokens: 100, outputTokens: 10 });
+  assert.equal((await telemetry.get("root")).complete, true);
+  assert.equal((await telemetry.get("root")).malformedFrame, true);
+  assert.equal((await telemetry.get("child")).aborted, false);
+  assert.ok(diagnostics.some(([message]) => message.includes("response frame is not JSON")));
   for (const request of captured) {
     const expected = body(request.body.request.sessionId);
     expected.request.systemInstruction.parts[0].text = "Static instructions\r\n<user_information>\r\nOS: mac\r\n</user_information>\r\n";
@@ -135,6 +145,7 @@ test("Antigravity removes dynamic system identity through private TLS while pres
   assert.equal(error.statusCode, 429); assert.equal(error.headers["retry-after"], "7"); assert.equal(await read(error), "rate limited");
   const slow = await post(body("slow"), "?slow=1"); await once(slow, "data");
   const aborted = new Promise((resolve) => { disconnected = resolve; }); slow.destroy(); await aborted;
+  assert.equal((await telemetry.get("slow")).aborted, true);
   const shutdown = await post(body("shutdown"), "?slow=1"); await once(shutdown, "data");
   const stopped = new Promise((resolve) => { disconnected = resolve; });
   await proxy.close(); await stopped;

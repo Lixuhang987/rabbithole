@@ -69,10 +69,10 @@ export class DirectHostGeneration extends DirectHostBase {
     return { ok: true };
   }
 
-  setGenerationState(nodeId, value) {
+  setGenerationState(nodeId, value, { clearSession = false } = {}) {
     const { session, quick_ask } = this.state.nodes.get(nodeId)?.extensions?.generation || {};
     const event = { type: "node_extensions_patch", node_id: nodeId, namespace: "generation",
-      value: { ...(session ? { session } : {}), ...(quick_ask ? { quick_ask } : {}), ...value } };
+      value: { ...(session && !clearSession ? { session } : {}), ...(quick_ask ? { quick_ask } : {}), ...value } };
     this.dispatch(event);
     this.emit(event);
     this.scheduleSave();
@@ -155,7 +155,7 @@ export class DirectHostGeneration extends DirectHostBase {
     return result;
   }
 
-  startAnswer(nodeId, { reset = false, withoutAttachment = false, afterSave = false, quickAsk = false } = {}) {
+  startAnswer(nodeId, { reset = false, withoutAttachment = false, afterSave = false, quickAsk = false, restarted = false } = {}) {
     if (this.disposed) return;
     const node = this.state.nodes.get(nodeId);
     if (!node || node.status !== "pending") return;
@@ -175,12 +175,12 @@ export class DirectHostGeneration extends DirectHostBase {
         if (afterSave) await this.flushSave();
         await this.runAnswer(nodeId, controller, { withoutAttachment });
       } catch (err) {
-        this.handleAnswerError(nodeId, err, controller.signal);
+        this.handleAnswerError(nodeId, err, controller.signal, { restarted, withoutAttachment });
       }
     });
   }
 
-  startRootAnswer({ reset = false } = {}) {
+  startRootAnswer({ reset = false, restarted = false } = {}) {
     if (this.disposed) return false;
     const node = this.state.nodes.get(this.state.root_id);
     const question = rootQuestionForNode(node);
@@ -197,7 +197,7 @@ export class DirectHostGeneration extends DirectHostBase {
     }
 
     queueMicrotask(() => this.runRootAnswer(node.id, question, controller).catch((err) => {
-      this.handleAnswerError(node.id, err, controller.signal);
+      this.handleAnswerError(node.id, err, controller.signal, { restarted });
     }));
     return true;
   }
@@ -349,7 +349,7 @@ export class DirectHostGeneration extends DirectHostBase {
     });
   }
 
-  handleAnswerError(nodeId, err, signal) {
+  handleAnswerError(nodeId, err, signal, { restarted = false, withoutAttachment = false } = {}) {
     const active = this.abortByNode.get(nodeId);
     if (this.disposed || signal?.aborted || (active && active.signal !== signal)) return;
     const lifecycle = this.state.nodes.get(nodeId)?.extensions?.generation?.state;
@@ -358,6 +358,15 @@ export class DirectHostGeneration extends DirectHostBase {
     const node = this.state.nodes.get(nodeId);
     if (!node || node.status !== "pending") return;
     const normalized = normalizeProviderError(err);
+    if (normalized.code === "native_retryable") {
+      this.setGenerationState(nodeId, { state: "running" }, { clearSession: true });
+      if (!restarted) {
+        if (node.id === this.state.root_id && rootQuestionForNode(node)) this.startRootAnswer({ reset: true, restarted: true });
+        else this.startAnswer(nodeId, { reset: true, restarted: true, withoutAttachment });
+        return;
+      }
+      this.dispatchProgress(nodeId, "", { emit: true });
+    }
     const replacedNote = this.noteConversions.get(nodeId);
     if (replacedNote) {
       this.noteConversions.delete(nodeId);
@@ -370,7 +379,7 @@ export class DirectHostGeneration extends DirectHostBase {
     this.setGenerationState(nodeId, { state: "failed", message: normalized.message, code: normalized.code });
     if (isAuthError(normalized)) {
       this.onAuthRequired?.({ node, error: normalized, retry: () => this.handleRetry({ node_id: nodeId }) });
-    } else if (["network", "agent_signed_out", "agent_missing", "model_unknown", "quick_ask_model_required", "model_no_images", "payload_too_large", "turn_failed", "web_search_failed", "conversation_unavailable", "conversation_invalid", "conversation_incomplete"].includes(normalized.code)) {
+    } else if (["network", "agent_signed_out", "agent_missing", "model_unknown", "quick_ask_model_required", "model_no_images", "payload_too_large", "turn_failed", "web_search_failed", "conversation_unavailable", "conversation_invalid", "conversation_incomplete", "native_retryable"].includes(normalized.code)) {
       this.onProviderFailure?.({
         node,
         error: normalized,
@@ -383,7 +392,7 @@ export class DirectHostGeneration extends DirectHostBase {
       message: normalized.message,
       code: normalized.code,
       retryable: normalized.retryable,
-      markdown: node.markdown || "",
+      markdown: this.state.nodes.get(nodeId)?.markdown || "",
     });
     this.scheduleSave();
   }

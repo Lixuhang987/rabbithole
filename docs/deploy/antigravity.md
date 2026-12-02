@@ -11,6 +11,10 @@ Select **Antigravity** in Model settings after pairing the bridge. The bridge
 discovers model and reasoning choices from `agy models`. Prompts support text
 input.
 
+If an OAuth refresh fails due to a network error, the bridge retries model
+discovery once. A persistent failure points to the network or proxy. Bridge
+stderr records the retry under `[antigravity]`.
+
 The bridge finds `agy` on its PATH. Set `RABBITHOLE_BRIDGE_ANTIGRAVITY_BIN` if
 the bridge service needs an explicit executable path. Credentials and native
 conversation history remain in Antigravity's normal Gemini home (`GEMINI_HOME`,
@@ -22,6 +26,13 @@ Gemini home, and credential access as the shell where Antigravity is signed in.
 Generation uses `agy acp --process-per-session` with a shared front process for
 each runtime profile. Each new answer has its own worker. Stop cancels the turn
 and closes its worker before the same native session can be retried.
+
+The Bridge buffers one native turn before publishing its text. If an upstream
+response has already emitted visible text and then aborts or ends with an
+incomplete stream frame, the buffered turn is discarded and the Bridge forks one
+retry. The fork keeps the session's project and tool history, while the successful
+retry replaces the pending article output as one result. Proxy parsing is
+diagnostic only. Unexpected request or response shapes are logged and forwarded.
 
 ACP lacks native fork in the supported CLI. For an article Ask, the bridge runs
 interactive `/fork`, obtains the exact child ID from that PTY's private log, and

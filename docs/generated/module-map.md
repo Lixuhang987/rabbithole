@@ -91,6 +91,7 @@ This inventory is derived from the source tree.
 - `src/node/bridge/document-image-import.js`
 - `src/node/bridge/errors.js`
 - `src/node/bridge/events.js`
+- `src/node/bridge/generation-stream.js`
 - `src/node/bridge/input.js`
 - `src/node/bridge/launcher.js`
 - `src/node/bridge/main.js`

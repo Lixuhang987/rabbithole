@@ -29,7 +29,10 @@ export async function* generationDocEvents(generation, run, { nodeId, progressFi
       const reference = normalizeBackendConversation(event.conversation);
       if (!reference || event.nodeId !== nodeId) throw new Error("Invalid generation session.");
       if (event.type === "session") onSession?.(reference);
-      else conversation = reference;
+      else {
+        conversation = reference;
+        if (typeof event.markdown === "string") run.replaceOutput(event.markdown);
+      }
       continue;
     }
     if (event.type === "search") {

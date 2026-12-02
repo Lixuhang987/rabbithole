@@ -12,8 +12,14 @@ export class Run {
     if (typeof fallbackTitle !== "string") throw new TypeError("Run fallbackTitle must be a string");
     this.id = id;
     this.seq = 0;
+    this.initialMarkdown = initialMarkdown;
     this.markdown = initialMarkdown;
     this.title = fallbackTitle;
+  }
+
+  /** Replace this attempt's streamed draft with the complete backend output. @param {string} markdown */
+  replaceOutput(markdown) {
+    this.markdown = this.initialMarkdown + markdown;
   }
 
   /**

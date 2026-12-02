@@ -56,7 +56,7 @@ export async function runBridge({
     newToken,
     env,
     version: BRIDGE_VERSION,
-    logger: { warn },
+    logger: { log, warn },
     onRestart,
   });
   await bridge.start();

@@ -46,9 +46,9 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   testContext.after(async () => { await bridge.close(); await fs.rm(directory, { recursive: true, force: true }); });
   const start = async () => { await bridge.start(); return bridge.refreshState(); };
   let holeId;
-  const request = (input, sourceSession, signal, resumeSession = undefined) => fetch(`${bridge.url}/bridge/generate`, {
+  const request = (input, sourceSession, signal, resumeSession = undefined, attemptId = undefined) => fetch(`${bridge.url}/bridge/generate`, {
     method: 'POST', signal, headers: { Authorization: `Bearer ${bridge.token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession, resumeSession, holeId }),
+    body: JSON.stringify({ attemptId, backend: 'claude', model: 'sonnet', reasoning: 'high', input, sourceSession, resumeSession, holeId }),
   });
   const events = async (input, sourceSession, resumeSession = undefined) => {
     const response = await request(input, sourceSession, undefined, resumeSession);
@@ -142,7 +142,8 @@ test('Claude streams independent, tool-enabled native answers without binding ca
   assert.match(error.message, /check your provider credentials/i);
   assert.doesNotMatch(error.message, /PRIVATE_GATEWAY_ERROR/);
   const controller = new AbortController();
-  const stopped = await request({ kind: 'ask', question: 'STOP_TEST' }, source, controller.signal);
+  const stoppedAttempt = randomUUID().replaceAll('-', '');
+  const stopped = await request({ kind: 'ask', question: 'STOP_TEST' }, source, controller.signal, undefined, stoppedAttempt);
   const reader = stopped.body.getReader();
   let started = '';
   while (!started.includes('# Claude')) {
@@ -154,6 +155,10 @@ test('Claude streams independent, tool-enabled native answers without binding ca
     .map((line) => JSON.parse(line.slice(6))).find(({ type }) => type === 'session').session;
   controller.abort();
   await assert.rejects(reader.read(), { name: 'AbortError' });
+  const cancel = await fetch(`${bridge.url}/bridge/generate/${stoppedAttempt}/cancel`, {
+    method: 'POST', headers: { Authorization: `Bearer ${bridge.token}` },
+  });
+  assert.equal(cancel.status, 204);
   const deadline = Date.now() + 5000;
   while (!(await records()).some(({ cancelled }) => cancelled) && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 20));

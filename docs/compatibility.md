@@ -92,6 +92,27 @@ The `session` SSE event identifies the native turn's session before text or
 search output. The terminal `completed` event confirms its identity. EOF alone
 fails. Missing history, scope and backend mismatch fail explicitly.
 
+The browser gives each POST a distinct local `attemptId`. A lost response
+leaves the original generation running. An authenticated GET to
+`/bridge/generate/<attemptId>` waits for that attempt and returns one
+`synchronized` event with its complete Markdown and native session on
+success. The browser replaces this attempt's draft and uses the normal
+completion path to bind the session. A backend failure preserves the
+browser's draft. Recovery is for an open canvas and uses up to 32 recent
+results retained in the current Bridge process for up to ten minutes.
+An explicit Stop uses a separate authenticated POST to
+`/bridge/generate/<attemptId>/cancel`.
+Bridge stderr correlates generation, disconnect, cancellation and
+synchronization events by attempt ID under `[generation]`. Browser console
+warnings use the same ID and include the local stream error.
+
+Antigravity treats native text as a turn-level transaction. The Bridge observes
+each generation response without changing its bytes. A response that has emitted
+visible text and then aborts or ends with an incomplete frame marks the native
+turn retryable. The adapter forks once from the source or incomplete session,
+reruns the turn, and publishes only the successful complete text. Unknown request
+or response shapes are logged as diagnostics and continue through the proxy.
+
 ## Security and resource limits
 
 Markdown source is authoritative. Live and frozen rendering share the same

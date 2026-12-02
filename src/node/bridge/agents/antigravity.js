@@ -9,6 +9,7 @@ import { BridgeError, abortError } from "../errors.js";
 import { readyAgent, startingAgent, unavailableAgent } from "../state.js";
 import { bridgeDirectory } from "../token.js";
 import { errorCode } from "../../shared/errno.js";
+import { warn } from "../../shared/logger.js";
 import { tokenUsage } from "./agent.js";
 import { resolveExecutable, runCaptured } from "./isolation.js";
 import { discoverEgoBrowser, egoBrowserInstructions } from "./ego-browser.js";
@@ -22,6 +23,7 @@ const BACKEND = "antigravity";
 const INSTALL = "curl -fsSL https://antigravity.google/cli/install.sh | bash";
 const LOGIN = "agy";
 const UPDATE = "agy update";
+const AUTH_NETWORK_ERROR = /token (?:refresh|validation) failed due to network error/i;
 const MODEL_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const ORCHESTRATOR_PLANNERS = new Map([
   ["gemini-pro-orchestrator-neon", "gemini-4-neon"],
@@ -101,12 +103,32 @@ export class AntigravityBackend {
   async status() {
     await this.ensureGeminiHome();
     await fs.mkdir(this.cwd, { recursive: true, mode: 0o700 });
-    const result = await runCaptured(this.executable, ["models"], { cwd: this.cwd, env: this.env, timeoutMs: 30_000 });
-    if (isSignedOut(result.stdout) || isSignedOut(result.stderr)) return { signedIn: false, stdout: result.stdout };
-    if (result.code !== 0) {
-      throw nativeFailure(`Antigravity model discovery failed (exit code ${result.code ?? "unknown"}). Check the Bridge network/proxy and CLI configuration, then retry.`, "turn_failed", 503);
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-agy-models-"));
+    try {
+      const status = await this.modelCatalogStatus(path.join(directory, "models.log"));
+      if (!status.authNetworkFailure) return status;
+      warn("[antigravity] OAuth network error during model discovery. Retrying once.");
+      const retry = await this.modelCatalogStatus(path.join(directory, "retry.log"));
+      if (!retry.authNetworkFailure) return retry;
+      warn("[antigravity] OAuth network error during model discovery after retry.");
+      throw nativeFailure("Antigravity could not reach its sign-in service to check credentials. Check the network or proxy and retry.", "turn_failed", 503);
+    } finally {
+      await fs.rm(directory, { recursive: true, force: true });
     }
-    return { signedIn: true, stdout: result.stdout };
+  }
+
+  async modelCatalogStatus(log) {
+    const result = await runCaptured(this.executable, ["--log-file", log, "models"], { cwd: this.cwd, env: this.env, timeoutMs: 30_000 });
+    const signedOut = isSignedOut(result.stdout) || isSignedOut(result.stderr);
+    if (result.code === 0 && !signedOut) return { signedIn: true, stdout: result.stdout };
+    // agy can print its sign-in hint when a saved token could not be checked over the network.
+    const diagnostics = await fs.readFile(log, "utf8").catch((error) => {
+      if (errorCode(error) === "ENOENT") return "";
+      throw error;
+    });
+    if ([result.stdout, result.stderr, diagnostics].some((text) => AUTH_NETWORK_ERROR.test(text))) return { authNetworkFailure: true };
+    if (signedOut) return { signedIn: false, stdout: result.stdout };
+    throw nativeFailure(`Antigravity model discovery failed (exit code ${result.code ?? "unknown"}). Check the Bridge network/proxy and CLI configuration, then retry.`, "turn_failed", 503);
   }
 
   async listModels() {
@@ -131,6 +153,9 @@ export class AntigravityBackend {
       return readyAgent(BACKEND, { models });
     } catch (error) {
       if (error?.code === "agent_signed_out") return unavailableAgent(BACKEND, "signed_out", LOGIN);
+      if (error instanceof BridgeError && error.code === "turn_failed") {
+        return unavailableAgent(BACKEND, "error", "agy models", error.message);
+      }
       return unavailableAgent(BACKEND, "error", UPDATE, "Model discovery failed");
     }
   }
@@ -285,9 +310,13 @@ export class AntigravityBackend {
       await fs.mkdir(this.cwd, { recursive: true, mode: 0o700 });
       const geminiHome = await this.acpProfile(settings, planner);
       const usageBySession = new Map();
-      const proxy = await createAntigravityCacheProxy({ env: this.env, onUsage(id, usage) {
-        usageBySession.get(id)?.push(usage);
-      } });
+      const responseBySession = new Map();
+      const proxy = await createAntigravityCacheProxy({
+        env: this.env,
+        log: warn,
+        onUsage(id, usage) { usageBySession.get(id)?.push(usage); },
+        onResponse(id, response) { responseBySession.get(id)?.push(response); },
+      });
       try {
         if (this.closed) throw nativeFailure("Antigravity backend is closed.", "turn_failed", 503);
         const acp = await AntigravityAcp.start({ executable: this.executable, cwd: this.cwd, env: proxy.env, geminiHome });
@@ -296,7 +325,7 @@ export class AntigravityBackend {
         });
         // Disposing is also awaited explicitly by close() and failed turns.
         void disposed.catch(() => {});
-        return { acp, disposed, usageBySession };
+        return { acp, disposed, usageBySession, responseBySession };
       } catch (error) {
         await proxy.close();
         throw error;
@@ -327,7 +356,7 @@ export class AntigravityBackend {
     signal?.throwIfAborted();
     const plannerBase = ORCHESTRATOR_PLANNERS.get(model);
     const planner = plannerBase && MODEL_EFFORTS.includes(reasoningEffort) ? `${plannerBase}-${reasoningEffort}` : undefined;
-    const { acp, disposed, usageBySession } = await this.connectAcp(settings, planner);
+    const { acp, disposed, usageBySession, responseBySession } = await this.connectAcp(settings, planner);
     signal?.throwIfAborted();
     const method = conversationId ? "session/resume" : "session/new";
     const params = { cwd: prepared.workspace, additionalDirectories: prepared.sourceDirectory === prepared.workspace ? [] : [prepared.sourceDirectory],
@@ -347,7 +376,6 @@ export class AntigravityBackend {
       }
       const session = { backend: BACKEND, sessionId, scopeId };
       if (!conversationId) newSession = this.reserve(sessionId);
-      onSession(session);
       signal?.throwIfAborted();
       await this.selectModel(acp, sessionId, model, reasoningEffort, opened?.configOptions);
       signal?.throwIfAborted();
@@ -359,10 +387,11 @@ export class AntigravityBackend {
           const delta = update.content.text;
           if (typeof delta !== "string" || !delta) return;
           answer += delta;
-          onDelta(delta);
         },
       });
       usageBySession.set(sessionId, usageRequests);
+      const responseTelemetry = [];
+      responseBySession.set(sessionId, responseTelemetry);
       const stopped = new Promise((_resolve, reject) => {
         abort = () => {
           acp.sessions.delete(sessionId);
@@ -384,6 +413,14 @@ export class AntigravityBackend {
         throw nativeFailure("Antigravity did not complete its answer.", "conversation_incomplete");
       }
       const collected = (await Promise.race([Promise.all(usageRequests), stopped])).filter(Boolean);
+      const responses = await Promise.all(responseTelemetry);
+      const mixedOutput = responses.some((response) =>
+        response.visibleText && (response.aborted || response.partialFrame || !response.complete));
+      if (mixedOutput) {
+        throw nativeFailure("Antigravity returned a partial answer before retrying the turn.", "native_retryable");
+      }
+      onSession(result.session);
+      if (answer) onDelta(answer);
       const usage = collected.length ? tokenUsage(collected.reduce((totals, item) => ({
         inputTokens: totals.inputTokens + item.inputTokens,
         cachedInputTokens: totals.cachedInputTokens + item.cachedInputTokens,
@@ -405,6 +442,7 @@ export class AntigravityBackend {
       try {
         if (sessionId) {
           usageBySession.delete(sessionId);
+          responseBySession.delete(sessionId);
           acp.sessions.delete(sessionId);
           if (!acp.stopped) {
             try { await acp.closeSession(sessionId); }
@@ -440,9 +478,12 @@ export class AntigravityBackend {
       throw agyHistoryUnavailable();
     }
     let conversationId = resumeSession?.sessionId;
+    let forkedFrom = null;
+    const forkForRetry = async (source) => this.withLock(source.sessionId, signal, () => this.fork(source, prepared.workspace,
+      JSON.stringify(settings), model, reasoningEffort || this.models.get(model)?.reasoning.default, signal));
     if (sourceSession) {
-      conversationId = await this.withLock(sourceSession.sessionId, signal, () => this.fork(sourceSession, prepared.workspace,
-        JSON.stringify(settings), model, reasoningEffort || this.models.get(model)?.reasoning.default, signal));
+      conversationId = await forkForRetry(sourceSession);
+      forkedFrom = sourceSession;
     }
     const capabilityInstructions = [
       "Use read_file to read local files, including outside the workspace. Use absolute paths when provided.",
@@ -450,12 +491,24 @@ export class AntigravityBackend {
       "If a referenced file is inaccessible, answer from the available article text or explain what material is needed.",
     ].join(" ");
     const prompt = promptText(input, `${instructions}${prepared.instructions}\n\n${capabilityInstructions}`);
-    const run = () => {
-      if (sourceSession) onSession({ backend: BACKEND, sessionId: conversationId, scopeId });
-      return this.turn({ model, reasoningEffort, conversationId, prepared, prompt, settings, signal,
-        onDelta, onSession: sourceSession ? () => {} : onSession, scopeId });
-    };
-    return conversationId ? this.withLock(conversationId, signal, run) : run();
+    let retried = false;
+    while (true) {
+      const run = () => this.turn({ model, reasoningEffort, conversationId, prepared, prompt, settings, signal,
+          onDelta, onSession, scopeId });
+      try {
+        return conversationId ? await this.withLock(conversationId, signal, run) : await run();
+      } catch (error) {
+        if (error?.code !== "native_retryable" || signal?.aborted) throw error;
+        if (retried) throw nativeFailure("Antigravity returned partial output after its clean retry.", "conversation_incomplete");
+        retried = true;
+        const source = sourceSession || resumeSession;
+        conversationId = source ? await forkForRetry(source) : undefined;
+        forkedFrom = source || null;
+        warn("[antigravity] partial answer discarded; retrying from a clean native turn", {
+          source: Boolean(source),
+        });
+      }
+    }
   }
 
   async close() {

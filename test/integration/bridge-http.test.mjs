@@ -1,4 +1,4 @@
-/** @protects native bridge requests, independent article sessions, Quick Ask retry routing, persistence and isolation. */
+/** @protects native bridge requests, interrupted stream recovery, independent article sessions, Quick Ask retry routing, persistence and isolation. */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -41,8 +41,10 @@ const calls = () => lines(protocol);
 /** @type {any} */
 let bridge;
 const hosts = [];
+const generationLogs = [];
 async function startBridge() {
-  bridge = await createBridge({ port: 0, env, version: 'test', stateRefreshMs: 60000 });
+  bridge = await createBridge({ port: 0, env, version: 'test', stateRefreshMs: 60000,
+    logger: { log: (...args) => generationLogs.push(args) } });
   await bridge?.start(); await bridge.refreshState();
 }
 function settings(model = 'gpt-fake') { return { backend: 'codex', model, reasoning: 'medium', base_url: bridge.url, token: bridge.token }; }
@@ -104,6 +106,66 @@ try {
   assert.deepEqual(await (await postImages({ importId, images: [png] })).json(), { saved: 1 });
   assert.equal((await postImages({ importId, images: [png] })).status, 409);
   assert.deepEqual(await fs.readFile(path.join(imports, importId, 'figure-1.png')), Buffer.from(haikuImage, 'base64'));
+
+  const recoveryHole = createPendingHoleFromQuestion('LONG_RESPONSE disconnect recovery');
+  const recoveryHost = hostFor(recoveryHole);
+  const realFetch = globalThis.fetch;
+  const requests = [];
+  const drafts = [];
+  recoveryHost.onEvent = (event) => { if (event.type === 'node_progress') drafts.push(event.markdown); };
+  let dropped = false;
+  let synchronizedWire = Promise.resolve('');
+  try {
+    globalThis.fetch = async (input, options) => {
+      const url = new URL(String(input));
+      if (!url.pathname.startsWith('/bridge/generate')) return realFetch(input, options);
+      requests.push({ url, method: options?.method });
+      const response = await realFetch(input, options);
+      if (url.pathname !== '/bridge/generate') {
+        synchronizedWire = response.clone().text();
+        return response;
+      }
+      const reader = response.body.getReader();
+      return new Response(new ReadableStream({
+        async pull(controller) {
+          if (dropped) {
+            await reader.cancel();
+            controller.error(new TypeError('Error in input stream'));
+            return;
+          }
+          const decoder = new TextDecoder();
+          let wire = '';
+          while (!wire.includes('\n\n')) {
+            const { value, done } = await reader.read();
+            assert.equal(done, false);
+            wire += decoder.decode(value, { stream: true });
+          }
+          assert.match(wire, /"type":"session"/);
+          const draft = JSON.stringify({ type: 'text', delta: 'Stale streamed draft' });
+          controller.enqueue(new TextEncoder().encode(wire + 'data: ' + draft + '\n\n'));
+          dropped = true;
+        },
+      }, { highWaterMark: 0 }), { headers: response.headers });
+    };
+    recoveryHost.startRootAnswer();
+    const recovered = await waitFor(() => recoveryHost.state.nodes.get(recoveryHole.root_id)?.status === 'answered'
+      && recoveryHost.state.nodes.get(recoveryHole.root_id));
+    assert.ok(drafts.some((markdown) => markdown.includes('Stale streamed draft')));
+    assert.doesNotMatch(recovered.markdown, /Stale streamed draft/);
+    assert.ok(recovered.markdown.endsWith('\n\nOK'));
+    const events = (await synchronizedWire).split('\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6)));
+    assert.deepEqual(events.map(({ type }) => type), ['synchronized']);
+    assert.equal(events[0].markdown, 'OK');
+    assert.deepEqual(events[0].session, recovered.extensions.backend_conversation);
+    assert.equal((await turns()).length, 1);
+    assert.deepEqual(requests.map(({ method }) => method), ['POST', 'GET']);
+    assert.equal(requests[1].url.searchParams.get('reason'), 'network');
+    const log = JSON.stringify(generationLogs);
+    assert.match(log, /stream_disconnected/);
+    assert.match(log, /sync_waiting/);
+    assert.match(log, /sync_sent/);
+    assert.doesNotMatch(log, /LONG_RESPONSE disconnect recovery/);
+  } finally { globalThis.fetch = realFetch; }
 
   const large = 'ECHO_LARGE ' + '文'.repeat(6 * 1024 * 1024) + ' ARTICLE_TAIL';
   const echoed = await generate({ kind: 'explain', question: large });
@@ -256,6 +318,7 @@ try {
   const cancelledThread = (await turns()).at(-1).threadId;
   await retryHost.handleBrowserEvent({ type: 'delete_node', node_id: 'cancelled' });
   await waitFor(async () => (await calls()).some((call) => call.method === 'turn/interrupt' && call.params.threadId === cancelledThread));
+  assert.ok(generationLogs.some(([, entry]) => entry.event === 'cancel_requested'));
   assert.equal(retryHost.state.nodes.has('cancelled'), false);
 
   await generate({ kind: 'ask', question: 'Image question', attachments: [{ kind: 'image', data_url: image }] });

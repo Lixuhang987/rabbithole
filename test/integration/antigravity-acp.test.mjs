@@ -63,3 +63,40 @@ test("ACP selects the advertised ID for a fixed-effort model", async () => {
   ]);
   assert.deepEqual(requests, [{ method: "session/set_config_option", sessionId: "example", configId: "model", value: "gpt-oss-120b-medium" }]);
 });
+
+test("Antigravity discards a mixed partial answer and forks one clean retry", async () => {
+  const backend = new AntigravityBackend({ env: {} });
+  const source = { backend: "antigravity", sessionId: "parent", scopeId: "scope" };
+  const forks = [];
+  const turns = [];
+  const sessions = [];
+  backend.executable = "agy";
+  backend.ensureGeminiHome = async () => {};
+  backend.prepareTools = async (cwd) => ({ workspace: cwd, sourceDirectory: cwd, tools: [], mcpServers: [], instructions: "" });
+  backend.deniedMcpServers = async () => [];
+  backend.historyScope = async () => "scope";
+  backend.withLock = async (_id, _signal, action) => action();
+  backend.fork = async () => {
+    const child = `child-${forks.length + 1}`;
+    forks.push(child);
+    return child;
+  };
+  backend.turn = async ({ conversationId, onSession }) => {
+    turns.push(conversationId);
+    if (turns.length === 1) throw Object.assign(new Error("partial response"), { code: "native_retryable" });
+    const session = { backend: "antigravity", sessionId: conversationId, scopeId: "scope" };
+    onSession(session);
+    return { text: undefined, session };
+  };
+
+  const result = await backend.generate({
+    model: "fixture-model", reasoningEffort: "medium", cwd: "/tmp/rabbithole-fixture",
+    instructions: "fixture", input: [{ type: "text", text: "answer" }], sourceSession: source,
+    signal: AbortSignal.timeout(5000), onSession: (session) => sessions.push(session),
+  });
+
+  assert.deepEqual(forks, ["child-1", "child-2"]);
+  assert.deepEqual(turns, ["child-1", "child-2"]);
+  assert.equal(result.session.sessionId, "child-2");
+  assert.deepEqual(sessions.map((session) => session.sessionId), ["child-2"]);
+});

@@ -50,11 +50,12 @@ Each description is harvested from the test file's `@protects` declaration.
 - `test/integration/antigravity-acp.test.mjs` — ACP request correlation, concurrent session streaming and permission callbacks without model requests.
 - `test/integration/antigravity-backend.test.mjs` — real agy cache reuse across native forks and native shell access outside the canvas.
 - `test/integration/antigravity-cache-proxy.test.mjs` — Antigravity fork cache transport: precise system deletion, independent native identity, authenticated TLS, upstream routing, streaming and cleanup.
+- `test/integration/antigravity-catalog.test.mjs` — Antigravity discovery through transient OAuth transport errors and confirmed sign-out.
 - `test/integration/antigravity-fork.test.mjs` — Antigravity fork identity against unrelated conversation databases and ambiguous fork diagnostics.
 - `test/integration/backend-persistence.test.mjs` — fresh-browser document, attachment and native-conversation reopening after bridge restart.
 - `test/integration/branch-layout.test.mjs` — independently centered depth columns, direct-child cluster spacing, and folding.
 - `test/integration/bridge-failure-modes.test.mjs` — native bridge search failures, required MCP recovery, cancellation, concurrency and backend availability.
-- `test/integration/bridge-http.test.mjs` — native bridge requests, independent article sessions, Quick Ask retry routing, persistence and isolation.
+- `test/integration/bridge-http.test.mjs` — native bridge requests, interrupted stream recovery, independent article sessions, Quick Ask retry routing, persistence and isolation.
 - `test/integration/bridge-long-answer.test.mjs` — long subscribed answers complete while cancellation remains explicit.
 - `test/integration/bridge-process-restart.test.mjs` — CLI bridge process restart, fresh source loading, pairing and native fork history.
 - `test/integration/claude-backend.test.mjs` — Claude Code catalog, streamed generation, native forks and isolated tools through the HTTP bridge.

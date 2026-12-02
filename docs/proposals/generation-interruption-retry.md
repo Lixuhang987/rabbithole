@@ -30,6 +30,14 @@ text to the saved fragment. If no session was recorded, Retry replays the origin
 request using the current source context. Both paths use current model settings
 and retain the article's position.
 
+Antigravity commits a turn as one output transaction. Its Bridge adapter buffers
+the native text until the upstream responses for that turn are complete. If a
+response that already emitted visible text is aborted or ends with an incomplete
+frame, the adapter discards the transaction and forks one clean native retry.
+The retry keeps the native session's project and tool context. A successful retry
+replaces the article output as a whole. Response shape and request decoding
+changes are diagnostic only and are logged without interrupting proxy forwarding.
+
 Leaving a document or unloading the page ends its active attempts. Reopening
 retains saved output and exposes Retry rather than restarting generation. Failed
 and stopped state survive reopening. Incomplete articles cannot be Ask sources.

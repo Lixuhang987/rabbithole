@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -19,8 +20,8 @@ import {
   BridgeError,
   bridgeError,
   errorBody,
-  isAbortError,
 } from "./errors.js";
+import { GENERATION_ATTEMPT_ID, GenerationStream, RecentGenerationAttempts } from "./generation-stream.js";
 import { generationRequest } from "./input.js";
 import { BridgeStateStore } from "./state.js";
 import { bridgeDirectory, readOrCreateBridgeToken, tokenMatches } from "./token.js";
@@ -55,12 +56,6 @@ function sendBridgeError(res, error) {
   sendJson(res, payload.statusCode, payload.body);
 }
 
-function sseData(res, value) {
-  if (!res.destroyed && !res.writableEnded) {
-    res.write(`data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`);
-  }
-}
-
 function isJsonContentType(value) {
   return /^application\/json(?:\s*;|$)/i.test(String(value || ""));
 }
@@ -75,7 +70,7 @@ function requestError(error) {
   return bridgeError(error);
 }
 
-/** @param {{port?: number, env?: NodeJS.ProcessEnv, version?: string, logger?: {warn?: (...args: any[]) => void}, newToken?: boolean, stateRefreshMs?: number, onRestart?: () => void}} [options] */
+/** @param {{port?: number, env?: NodeJS.ProcessEnv, version?: string, logger?: {log?: (...args: any[]) => void, warn?: (...args: any[]) => void}, newToken?: boolean, stateRefreshMs?: number, onRestart?: () => void}} [options] */
 export async function createBridge({
   port = 41414,
   env = process.env,
@@ -121,7 +116,8 @@ export async function createBridge({
   let actualPort = port;
   let closing = false;
   let restarting = false;
-  const activeControllers = new Set();
+  const activeAttempts = new Map();
+  const recentAttempts = new RecentGenerationAttempts();
   const sessionTurns = new Map();
 
   function reserveSession(session) {
@@ -138,7 +134,7 @@ export async function createBridge({
   async function requestRestart(res, beforeRestart = async () => {}) {
     if (closing) throw new BridgeError("Bridge is shutting down.", "bridge_restarting", 503);
     if (restarting) throw new BridgeError("Bridge is restarting. Try again shortly.", "bridge_restarting", 503);
-    if (activeControllers.size) {
+    if (activeAttempts.size) {
       throw new BridgeError("Wait for current answers to finish, then restart the bridge.", "bridge_busy", 409);
     }
     if (!onRestart) throw new BridgeError("Start the bridge through the Rabbithole CLI to restart it.", "restart_unavailable", 503);
@@ -163,41 +159,51 @@ export async function createBridge({
     return state.backends[backend].listModels();
   }
 
-  async function handleGenerate(req, res, body) {
+  function handleGenerationResult(res, url, method, match) {
+    const [, id, cancel] = match;
+    if (!GENERATION_ATTEMPT_ID.test(id)) throw new BridgeError("Invalid generation attempt ID.", "input_invalid", 400);
+    const active = activeAttempts.get(id);
+    if (method === "POST" && cancel) {
+      if (active) {
+        active.report("cancel_requested");
+        active.controller.abort(new BridgeError("Generation was stopped.", "abort", 409));
+      } else if (!recentAttempts.has(id)) {
+        recentAttempts.remember(id, null);
+        logger?.log?.("[generation]", { event: "cancel_requested", attemptId: id, pendingRegistration: true });
+      }
+      res.writeHead(204).end();
+      return;
+    }
+    if (method !== "GET" || cancel) throw new BridgeError("Route not found.", "turn_failed", 404);
+    const suppliedReason = url.searchParams.get("reason");
+    const reason = ["network", "eof", "truncated"].includes(suppliedReason) ? suppliedReason : undefined;
+    const attempt = active || recentAttempts.get(id);
+    if (!attempt?.retain) {
+      logger?.log?.("[generation]", { event: "sync_unavailable", attemptId: id, reason });
+      throw new BridgeError("The Bridge no longer has this generation result.", "conversation_unavailable", 404);
+    }
+    attempt.synchronize(res, reason);
+  }
+
+  async function handleGenerate(res, body) {
     assertAvailable();
-    let streamStarted = false;
-    let clientAborted = false;
+    const generation = generationRequest(body);
+    const id = generation.attemptId || randomBytes(16).toString("hex");
+    if (activeAttempts.has(id) || recentAttempts.has(id)) {
+      throw new BridgeError("This generation attempt has already been registered.", "conversation_invalid", 409);
+    }
+    const attempt = new GenerationStream({
+      id, backend: generation.backend, res, retain: Boolean(generation.attemptId), log: logger?.log,
+    });
+    activeAttempts.set(id, attempt);
+    const { signal } = attempt.controller;
     let reservation;
     let openedSession;
-    const controller = new AbortController();
-    activeControllers.add(controller);
-    const abortForClient = () => {
-      if (res.writableEnded) return;
-      clientAborted = true;
-      controller.abort();
-    };
-    const onResponseClose = () => {
-      if (!res.writableEnded) abortForClient();
-    };
-    req.once("aborted", abortForClient);
-    res.once("close", onResponseClose);
-
-    const startStream = () => {
-      if (streamStarted || res.destroyed) return;
-      streamStarted = true;
-      res.writeHead(200, {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        "Connection": "keep-alive",
-        "X-Accel-Buffering": "no",
-      });
-      res.flushHeaders?.();
-    };
 
     try {
-      const generation = generationRequest(body);
       const backend = state.backends[generation.backend];
       const catalog = await backend.listModels();
+      signal.throwIfAborted();
       const modelEntry = catalog.find((entry) => entry.id === generation.model);
       if (!modelEntry) throw new BridgeError(`Unknown model "${generation.model}".`, "model_unknown", 400);
       if (generation.input.some((part) => part.type === "image") && modelEntry.images !== true) {
@@ -213,7 +219,7 @@ export async function createBridge({
         await reservation.ready;
       }
       const cwd = generation.holeId ? await store.workspaceForHole(generation.holeId) : undefined;
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
       const result = await backend.generate({
         model: generation.model,
         modelImages: modelEntry.images === true,
@@ -224,21 +230,21 @@ export async function createBridge({
         sourceSession: generation.sourceSession,
         resumeSession: generation.resumeSession,
         reasoningEffort: effort,
-        signal: controller.signal,
+        signal,
         onSession(reference) {
-          if (controller.signal.aborted || openedSession) return;
+          if (signal.aborted || openedSession) return;
           const session = normalizeBackendConversation(reference);
           if (!session || session.backend !== generation.backend
             || (generation.resumeSession && !sameBackendConversation(session, generation.resumeSession))) return;
           openedSession = session;
           reservation ||= reserveSession(session);
-          startStream();
-          sseData(res, { type: "session", session });
+          attempt.publish({ type: "session", session });
+          attempt.report("session_opened", { sessionId: session.sessionId });
         },
-        onSearch(event) { startStream(); sseData(res, { type: "search", ...event }); },
-        onDelta(delta) { if (delta) { startStream(); sseData(res, { type: "text", delta }); } },
+        onSearch(event) { if (!signal.aborted) attempt.publish({ type: "search", ...event }); },
+        onDelta(delta) { if (delta && !signal.aborted) attempt.publish({ type: "text", delta }); },
       });
-      if (controller.signal.aborted) throw controller.signal.reason;
+      signal.throwIfAborted();
       if (!result.session || result.finishReason === "length") {
         throw new BridgeError("The backend did not complete its session.", "conversation_incomplete", 500);
       }
@@ -246,23 +252,15 @@ export async function createBridge({
         || (generation.resumeSession && !sameBackendConversation(result.session, generation.resumeSession))) {
         throw new BridgeError("The backend returned a different session.", "conversation_invalid", 502);
       }
-      startStream();
-      sseData(res, { type: "completed", session: result.session, ...(result.usage ? { usage: result.usage } : {}) });
-      res.end();
+      attempt.finish({ type: "completed", session: result.session, ...(result.usage ? { usage: result.usage } : {}) });
     } catch (error) {
-      if (clientAborted || isAbortError(error)) return;
-      const normalized = requestError(error);
-      if (streamStarted) {
-        sseData(res, { type: "error", ...errorBody(normalized).body.error });
-        res.end();
-      } else {
-        sendBridgeError(res, normalized);
-      }
+      const normalized = requestError(signal.aborted ? signal.reason : error);
+      if (!res.headersSent) sendBridgeError(res, normalized);
+      attempt.finish({ type: "error", ...errorBody(normalized).body.error });
     } finally {
       reservation?.release();
-      req.removeListener("aborted", abortForClient);
-      res.removeListener("close", onResponseClose);
-      activeControllers.delete(controller);
+      activeAttempts.delete(id);
+      if (generation.attemptId && !closing) recentAttempts.remember(id, attempt);
     }
   }
 
@@ -312,6 +310,12 @@ export async function createBridge({
         await handleStoreRequest(req, res, url, store, sendJson);
         return;
       }
+      const generationResult = /^\/bridge\/generate\/([^/]+)(\/cancel)?$/.exec(url.pathname);
+      if (generationResult) {
+        req.resume();
+        handleGenerationResult(res, url, req.method, generationResult);
+        return;
+      }
 
       let body;
       if (req.method === "POST") {
@@ -346,7 +350,7 @@ export async function createBridge({
       } else if (req.method === "POST" && url.pathname === "/bridge/config") {
         await requestRestart(res, () => saveBridgeConfig(env, body));
       } else if (req.method === "POST" && url.pathname === "/bridge/generate") {
-        await handleGenerate(req, res, body);
+        await handleGenerate(res, body);
       } else {
         sendJson(res, 404, {
           error: {
@@ -397,7 +401,11 @@ export async function createBridge({
       "turn_failed",
       503
     );
-    for (const controller of activeControllers) controller.abort(shutdownError);
+    for (const attempt of activeAttempts.values()) {
+      attempt.report("bridge_shutdown");
+      attempt.controller.abort(shutdownError);
+    }
+    recentAttempts.clear();
     await Promise.allSettled(Object.values(state.backends).map((backend) => backend.close()));
     await stateClosed;
     if (server.listening) {

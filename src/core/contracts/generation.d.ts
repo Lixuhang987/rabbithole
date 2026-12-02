@@ -26,6 +26,8 @@ export interface ConversationGenerationEvent {
   type: "session" | "conversation";
   nodeId: string;
   conversation: import("../conversation.js").BackendConversation;
+  /** Complete output for this attempt when recovered after a disconnect. */
+  markdown?: string;
 }
 
 export type GenerationEvent = TextGenerationEvent | TitleGenerationEvent | SearchGenerationEvent | ConversationGenerationEvent;
@@ -63,6 +65,7 @@ export interface AnsweredDocContext {
 export declare class Run {
   constructor(options: RunOptions);
   accept(event: TextGenerationEvent | TitleGenerationEvent, context?: ProgressDocContext): NodeProgressEvent | null;
+  replaceOutput(markdown: string): void;
   complete(context: AnsweredDocContext): NodeAnsweredEvent;
   snapshot(): RunSnapshot;
 }
