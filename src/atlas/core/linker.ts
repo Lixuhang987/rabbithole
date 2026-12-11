@@ -13,7 +13,6 @@ import {
   type AtlasStats,
   type CausalSpineStep,
   type ConceptConsolidation,
-  type ConceptMechanism,
   type Continent,
   type ContinentSourceRef,
   canonicalBridgeKey,
@@ -81,10 +80,9 @@ interface MutableConcept {
   id: string;
   canonical: string;
   aliases: Set<string>;
-  abstract_tags: Set<string>;
   inquiry_evidence: InquiryEvidence[];
   exposure_evidence: ExposureEvidence[];
-  mechanisms: ConceptMechanism[];
+  mechanisms: Set<string>;
   thread_ids: Set<string>;
   hole_ids: Set<string>;
   folder_names: Set<string>;
@@ -315,10 +313,9 @@ export function buildDraftDagGraph(
         id: resolved.id,
         canonical: resolved.canonical,
         aliases: new Set(),
-        abstract_tags: new Set(),
         inquiry_evidence: [],
         exposure_evidence: [],
-        mechanisms: [],
+        mechanisms: new Set(),
         thread_ids: new Set(),
         hole_ids: new Set(),
         folder_names: new Set(),
@@ -329,6 +326,28 @@ export function buildDraftDagGraph(
       entry.aliases.add(rawName.trim());
     }
     return entry;
+  };
+
+  const mechMergeMap = new Map<string, string>();
+  for (const mm of consolidation?.mechanism_merges ?? []) {
+    const fromKey = normalizeConceptKey(mm.from);
+    const intoVal = mm.into.trim();
+    if (fromKey && intoVal && fromKey !== normalizeConceptKey(intoVal)) {
+      mechMergeMap.set(fromKey, intoVal);
+    }
+  }
+  const resolveMechanism = (raw: string): string => {
+    let cur = raw.trim();
+    const seen = new Set<string>();
+    while (cur) {
+      const k = normalizeConceptKey(cur);
+      if (!k || seen.has(k)) break;
+      seen.add(k);
+      const next = mechMergeMap.get(k);
+      if (!next) break;
+      cur = next;
+    }
+    return cur;
   };
 
   for (const { digest, node } of allNodes) {
@@ -354,14 +373,8 @@ export function buildDraftDagGraph(
         thinking_step: node.inquiry.thinking_step,
       });
       for (const mech of node.inquiry.mechanisms) {
-        c.mechanisms.push({
-          label: mech.label,
-          summary: mech.summary,
-          hole_id: digest.hole_id,
-          hole_title: digest.hole_title,
-          node_id: node.node_id,
-          evidence_quote: mech.evidence_quote,
-        });
+        const clean = resolveMechanism(mech);
+        if (clean.length >= 2) c.mechanisms.add(clean);
       }
     }
   }
@@ -382,14 +395,14 @@ export function buildDraftDagGraph(
     }
   }
 
-  if (consolidation?.abstract_tags) {
-    for (const [rawId, tags] of Object.entries(consolidation.abstract_tags)) {
+  if (consolidation?.concept_mechanisms) {
+    for (const [rawId, tags] of Object.entries(consolidation.concept_mechanisms)) {
       const resolved = resolver.resolve(rawId);
       const target = conceptMap.get(rawId) ?? conceptMap.get(resolved.id);
       if (!target) continue;
       for (const t of tags) {
-        const clean = t.trim();
-        if (clean.length >= 2) target.abstract_tags.add(clean);
+        const clean = resolveMechanism(t);
+        if (clean.length >= 2) target.mechanisms.add(clean);
       }
     }
   }
@@ -420,16 +433,16 @@ export function buildDraftDagGraph(
     const engagementScore =
       mc.inquiry_evidence.length * 1.4 +
       mc.hole_ids.size * 1.8 +
-      mc.mechanisms.length * 0.9 +
+      mc.mechanisms.size * 0.9 +
       (hasCorrection ? 1.0 : 0);
 
     const isGenericTag =
       mc.hole_ids.size / totalHoles > 0.65 && mc.inquiry_evidence.length <= mc.hole_ids.size + 1;
 
     const importanceTier =
-      mc.hole_ids.size >= 2 || mc.inquiry_evidence.length >= 3 || mc.mechanisms.length >= 2
+      mc.hole_ids.size >= 2 || mc.inquiry_evidence.length >= 3 || mc.mechanisms.size >= 2
         ? "hub"
-        : mc.inquiry_evidence.length >= 2 || mc.mechanisms.length >= 1
+        : mc.inquiry_evidence.length >= 2 || mc.mechanisms.size >= 1
           ? "standard"
           : "detail";
 
@@ -443,7 +456,6 @@ export function buildDraftDagGraph(
       status: "explored",
       is_generic_territory_tag: isGenericTag,
       engagement_score: Math.round(engagementScore * 100) / 100,
-      abstract_tags: [...mc.abstract_tags].slice(0, 4),
       importance_tier: importanceTier,
       revisit: {
         is_revisited: isRevisited,
@@ -455,7 +467,7 @@ export function buildDraftDagGraph(
       },
       inquiry_evidence: mc.inquiry_evidence,
       exposure_evidence: mc.exposure_evidence,
-      mechanisms: mc.mechanisms,
+      mechanisms: [...mc.mechanisms].slice(0, 5),
     });
   }
 
@@ -555,17 +567,17 @@ export function buildDraftDagGraph(
           id: c.id,
           canonical: c.canonical,
           inquiry_count: c.inquiry_evidence.length,
-          mechanisms: c.mechanisms.slice(0, 2).map((m) => `${m.label}: ${m.summary}`),
+          mechanisms: c.mechanisms.slice(0, 3),
         })),
     };
   });
 
-  const exploredCatalog = concepts.slice(0, 95).map((c) => ({
+  const exploredCatalog = concepts.slice(0, 140).map((c) => ({
     concept_id: c.id,
     canonical: c.canonical,
     module_id: c.module_ids[0] ?? "mod_0",
     hole_title: c.inquiry_evidence[0]?.hole_title ?? "",
-    mechanisms: c.mechanisms.slice(0, 2).map((m) => m.label),
+    mechanisms: c.mechanisms.slice(0, 3),
     sample_question: c.inquiry_evidence[0]?.resolved_question ?? "",
   }));
 
@@ -586,50 +598,79 @@ export function buildDraftDagGraph(
 }
 
 function buildBackgroundRetrievalLinks(concepts: SharedConcept[]): RetrievalLink[] {
-  const links: RetrievalLink[] = [];
-  const tagDf = new Map<string, number>();
+  // Third Brain-style inverted posting index over controlled mechanisms:
+  // weight = 4 / df, dropping ubiquitous tags exceeding specificity cap.
+  const postings = new Map<string, string[]>();
   for (const c of concepts) {
-    for (const tag of new Set(c.abstract_tags)) {
-      tagDf.set(tag, (tagDf.get(tag) ?? 0) + 1);
+    for (const mech of new Set(c.mechanisms)) {
+      const key = normalizeConceptKey(mech);
+      if (!key) continue;
+      const list = postings.get(key) ?? [];
+      list.push(c.id);
+      postings.set(key, list);
     }
   }
-  const maxAllowedDf = Math.max(3, Math.ceil(concepts.length * 0.18));
+  const maxAllowedDf = Math.max(4, Math.min(32, Math.floor(concepts.length * 0.12)));
 
+  const mechPairScores = new Map<string, { a: string; b: string; score: number }>();
+  for (const ids of postings.values()) {
+    if (ids.length < 2 || ids.length > maxAllowedDf) continue;
+    const contrib = 4 / ids.length;
+    for (let i = 0; i < ids.length; i += 1) {
+      const a = ids[i];
+      if (!a) continue;
+      for (let j = i + 1; j < ids.length; j += 1) {
+        const b = ids[j];
+        if (!b || a === b) continue;
+        const key = canonicalBridgeKey(a, b);
+        const cur = mechPairScores.get(key) ?? { a, b, score: 0 };
+        cur.score += contrib;
+        mechPairScores.set(key, cur);
+      }
+    }
+  }
+
+  const links: RetrievalLink[] = [];
   const perConceptCount = new Map<string, number>();
+  const seenPairs = new Set<string>();
   const addLink = (a: string, b: string, kind: RetrievalLink["kind"], weight: number): void => {
     if (a === b) return;
+    const key = canonicalBridgeKey(a, b);
+    if (seenPairs.has(key)) return;
     if ((perConceptCount.get(a) ?? 0) >= MAX_RETRIEVAL_LINKS_PER_CONCEPT) return;
     if ((perConceptCount.get(b) ?? 0) >= MAX_RETRIEVAL_LINKS_PER_CONCEPT) return;
-    const key = canonicalBridgeKey(a, b);
+    seenPairs.add(key);
     links.push({
       id: `rl_${fnv1aHex(`${kind}:${key}`).slice(0, 10)}`,
       source_concept_id: a,
       target_concept_id: b,
       kind,
-      weight,
+      weight: Math.round(weight * 1000) / 1000,
     });
     perConceptCount.set(a, (perConceptCount.get(a) ?? 0) + 1);
     perConceptCount.set(b, (perConceptCount.get(b) ?? 0) + 1);
   };
 
+  // Prioritize highest-specificity mechanism collisions first
+  const sortedMechPairs = [...mechPairScores.values()].sort((x, y) => y.score - x.score);
+  for (const pair of sortedMechPairs) {
+    addLink(pair.a, pair.b, "shared_mechanism", pair.score);
+  }
+
+  // Fill remaining slots with same-thread co-occurrence
   for (let i = 0; i < concepts.length; i += 1) {
     const a = concepts[i];
     if (!a) continue;
     const aThreads = new Set(a.inquiry_evidence.map((e) => e.thread_id));
-    const aTags = new Set(a.abstract_tags.filter((t) => (tagDf.get(t) ?? 0) <= maxAllowedDf));
     for (let j = i + 1; j < concepts.length; j += 1) {
       const b = concepts[j];
       if (!b) continue;
-      const bThreads = new Set(b.inquiry_evidence.map((e) => e.thread_id));
       let sharedThreads = 0;
-      for (const t of aThreads) if (bThreads.has(t)) sharedThreads += 1;
-      if (sharedThreads > 0) {
-        addLink(a.id, b.id, "same_thread", 1.2 + Math.min(sharedThreads, 3) * 0.4);
-        continue;
+      for (const e of b.inquiry_evidence) {
+        if (aThreads.has(e.thread_id)) sharedThreads += 1;
       }
-      const sharedTags = b.abstract_tags.filter((t) => aTags.has(t));
-      if (sharedTags.length > 0) {
-        addLink(a.id, b.id, "shared_abstract_tag", 0.9 + sharedTags.length * 0.35);
+      if (sharedThreads > 0) {
+        addLink(a.id, b.id, "same_thread", 1.0 + Math.min(sharedThreads, 3) * 0.35);
       }
     }
   }
@@ -641,27 +682,34 @@ function buildCandidateBridges(
   retrievalLinks: RetrievalLink[],
 ): DagCandidateBridgeInput[] {
   const byId = new Map(concepts.map((c) => [c.id, c]));
+  const ordered = [...retrievalLinks].sort(
+    (a, b) =>
+      Number(b.kind === "shared_mechanism") - Number(a.kind === "shared_mechanism") || b.weight - a.weight,
+  );
   const out: DagCandidateBridgeInput[] = [];
-  for (const l of retrievalLinks) {
+  for (const l of ordered) {
     const s = byId.get(l.source_concept_id);
     const t = byId.get(l.target_concept_id);
     if (!s || !t) continue;
-    const sHole = s.inquiry_evidence[0]?.hole_id ?? "";
-    const tHole = t.inquiry_evidence[0]?.hole_id ?? "";
-    const isCrossHole = sHole !== tHole;
+    const sHoles = new Set(s.inquiry_evidence.map((e) => e.hole_id));
+    const tHoles = new Set(t.inquiry_evidence.map((e) => e.hole_id));
+    const isCrossHole = [...sHoles].some((h) => !tHoles.has(h)) || [...tHoles].some((h) => !sHoles.has(h));
     if (!isCrossHole && l.kind === "same_thread") continue;
+    const sMechKeys = new Set(s.mechanisms.map((m) => normalizeConceptKey(m)));
+    const sharedMechanisms = t.mechanisms.filter((m) => sMechKeys.has(normalizeConceptKey(m)));
     out.push({
       candidate_id: l.id,
       source_concept_id: s.id,
       source_canonical: s.canonical,
       source_hole: s.inquiry_evidence[0]?.hole_title ?? "",
       source_question: s.inquiry_evidence[0]?.resolved_question ?? "",
-      source_mechanisms: s.mechanisms.slice(0, 2).map((m) => m.label),
+      source_mechanisms: s.mechanisms.slice(0, 3),
       target_concept_id: t.id,
       target_canonical: t.canonical,
       target_hole: t.inquiry_evidence[0]?.hole_title ?? "",
       target_question: t.inquiry_evidence[0]?.resolved_question ?? "",
-      target_mechanisms: t.mechanisms.slice(0, 2).map((m) => m.label),
+      target_mechanisms: t.mechanisms.slice(0, 3),
+      shared_mechanisms: sharedMechanisms.slice(0, 3),
       is_cross_hole: isCrossHole,
     });
     if (out.length >= 40) break;
@@ -882,9 +930,25 @@ export function applyDagPass2Synthesis(
   }
 
   // Re-attach preserved pinned user Global Ask Continents cleanly onto current DAG
+  // (re-matching via stable source_node_refs so --force recompiles keep pinned continents linked!)
   for (const pinned of preservedPinnedContinents) {
-    const validModules = pinned.module_ids.filter((mid) => moduleById.has(mid));
-    const validConcepts = pinned.concept_ids.filter((cid) => conceptById.has(cid));
+    const refKeys = new Set(pinned.source_node_refs.map((r) => `${r.hole_id}::${r.node_id}`));
+    const matchedConceptIds = new Set(pinned.concept_ids.filter((cid) => conceptById.has(cid)));
+    if (refKeys.size > 0) {
+      for (const c of conceptById.values()) {
+        if (c.inquiry_evidence.some((e) => refKeys.has(`${e.hole_id}::${e.node_id}`))) {
+          matchedConceptIds.add(c.id);
+        }
+      }
+    }
+    const matchedModuleIds = new Set(pinned.module_ids.filter((mid) => moduleById.has(mid)));
+    for (const m of moduleById.values()) {
+      if (m.concept_ids.some((cid) => matchedConceptIds.has(cid))) {
+        matchedModuleIds.add(m.id);
+      }
+    }
+    const validModules = [...matchedModuleIds];
+    const validConcepts = [...matchedConceptIds];
     for (const mid of validModules) {
       const m = moduleById.get(mid);
       if (m && !m.continent_ids.includes(pinned.id)) m.continent_ids.push(pinned.id);
@@ -926,7 +990,7 @@ export function applyDagPass2Synthesis(
               hole_title: s.inquiry_evidence[0].hole_title,
               node_id: s.inquiry_evidence[0].node_id,
               resolved_question: s.inquiry_evidence[0].resolved_question,
-              quote: s.mechanisms[0]?.evidence_quote ?? s.inquiry_evidence[0].selected_text ?? "",
+              quote: s.inquiry_evidence[0].selected_text || s.inquiry_evidence[0].resolved_question,
             },
           }
         : {}),
@@ -937,7 +1001,7 @@ export function applyDagPass2Synthesis(
               hole_title: t.inquiry_evidence[0].hole_title,
               node_id: t.inquiry_evidence[0].node_id,
               resolved_question: t.inquiry_evidence[0].resolved_question,
-              quote: t.mechanisms[0]?.evidence_quote ?? t.inquiry_evidence[0].selected_text ?? "",
+              quote: t.inquiry_evidence[0].selected_text || t.inquiry_evidence[0].resolved_question,
             },
           }
         : {}),
@@ -1028,7 +1092,7 @@ export function buildModuleSpineInputs(
         .map((c) => ({
           id: c.id,
           canonical: c.canonical,
-          mechanisms: c.mechanisms.slice(0, 2).map((mc) => mc.label),
+          mechanisms: c.mechanisms.slice(0, 3),
           sample_question: c.inquiry_evidence[0]?.resolved_question ?? "",
         })),
     }));
@@ -1164,7 +1228,7 @@ export function applyFrontierBriefings(
       module_ids: [...modSet],
       ...(cur
         ? {
-            label: cur.refined_label && f.kind === "unexplored_mention" ? cur.refined_label : f.label,
+            label: cur.refined_label || f.label,
             context_overview: cur.context_overview,
             why_frontier: cur.why_frontier,
             suggested_questions: cur.suggested_questions,

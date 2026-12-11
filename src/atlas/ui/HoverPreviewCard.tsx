@@ -73,12 +73,12 @@ export function HoverPreviewCard({
       const firstEv = c.inquiry_evidence[0];
       const base = rabbitholeUrl.replace(/\/+$/, "");
       return {
-        badge: c.convergence_count >= 2 ? `跨界桥梁概念 · ${c.convergence_count} 大陆` : "共享概念",
+        badge: c.continent_ids.length >= 2 ? `共享概念 · ${c.continent_ids.length} 大陆` : "概念",
         icon: <Sparkles className="h-3.5 w-3.5 text-accent" />,
         title: c.canonical,
         continents: c.continent_ids.map((id) => contTitleMap.get(id) ?? id).slice(0, 3),
-        summary: c.mechanisms[0]?.summary ?? firstEv?.resolved_question ?? "",
-        mechanismLabel: c.mechanisms[0]?.label,
+        summary: "",
+        mechanismLabel: undefined,
         sourceUrl: firstEv
           ? `${base}/${encodeURIComponent(firstEv.hole_id)}#node=${encodeURIComponent(firstEv.node_id)}`
           : null,
@@ -94,7 +94,7 @@ export function HoverPreviewCard({
         title: m.name,
         continents: m.continent_ids.map((id) => contTitleMap.get(id) ?? id).slice(0, 3),
         summary: m.one_liner,
-        mechanismLabel: m.causal_spine[0]?.role_label,
+        mechanismLabel: undefined,
         sourceUrl: null,
         sourceTitle: null,
       };

@@ -10,13 +10,15 @@ import {
   Pin,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { motion } from "motion/react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { AtlasIndex, AtlasManifest, AtlasRules } from "../core/schema.js";
+import type { AtlasIndex, AtlasManifest, AtlasModelConfig, AtlasRules } from "../core/schema.js";
 import { ContinentReader } from "./ContinentReader.js";
+import { ModelConfigDialog } from "./components/ModelConfigDialog.js";
 import type { ContinentFilterMode } from "./graph/types.js";
 import { InspectorDrawer } from "./InspectorDrawer.js";
 import { type SelectedEntity, SemanticMap } from "./SemanticMap.js";
@@ -26,6 +28,7 @@ interface AtlasApiState {
   index: AtlasIndex | null;
   manifest: AtlasManifest | null;
   rules: AtlasRules | null;
+  modelConfig: AtlasModelConfig | null;
   rabbitholeUrl: string;
   compileState: {
     running: boolean;
@@ -56,6 +59,7 @@ export function App() {
   const [steerInput, setSteerInput] = useState("");
   const [steering, setSteering] = useState(false);
   const [evolving, setEvolving] = useState(false);
+  const [modelDialogOpen, setModelDialogOpen] = useState(false);
 
   const [leftCollapsed, setLeftCollapsed] = useState<boolean>(readInitialLeftCollapsed);
   const [rightOpen, setRightOpen] = useState<boolean>(false);
@@ -286,6 +290,20 @@ export function App() {
 
             <button
               type="button"
+              onClick={() => setModelDialogOpen(true)}
+              title={
+                data?.modelConfig
+                  ? `模型配置 · Strong: ${data.modelConfig.strong.model ?? "auto"} | Fast: ${data.modelConfig.fast.model ?? "auto"}`
+                  : "配置 Atlas 分层模型"
+              }
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink transition-colors hover:border-line-focus hover:text-ink-bold"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5 text-accent" />
+              <span className="hidden lg:inline">模型配置</span>
+            </button>
+
+            <button
+              type="button"
               disabled={data?.compileState.running}
               onClick={handleRefresh}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-xs font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-60"
@@ -438,7 +456,7 @@ export function App() {
                 <div className="flex flex-col gap-2">
                   <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
                     <Sparkles className="h-3 w-3 text-accent" />
-                    高收敛桥梁概念
+                    多大陆共享概念
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {bridgeHubs.map((c) => (
@@ -510,11 +528,8 @@ export function App() {
                 onSelect={handleJumpToEntity}
                 onSelectContinent={(cid) => {
                   setActiveContinentId(cid);
-                  if (viewMode === "map") {
-                    setContinentFilterId(cid);
-                  } else {
-                    setSelected({ kind: "continent", id: cid });
-                  }
+                  setViewMode("reader");
+                  setSelected({ kind: "continent", id: cid });
                 }}
                 onClose={() => setRightOpen(false)}
                 onFeedbackSubmitted={() => void loadData()}
@@ -522,6 +537,13 @@ export function App() {
             </motion.aside>
           )}
         </div>
+
+        <ModelConfigDialog
+          open={modelDialogOpen}
+          initialConfig={data?.modelConfig ?? null}
+          onClose={() => setModelDialogOpen(false)}
+          onSaved={(config) => setData((prev) => (prev ? { ...prev, modelConfig: config } : prev))}
+        />
       </div>
     </Tooltip.Provider>
   );

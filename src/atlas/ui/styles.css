@@ -104,17 +104,32 @@
   margin: 1.3em 0 0.4em;
 }
 
+.atlas-prose h4 {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: var(--weight-semibold);
+  color: var(--fg-bold);
+  margin: 1.1em 0 0.35em;
+}
+
 .atlas-prose p {
   margin: 0.7em 0;
 }
 
-.atlas-prose ul {
+.atlas-prose ul,
+.atlas-prose ol {
   margin: 0.6em 0;
   padding-left: 20px;
 }
 
 .atlas-prose li {
   margin: 0.35em 0;
+}
+
+.atlas-prose hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 1.5em 0;
 }
 
 .atlas-prose code {
@@ -130,8 +145,93 @@
 .atlas-prose blockquote {
   margin: 12px 0;
   padding: 8px 14px;
-  border-left: 3px solid var(--success);
-  background: color-mix(in srgb, var(--success) 8%, transparent);
+  border-left: 3px solid var(--accent);
+  background: var(--hl);
   border-radius: 0 var(--radius-control-lg) var(--radius-control-lg) 0;
   font-size: 13.5px;
+}
+
+.atlas-prose blockquote p {
+  margin: 0.25em 0;
+}
+
+.atlas-prose .atlas-code-block {
+  margin: 14px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-lg);
+  background: var(--code-bg);
+  overflow: hidden;
+}
+
+.atlas-prose .atlas-code-lang {
+  padding: 4px 12px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg-dim);
+  background: var(--card-head);
+  border-bottom: 1px solid var(--border);
+  text-transform: lowercase;
+}
+
+.atlas-prose pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--fg-bold);
+}
+
+.atlas-prose pre code {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+.atlas-prose .atlas-table-wrap {
+  margin: 14px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control-lg);
+}
+
+.atlas-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+}
+
+.atlas-prose th,
+.atlas-prose td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+.atlas-prose th {
+  background: var(--card-head);
+  color: var(--fg-bold);
+  font-weight: var(--weight-semibold);
+}
+
+.atlas-prose tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.atlas-mermaid-svg svg {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin: 0 auto;
+}
+
+.atlas-mermaid-svg-expanded svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
 }

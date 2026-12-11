@@ -2,16 +2,103 @@ import { escapeHtml } from "../../core/utils.js";
 import { iconSvg } from "../../core/html/icons.js";
 import { BUTTON_TAG, buttonMarkup, iconButtonMarkup } from "../../core/html/markup.js";
 
+const FRONTIER_BQ_PATTERNS = [
+  /(?:^|\n)\s*新边界\s*[·•:\-：]/,
+  /尚无个人探索记录/,
+  /(?:^|\n)\s*建议切入问题\s*[：:]/,
+  /(?:^|\n)\s*(?:潜在|待展开的?)?探索边界(?:\s*[（(]?\s*Frontier\s*[）)]?)?\s*[：:·]/i,
+];
+const STANDALONE_FRONTIER_HEADING_RE =
+  /^(?:待展开的?探索边界|未探索的新边界|潜在探索边界|相关\s*Frontier|探索边界)(?:\s*[（(][^）)]*[）)])?$/i;
+const HEADING_FRONTIER_TAG_RE = /\s*[（(]\s*(?:含\s*)?Frontier\s*[）)]\s*$/i;
+const PLAIN_FRONTIER_LINE_PATTERNS = [
+  /^\s*新边界\s*[·•:\-：]/,
+  /^\s*建议切入问题\s*[：:]/,
+  /尚无个人探索记录/,
+];
+
+/** @param {string} markdown */
+function sanitizeOverviewMarkdown(markdown) {
+  const normalized = String(markdown || "").replace(/\r\n/g, "\n");
+  const lines = normalized.split("\n");
+  /** @type {string[]} */
+  const out = [];
+  let i = 0;
+  /** @type {number | null} */
+  let skippingLevel = null;
+
+  while (i < lines.length) {
+    const line = lines[i] || "";
+    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
+    if (skippingLevel !== null) {
+      if (heading && heading[1].length <= skippingLevel) {
+        skippingLevel = null;
+      } else {
+        i += 1;
+        continue;
+      }
+    }
+    if (heading) {
+      const hashes = heading[1];
+      const title = heading[2];
+      const plainTitle = title
+        .replace(/[*_~`]/g, "")
+        .trim()
+        .replace(/^(?:\d+[.、)\]]|[一二三四五六七八九十]+[、.．])\s*/, "")
+        .trim();
+      if (hashes.length >= 2 && hashes.length <= 4 && STANDALONE_FRONTIER_HEADING_RE.test(plainTitle)) {
+        skippingLevel = hashes.length;
+        i += 1;
+        continue;
+      }
+      out.push(`${hashes} ${title.replace(HEADING_FRONTIER_TAG_RE, "").trimEnd()}`);
+      i += 1;
+      continue;
+    }
+    if (/^\s*>/.test(line)) {
+      /** @type {string[]} */
+      const bq = [];
+      while (i < lines.length && /^\s*>/.test(lines[i] || "")) {
+        bq.push(lines[i] || "");
+        i += 1;
+      }
+      const plainBq = bq
+        .map((l) => l.replace(/^\s*>\s?/, ""))
+        .join("\n")
+        .replace(/[*_~`]/g, "");
+      if (!FRONTIER_BQ_PATTERNS.some((re) => re.test(plainBq))) {
+        out.push(...bq);
+      }
+      continue;
+    }
+    const plainLine = line.replace(/[*_~`]/g, "");
+    if (PLAIN_FRONTIER_LINE_PATTERNS.some((re) => re.test(plainLine))) {
+      i += 1;
+      continue;
+    }
+    out.push(line);
+    i += 1;
+  }
+
+  return out
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 /**
  * Lightweight, DOM-safe Markdown renderer for Continent overviews inside the canvas drawer.
  * Preserves `[↗ label](atlas-node://<hole_id>/<node_id>)` links as clickable source-jump anchors.
  * @param {string} markdown
  */
 function renderOverviewHtml(markdown) {
-  const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
+  const lines = sanitizeOverviewMarkdown(markdown).split("\n");
   /** @type {string[]} */
   const out = [];
-  let inList = false;
+  let inUl = false;
+  let inOl = false;
+  /** @type {string[]} */
+  let bqLines = [];
 
   /** @param {string} text */
   const inlineHtml = (text) => {
@@ -32,33 +119,61 @@ function renderOverviewHtml(markdown) {
     return html;
   };
 
+  const closeUl = () => { if (inUl) { out.push("</ul>"); inUl = false; } };
+  const closeOl = () => { if (inOl) { out.push("</ol>"); inOl = false; } };
+  const closeBq = () => {
+    if (bqLines.length > 0) {
+      const inner = bqLines
+        .filter((l) => l.trim().length > 0)
+        .map((l) => `<p>${inlineHtml(l)}</p>`)
+        .join("");
+      if (inner) out.push(`<blockquote class="atlas-callout">${inner}</blockquote>`);
+      bqLines = [];
+    }
+  };
+  const closeAll = () => { closeUl(); closeOl(); closeBq(); };
+
   for (const rawLine of lines) {
     const line = rawLine.trimEnd();
     if (!line.trim()) {
-      if (inList) { out.push("</ul>"); inList = false; }
+      closeAll();
       continue;
     }
-    if (line.startsWith("### ")) {
-      if (inList) { out.push("</ul>"); inList = false; }
+    if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
+      closeAll();
+      out.push("<hr>");
+    } else if (line.startsWith("#### ")) {
+      closeAll();
+      out.push(`<h4>${inlineHtml(line.slice(5))}</h4>`);
+    } else if (line.startsWith("### ")) {
+      closeAll();
       out.push(`<h3>${inlineHtml(line.slice(4))}</h3>`);
     } else if (line.startsWith("## ")) {
-      if (inList) { out.push("</ul>"); inList = false; }
+      closeAll();
       out.push(`<h2>${inlineHtml(line.slice(3))}</h2>`);
     } else if (line.startsWith("# ")) {
-      if (inList) { out.push("</ul>"); inList = false; }
+      closeAll();
       out.push(`<h1>${inlineHtml(line.slice(2))}</h1>`);
-    } else if (line.startsWith("> ")) {
-      if (inList) { out.push("</ul>"); inList = false; }
-      out.push(`<blockquote class="atlas-frontier-callout">${inlineHtml(line.slice(2))}</blockquote>`);
+    } else if (/^\s*>/.test(line)) {
+      closeUl();
+      closeOl();
+      bqLines.push(line.replace(/^\s*>\s?/, ""));
     } else if (/^\s*[-*]\s+/.test(line)) {
-      if (!inList) { out.push("<ul>"); inList = true; }
+      closeOl();
+      closeBq();
+      if (!inUl) { out.push("<ul>"); inUl = true; }
       out.push(`<li>${inlineHtml(line.replace(/^\s*[-*]\s+/, ""))}</li>`);
+    } else if (/^\s*\d+\.\s+/.test(line)) {
+      closeUl();
+      closeBq();
+      if (!inOl) { out.push("<ol>"); inOl = true; }
+      out.push(`<li>${inlineHtml(line.replace(/^\s*\d+\.\s+/, ""))}</li>`);
     } else {
-      if (inList) { out.push("</ul>"); inList = false; }
+      closeAll();
       out.push(`<p>${inlineHtml(line)}</p>`);
     }
   }
-  if (inList) out.push("</ul>");
+  closeAll();
   return out.join("\n");
 }
 
@@ -85,7 +200,7 @@ export function initAtlasPanel(deps) {
     <header class="atlas-drawer-head">
       <div class="atlas-drawer-title">
         <strong>Learning Atlas · 全局综合</strong>
-        <a class="atlas-open-standalone" href="http://127.0.0.1:41420" target="_blank" rel="noopener noreferrer">打开独立 Atlas ↗</a>
+        <a class="atlas-open-standalone" href="/atlas/" target="_blank" rel="noopener noreferrer">打开独立 Atlas ↗</a>
       </div>
       ${iconButtonMarkup({ id: "atlas-drawer-close", className: "atlas-close-btn", ariaLabel: "关闭", svgIconHtml: iconSvg("close") })}
     </header>
@@ -118,7 +233,7 @@ export function initAtlasPanel(deps) {
   openStandaloneLink?.addEventListener("click", () => {
     const theme = document.documentElement.dataset.theme;
     if (theme === "light" || theme === "dark") {
-      openStandaloneLink.href = `http://127.0.0.1:41420?theme=${encodeURIComponent(theme)}`;
+      openStandaloneLink.href = `/atlas/?theme=${encodeURIComponent(theme)}`;
     }
   });
   const closeBtn = /** @type {HTMLButtonElement} */ (drawer.querySelector("#atlas-drawer-close"));

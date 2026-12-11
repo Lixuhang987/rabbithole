@@ -134,8 +134,7 @@ export function queryAtlas(
       c.canonical,
       c.canonical,
       ...c.aliases,
-      ...c.abstract_tags,
-      ...c.mechanisms.map((m) => `${m.label} ${m.summary}`),
+      ...c.mechanisms,
       ...c.inquiry_evidence.map((e) => `${e.resolved_question} ${e.raw_question} ${e.thinking_step}`),
     ].join(" ");
     return { concept: c, tokens: tokenizeBilingual(text) };

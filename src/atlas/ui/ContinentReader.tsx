@@ -2,7 +2,9 @@ import { ArrowUpRight, Pin, RefreshCw, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type React from "react";
 import { useState } from "react";
+import { parseOverviewMarkdownBlocks } from "../core/overview-markdown.js";
 import type { Continent, SharedConcept } from "../core/schema.js";
+import { MermaidDiagram } from "./components/MermaidDiagram.js";
 
 interface ContinentReaderProps {
   continent: Continent | null;
@@ -104,52 +106,97 @@ export function ContinentReader({
     );
   }
 
-  const lines = (continent.document_markdown || "").replace(/\r\n/g, "\n").split("\n");
+  const parsedBlocks = parseOverviewMarkdownBlocks(continent.document_markdown || "");
   const blocks: React.ReactNode[] = [];
-  let listItems: React.ReactNode[] = [];
   let blockKey = 0;
 
-  const flushList = () => {
-    if (listItems.length > 0) {
-      blocks.push(<ul key={`ul-${blockKey++}`}>{listItems}</ul>);
-      listItems = [];
-    }
-  };
-
-  for (const rawLine of lines) {
-    const line = rawLine.trimEnd();
-    if (!line.trim()) {
-      flushList();
-      continue;
-    }
-    if (line.startsWith("### ")) {
-      flushList();
-      blocks.push(<h3 key={`h3-${blockKey++}`}>{renderInlineMarkdown(line.slice(4), rabbitholeUrl)}</h3>);
-    } else if (line.startsWith("## ")) {
-      flushList();
-      blocks.push(<h2 key={`h2-${blockKey++}`}>{renderInlineMarkdown(line.slice(3), rabbitholeUrl)}</h2>);
-    } else if (line.startsWith("# ")) {
-      flushList();
-      blocks.push(<h1 key={`h1-${blockKey++}`}>{renderInlineMarkdown(line.slice(2), rabbitholeUrl)}</h1>);
-    } else if (line.startsWith("> ")) {
-      flushList();
-      blocks.push(
-        <blockquote key={`bq-${blockKey++}`}>
-          {renderInlineMarkdown(line.slice(2), rabbitholeUrl)}
-        </blockquote>,
-      );
-    } else if (/^\s*[-*]\s+/.test(line)) {
-      listItems.push(
-        <li key={`li-${blockKey++}`}>
-          {renderInlineMarkdown(line.replace(/^\s*[-*]\s+/, ""), rabbitholeUrl)}
-        </li>,
-      );
-    } else {
-      flushList();
-      blocks.push(<p key={`p-${blockKey++}`}>{renderInlineMarkdown(line, rabbitholeUrl)}</p>);
+  for (const block of parsedBlocks) {
+    switch (block.type) {
+      case "hr":
+        blocks.push(<hr key={`hr-${blockKey++}`} />);
+        break;
+      case "heading":
+        if (block.level === 1) {
+          blocks.push(<h1 key={`h1-${blockKey++}`}>{renderInlineMarkdown(block.text, rabbitholeUrl)}</h1>);
+        } else if (block.level === 2) {
+          blocks.push(<h2 key={`h2-${blockKey++}`}>{renderInlineMarkdown(block.text, rabbitholeUrl)}</h2>);
+        } else if (block.level === 3) {
+          blocks.push(<h3 key={`h3-${blockKey++}`}>{renderInlineMarkdown(block.text, rabbitholeUrl)}</h3>);
+        } else {
+          blocks.push(<h4 key={`h4-${blockKey++}`}>{renderInlineMarkdown(block.text, rabbitholeUrl)}</h4>);
+        }
+        break;
+      case "paragraph":
+        blocks.push(<p key={`p-${blockKey++}`}>{renderInlineMarkdown(block.text, rabbitholeUrl)}</p>);
+        break;
+      case "ul":
+        blocks.push(
+          <ul key={`ul-${blockKey++}`}>
+            {block.items.map((item) => (
+              <li key={`li-${blockKey++}`}>{renderInlineMarkdown(item, rabbitholeUrl)}</li>
+            ))}
+          </ul>,
+        );
+        break;
+      case "ol":
+        blocks.push(
+          <ol key={`ol-${blockKey++}`}>
+            {block.items.map((item) => (
+              <li key={`oli-${blockKey++}`}>{renderInlineMarkdown(item, rabbitholeUrl)}</li>
+            ))}
+          </ol>,
+        );
+        break;
+      case "blockquote":
+        blocks.push(
+          <blockquote key={`bq-${blockKey++}`}>
+            {block.lines.map((bqLine) => (
+              <p key={`bqp-${blockKey++}`}>{renderInlineMarkdown(bqLine, rabbitholeUrl)}</p>
+            ))}
+          </blockquote>,
+        );
+        break;
+      case "mermaid":
+        blocks.push(<MermaidDiagram key={`mermaid-${blockKey++}`} source={block.code} />);
+        break;
+      case "code":
+        blocks.push(
+          <div key={`code-${blockKey++}`} className="atlas-code-block">
+            {block.lang && <div className="atlas-code-lang">{block.lang}</div>}
+            <pre>
+              <code>{block.code}</code>
+            </pre>
+          </div>,
+        );
+        break;
+      case "table":
+        blocks.push(
+          <div key={`table-${blockKey++}`} className="atlas-table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  {block.headers.map((header) => (
+                    <th key={`th-${blockKey++}`}>{renderInlineMarkdown(header, rabbitholeUrl)}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {block.rows.map((row) => (
+                  <tr key={`tr-${blockKey++}`}>
+                    {block.headers.map((_, cellIdx) => (
+                      <td key={`td-${blockKey++}`}>
+                        {renderInlineMarkdown(row[cellIdx] ?? "", rabbitholeUrl)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        );
+        break;
     }
   }
-  flushList();
 
   const handleMouseUp = () => {
     const sel = window.getSelection()?.toString().trim() ?? "";
@@ -207,7 +254,7 @@ export function ContinentReader({
 
       {bridgeConcepts.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 border-b border-line bg-surface-head/50 px-6 py-2">
-          <span className="text-[11.5px] text-ink-dim">跨大陆桥梁概念：</span>
+          <span className="text-[11.5px] text-ink-dim">多大陆共享概念：</span>
           {bridgeConcepts.slice(0, 12).map((c) => (
             <button
               key={c.id}

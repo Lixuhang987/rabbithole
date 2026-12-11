@@ -126,7 +126,7 @@ export class AtlasGraphEngine {
     this.zoomBehavior = zoom<HTMLCanvasElement, unknown>()
       .scaleExtent([0.16, 4.5])
       .filter((event) => {
-        if (event.type === "wheel") return true;
+        if (event.type === "wheel") return false;
         if (event.type === "mousedown" || event.type === "pointerdown") {
           const hit = this.pickNodeAtEvent(event as MouseEvent);
           return !hit;
@@ -440,12 +440,43 @@ export class AtlasGraphEngine {
     }
   };
 
+  private readonly onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    const scale = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 100 : 1;
+    const dx = e.deltaX * scale;
+    const dy = e.deltaY * scale;
+    this.cameraAnim = null;
+
+    if (e.ctrlKey || e.metaKey) {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const nextK = clamp(this.viewport.k * Math.exp(-dy * 0.01), 0.16, 4.5);
+      const ratio = nextK / this.viewport.k;
+      const nextX = sx - (sx - this.viewport.x) * ratio;
+      const nextY = sy - (sy - this.viewport.y) * ratio;
+      select(this.canvas).call(
+        this.zoomBehavior.transform,
+        zoomIdentity.translate(nextX, nextY).scale(nextK),
+      );
+      return;
+    }
+
+    const nextX = this.viewport.x - dx;
+    const nextY = this.viewport.y - dy;
+    select(this.canvas).call(
+      this.zoomBehavior.transform,
+      zoomIdentity.translate(nextX, nextY).scale(this.viewport.k),
+    );
+  };
+
   private bindPointerEvents(): void {
     this.canvas.addEventListener("pointermove", this.onPointerMove);
     this.canvas.addEventListener("pointerdown", this.onPointerDown);
     this.canvas.addEventListener("pointerup", this.onPointerUp);
     this.canvas.addEventListener("pointerleave", this.onPointerLeave);
     this.canvas.addEventListener("dblclick", this.onDoubleClick);
+    this.canvas.addEventListener("wheel", this.onWheel, { passive: false });
   }
 
   public updateModel(nextModel: AtlasGraphModel, options?: { fitAfter?: boolean }): void {
@@ -763,6 +794,7 @@ export class AtlasGraphEngine {
     this.canvas.removeEventListener("pointerup", this.onPointerUp);
     this.canvas.removeEventListener("pointerleave", this.onPointerLeave);
     this.canvas.removeEventListener("dblclick", this.onDoubleClick);
+    this.canvas.removeEventListener("wheel", this.onWheel);
     select(this.canvas).on(".zoom", null);
     this.renderer.destroy();
   }

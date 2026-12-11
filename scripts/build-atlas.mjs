@@ -5,7 +5,8 @@ import * as esbuild from "esbuild";
 import { build as viteBuild } from "vite";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(rootDir, ".atlas-dist");
+const outDirArg = process.argv.find((arg) => arg.startsWith("--out-dir="));
+const outDir = outDirArg ? path.resolve(outDirArg.slice("--out-dir=".length)) : path.join(rootDir, ".atlas-dist");
 const isDev = process.argv.includes("--dev");
 
 await fs.rm(outDir, { recursive: true, force: true });

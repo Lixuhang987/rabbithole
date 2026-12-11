@@ -92,14 +92,27 @@ export function createAtlasBridgeHandler({
   sendJson,
   loadRuntime = defaultLoadRuntime,
 }) {
-  /** @param {string | undefined} backendName @param {string | undefined} modelName */
-  async function openChannelAPort(runtime, backendName, modelName) {
+  /** @param {any} runtime @param {any} atlasStore @param {{ backend?: string, model?: string }} [overrides] */
+  async function openRolePorts(runtime, atlasStore, overrides = {}) {
     try {
-      return await runtime.createChannelABridgeModelPort({
-        ...(backendName ? { backend: backendName } : {}),
-        ...(modelName ? { model: modelName } : {}),
+      const config = await atlasStore.loadModelConfig();
+      const overrideRole = {
+        ...(overrides.backend ? { backend: overrides.backend } : {}),
+        ...(overrides.model ? { model: overrides.model } : {}),
+      };
+      if (typeof runtime.createAtlasModelPorts === "function") {
+        return await runtime.createAtlasModelPorts({
+          config,
+          ...(Object.keys(overrideRole).length > 0 ? { fastOverride: overrideRole, strongOverride: overrideRole } : {}),
+          env,
+        });
+      }
+      const single = await runtime.createChannelABridgeModelPort({
+        ...(overrides.backend ? { backend: overrides.backend } : {}),
+        ...(overrides.model ? { model: overrides.model } : {}),
         env,
       });
+      return { fast: single, strong: single, close: () => single.close() };
     } catch {
       return null;
     }
@@ -128,6 +141,12 @@ export function createAtlasBridgeHandler({
       return;
     }
 
+    if (req.method === "GET" && url.pathname === "/bridge/atlas/config") {
+      const config = await atlasStore.loadModelConfig();
+      sendJson(res, 200, { config });
+      return;
+    }
+
     if (req.method !== "POST") {
       throw new BridgeError("Atlas route not found.", "turn_failed", 404);
     }
@@ -147,19 +166,30 @@ export function createAtlasBridgeHandler({
       return;
     }
 
+    if (url.pathname === "/bridge/atlas/config") {
+      const validated = runtime.AtlasModelConfigSchema.parse(body);
+      await atlasStore.saveModelConfig(validated);
+      const saved = await atlasStore.loadModelConfig();
+      sendJson(res, 200, { config: saved });
+      return;
+    }
+
     if (url.pathname === "/bridge/atlas/steer") {
       const instruction = String(body?.instruction ?? "").trim();
       if (!instruction) throw new BridgeError("instruction is required.", "input_invalid", 400);
-      const port = await openChannelAPort(runtime, body?.backend, body?.model);
+      const ports = await openRolePorts(runtime, atlasStore, {
+        ...(body?.backend ? { backend: body.backend } : {}),
+        ...(body?.model ? { model: body.model } : {}),
+      });
       try {
         const result = await runtime.steerContinents({
           store: atlasStore,
-          modelPort: port,
+          modelPort: ports?.strong ?? null,
           instruction,
         });
         sendJson(res, 200, result);
       } finally {
-        await port?.close();
+        await ports?.close();
       }
       return;
     }
@@ -167,23 +197,24 @@ export function createAtlasBridgeHandler({
     const evolveMatch = /^\/bridge\/atlas\/continents\/([^/]+)\/evolve$/.exec(url.pathname);
     if (evolveMatch?.[1]) {
       const continentId = decodeURIComponent(evolveMatch[1]);
-      const syncPort = await openChannelAPort(runtime, body?.backend, body?.model);
+      const ports = await openRolePorts(runtime, atlasStore);
       const backend = body?.backend ? backends[body.backend] : null;
       const cwd = body?.holeId ? await store.workspaceForHole(String(body.holeId)) : undefined;
       const overviewPort =
         backend && body?.model
           ? wrapLiveBackendPort(backend, { model: String(body.model), reasoning: body?.reasoning, cwd })
-          : syncPort;
+          : (ports?.strong ?? null);
       try {
         const result = await runtime.evolveContinent({
           store: atlasStore,
-          syncPort,
+          syncPort: ports?.fast ?? null,
+          strongSyncPort: ports?.strong ?? null,
           overviewPort,
           continentId,
         });
         sendJson(res, 200, result);
       } finally {
-        await syncPort?.close();
+        await ports?.close();
       }
       return;
     }
@@ -203,18 +234,19 @@ export function createAtlasBridgeHandler({
         if (!res.writableEnded) ac.abort();
       });
 
-      const syncPort = await openChannelAPort(runtime, body?.backend, body?.model);
+      const ports = await openRolePorts(runtime, atlasStore);
       const backend = body?.backend ? backends[body.backend] : null;
       const cwd = body?.holeId ? await store.workspaceForHole(String(body.holeId)) : undefined;
       const overviewPort =
         backend && body?.model
           ? wrapLiveBackendPort(backend, { model: String(body.model), reasoning: body?.reasoning, cwd })
-          : syncPort;
+          : (ports?.strong ?? null);
 
       try {
         const result = await runtime.runGlobalAsk({
           store: atlasStore,
-          syncPort,
+          syncPort: ports?.fast ?? null,
+          strongSyncPort: ports?.strong ?? null,
           overviewPort,
           question,
           ...(body?.holeId ? { anchorHoleId: String(body.holeId) } : {}),
@@ -234,7 +266,7 @@ export function createAtlasBridgeHandler({
           writeSse(res, "error", { message: err instanceof Error ? err.message : String(err) });
         }
       } finally {
-        await syncPort?.close();
+        await ports?.close();
         if (!res.writableEnded) res.end();
       }
       return;
@@ -252,11 +284,17 @@ export function createAtlasBridgeHandler({
         if (!res.writableEnded) ac.abort();
       });
 
-      const port = body?.localOnly ? null : await openChannelAPort(runtime, body?.backend, body?.model);
+      const ports = body?.localOnly
+        ? null
+        : await openRolePorts(runtime, atlasStore, {
+            ...(body?.backend ? { backend: body.backend } : {}),
+            ...(body?.model ? { model: body.model } : {}),
+          });
       try {
         const result = await runtime.compileLearningAtlas({
           store: atlasStore,
-          modelPort: port,
+          modelPort: ports?.fast ?? null,
+          strongModelPort: ports?.strong ?? null,
           mode: body?.localOnly ? "local-only" : "incremental",
           force: body?.force === true,
           signal: ac.signal,
@@ -276,7 +314,7 @@ export function createAtlasBridgeHandler({
           writeSse(res, "error", { message: err instanceof Error ? err.message : String(err) });
         }
       } finally {
-        await port?.close();
+        await ports?.close();
         if (!res.writableEnded) res.end();
       }
       return;

@@ -83,13 +83,7 @@ describe("inquiry vs exposure slot separation", () => {
             thinking_step: "追问非线性的必要性",
             inquiry_act: "mechanism_deepdive",
             focus_concepts: [{ canonical: "激活函数", aliases: ["Activation Function"] }],
-            mechanisms: [
-              {
-                label: "非线性防止多层线性坍缩",
-                summary: "打破纯矩阵乘法的线性等价性。",
-                evidence_quote: "多层矩阵乘法会合并成单层线性变换",
-              },
-            ],
+            mechanisms: ["非线性打破线性坍缩"],
             exposure_concepts: [
               { canonical: "激活函数", role: "prerequisite", evidence_quote: "激活函数" },
               { canonical: "LayerNorm", role: "extension", evidence_quote: "LayerNorm 用于稳定训练" },
@@ -126,13 +120,7 @@ describe("3-tier DAG linker, multi-parent reuse, and convergence bridge layout",
               { canonical: "MCU", aliases: [] },
               { canonical: "SRN", aliases: ["Service Request Node"] },
             ],
-            mechanisms: [
-              {
-                label: "外设触发线经 SRN 仲裁后送入 CPU",
-                summary: "每个外设连接中断路由器 SRN。",
-                evidence_quote: "SRN 仲裁",
-              },
-            ],
+            mechanisms: ["硬件仲裁与优先级抢占"],
             inquiry_act: "mechanism_deepdive",
           },
           exposure: {
@@ -163,13 +151,7 @@ describe("3-tier DAG linker, multi-parent reuse, and convergence bridge layout",
               { canonical: "优先级天花板", aliases: ["Priority Ceiling"] },
               { canonical: "优先级继承", aliases: ["Priority Inheritance"] },
             ],
-            mechanisms: [
-              {
-                label: "天花板消除死锁与多次阻塞",
-                summary: "进入临界区直接抬升至最高访问者优先级。",
-                evidence_quote: "优先级天花板",
-              },
-            ],
+            mechanisms: ["有界阻塞与死锁消除"],
             inquiry_act: "mechanism_deepdive",
           },
           exposure: {

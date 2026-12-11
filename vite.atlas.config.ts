@@ -21,7 +21,7 @@ export default defineConfig({
       allow: [path.resolve(rootDir)],
     },
     proxy: {
-      "/api": "http://127.0.0.1:41420",
+      "/api": "http://127.0.0.1:3000",
     },
   },
 });

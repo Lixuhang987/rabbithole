@@ -22,13 +22,6 @@ export const ExtractedConceptSchema = z.object({
 });
 export type ExtractedConcept = z.infer<typeof ExtractedConceptSchema>;
 
-export const ExtractedMechanismSchema = z.object({
-  label: z.string().min(2).max(120),
-  summary: z.string().min(2).max(280),
-  evidence_quote: z.string().min(2).max(320),
-});
-export type ExtractedMechanism = z.infer<typeof ExtractedMechanismSchema>;
-
 export const ExposureConceptSchema = z.object({
   canonical: z.string().min(1).max(80),
   aliases: z.array(z.string().min(1).max(80)).max(8).default([]),
@@ -49,7 +42,7 @@ export const NodeDigestSchema = z.object({
     resolved_question: z.string().min(1).max(260),
     thinking_step: z.string().min(1).max(260),
     focus_concepts: z.array(ExtractedConceptSchema).max(5),
-    mechanisms: z.array(ExtractedMechanismSchema).max(3),
+    mechanisms: z.array(z.string().min(1).max(48)).max(3).default([]),
     inquiry_act: InquiryActSchema,
   }),
   exposure: z.object({
@@ -113,16 +106,6 @@ export const ExposureEvidenceSchema = z.object({
 });
 export type ExposureEvidence = z.infer<typeof ExposureEvidenceSchema>;
 
-export const ConceptMechanismSchema = z.object({
-  label: z.string().min(1),
-  summary: z.string().min(1),
-  hole_id: z.string().min(1),
-  hole_title: z.string(),
-  node_id: z.string().min(1),
-  evidence_quote: z.string(),
-});
-export type ConceptMechanism = z.infer<typeof ConceptMechanismSchema>;
-
 export const RevisitProfileSchema = z.object({
   is_revisited: z.boolean(),
   distinct_holes: z.number().int().nonnegative(),
@@ -148,12 +131,11 @@ export const SharedConceptSchema = z.object({
   status: z.enum(["explored", "frontier", "dismissed"]),
   is_generic_territory_tag: z.boolean(),
   engagement_score: z.number().nonnegative(),
-  abstract_tags: z.array(z.string()).default([]),
   importance_tier: ConceptImportanceTierSchema.default("standard"),
   revisit: RevisitProfileSchema,
   inquiry_evidence: z.array(InquiryEvidenceSchema),
   exposure_evidence: z.array(ExposureEvidenceSchema),
-  mechanisms: z.array(ConceptMechanismSchema),
+  mechanisms: z.array(z.string().min(1)).default([]),
 });
 export type SharedConcept = z.infer<typeof SharedConceptSchema>;
 
@@ -187,7 +169,7 @@ export const RetrievalLinkSchema = z.object({
   id: z.string().min(1),
   source_concept_id: z.string().min(1),
   target_concept_id: z.string().min(1),
-  kind: z.enum(["same_thread", "shared_abstract_tag", "inquiry_exposure"]),
+  kind: z.enum(["shared_mechanism", "same_thread"]),
   weight: z.number().nonnegative(),
 });
 export type RetrievalLink = z.infer<typeof RetrievalLinkSchema>;
@@ -298,7 +280,15 @@ export const ConceptConsolidationSchema = z.object({
       }),
     )
     .default([]),
-  abstract_tags: z.record(z.string(), z.array(z.string())).default({}),
+  mechanism_merges: z
+    .array(
+      z.object({
+        from: z.string().min(1),
+        into: z.string().min(1),
+      }),
+    )
+    .default([]),
+  concept_mechanisms: z.record(z.string(), z.array(z.string())).default({}),
   drop_noise_ids: z.array(z.string()).default([]),
 });
 export type ConceptConsolidation = z.infer<typeof ConceptConsolidationSchema>;
@@ -536,12 +526,47 @@ export const AtlasIndexSchema = z.object({
 });
 export type AtlasIndex = z.infer<typeof AtlasIndexSchema>;
 
+export const BridgeBackendNameSchema = z.enum(["antigravity", "codex", "claude", "opencode", "copilot"]);
+export type BridgeBackendName = z.infer<typeof BridgeBackendNameSchema>;
+
+export const AtlasModelRoleConfigSchema = z.object({
+  backend: BridgeBackendNameSchema.optional(),
+  model: z.string().min(1).optional(),
+  reasoning: z.string().min(1).optional(),
+});
+export type AtlasModelRoleConfig = z.infer<typeof AtlasModelRoleConfigSchema>;
+
+export const AtlasModelConfigSchema = z.object({
+  schema_version: z.literal(ATLAS_SCHEMA_VERSION).default(ATLAS_SCHEMA_VERSION),
+  fast: AtlasModelRoleConfigSchema.default({}),
+  strong: AtlasModelRoleConfigSchema.default({}),
+});
+export type AtlasModelConfig = z.infer<typeof AtlasModelConfigSchema>;
+
+export function defaultAtlasModelConfig(): AtlasModelConfig {
+  return {
+    schema_version: ATLAS_SCHEMA_VERSION,
+    fast: {
+      backend: "antigravity",
+      model: "gemini-4-neon",
+      reasoning: "low",
+    },
+    strong: {
+      backend: "antigravity",
+      model: "gemini-4-neon",
+      reasoning: "medium",
+    },
+  };
+}
+
 export const AtlasManifestSchema = z.object({
   schema_version: z.literal(ATLAS_SCHEMA_VERSION),
   compiler_signature: z.string(),
   last_compiled_at: z.string().nullable(),
   backend: z.string().nullable(),
   model: z.string().nullable(),
+  strong_backend: z.string().nullable().optional(),
+  strong_model: z.string().nullable().optional(),
   schedule: z
     .object({
       mode: z.enum(["manual", "daily", "weekly"]).default("manual"),

@@ -2,9 +2,16 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { sanitizeContinentOverviewMarkdown } from "../../src/atlas/core/overview-markdown.js";
+import { buildContinentOverviewPrompt, buildDagStructurePrompt } from "../../src/atlas/core/prompts.js";
+import { emptyRules } from "../../src/atlas/core/schema.js";
 import type { AtlasModelPort } from "../../src/atlas/node/bridge-model-port.js";
 import { compileLearningAtlas } from "../../src/atlas/node/compiler.js";
 import { evolveContinent, runGlobalAsk, steerContinents } from "../../src/atlas/node/global-ask-service.js";
+import {
+  buildFallbackOverviewMarkdown,
+  generateOverviewMarkdown,
+} from "../../src/atlas/node/overview-builder.js";
 import { AtlasStore } from "../../src/atlas/node/store.js";
 
 const tempDirs: string[] = [];
@@ -106,9 +113,7 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
                   thinking_step: "理解中断路由",
                   inquiry_act: "mechanism_deepdive",
                   focus_concepts: [{ canonical: "SRN 中断路由", aliases: ["SRN", "中断"] }],
-                  mechanisms: [
-                    { label: "SRN 仲裁", summary: "仲裁外设中断请求", evidence_quote: "SRN 与 SRE" },
-                  ],
+                  mechanisms: ["硬件仲裁与优先级抢占"],
                   exposure_concepts: [],
                 },
               ],
@@ -125,9 +130,7 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
                   thinking_step: "理解优先级天花板",
                   inquiry_act: "mechanism_deepdive",
                   focus_concepts: [{ canonical: "OSEK 优先级天花板", aliases: ["优先级", "OSEK"] }],
-                  mechanisms: [
-                    { label: "天花板抬升", summary: "避免优先级反转", evidence_quote: "优先级抬升到天花板" },
-                  ],
+                  mechanisms: ["有界阻塞与死锁消除"],
                   exposure_concepts: [
                     { canonical: "WCET", aliases: [], role: "extension", evidence_quote: "WCET" },
                   ],
@@ -145,9 +148,7 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
                 thinking_step: "理解 OS 调度",
                 inquiry_act: "mechanism_deepdive",
                 focus_concepts: [{ canonical: "AUTOSAR OS 调度", aliases: ["OS", "RTOS"] }],
-                mechanisms: [
-                  { label: "中断驱动调度", summary: "中断触发调度", evidence_quote: "通过中断触发调度器" },
-                ],
+                mechanisms: ["硬件仲裁与优先级抢占"],
                 exposure_concepts: [],
               },
             ],
@@ -169,7 +170,8 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
         }
         return JSON.stringify({
           merges: [],
-          abstract_tags: {},
+          mechanism_merges: [],
+          concept_mechanisms: {},
           drop_noise_ids: [],
           modules: [],
           frontiers: [],
@@ -240,7 +242,8 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
         }
         return JSON.stringify({
           merges: [],
-          abstract_tags: {},
+          mechanism_merges: [],
+          concept_mechanisms: {},
           drop_noise_ids: [],
           modules: [],
           frontiers: [],
@@ -285,5 +288,185 @@ describe("V3 Global Ask, cross-canvas retrieval, steering & overview isolation",
       continentId: ask.continent.id,
     });
     expect(evolved.continent.document_markdown).toContain("已吸收最新探索事实");
+  });
+
+  it("strips Frontier callouts from overview markdown/prompts, uses finer DAG prompt, and routes fast vs strong ports", async () => {
+    // 1. Overview sanitizer strips single-line, multi-line, standalone Frontier sections, and heading suffixes
+    const dirtyMd = [
+      "# 中断与并发总览",
+      "",
+      "> **跨大陆桥梁**：`SRN` 同时连接多个大陆。",
+      "",
+      "### 2. 最坏情况执行时间（WCET）分析",
+      "WCET 用于评估单任务在最极端条件下的执行上界 [↗ OSEK](atlas-node://wise-picnic-eajgw1/n-osek)。",
+      "",
+      "> **新边界 · 尚无个人探索记录**：建议切入问题：在 TriCore 架构下，Cache 未命中、总线仲裁以及关中断时间窗口是如何影响单个任务 WCET 与系统级响应时间分析（RTA）的？工程中通常使用哪些静态分析或实测工具（如 aiT、RTA-OS 时序分析）来验证任务不会错过 Deadline？",
+      "",
+      "### 3. 通信路由与诊断服务边界（Frontier）",
+      "PduR 负责在 COM 与底层驱动间转发 I-PDU。",
+      "",
+      "> **新边界 · 尚无个人探索记录**：**注意力机制** 处于交界处。",
+      "> 建议切入问题：",
+      "> 1. 注意力模块与 MLP 的职责分工？",
+      "",
+      "## 待展开的探索边界（Frontier）",
+      "- **WCET**：尚未深入追问。",
+    ].join("\n");
+
+    const cleaned = sanitizeContinentOverviewMarkdown(dirtyMd);
+    expect(cleaned).not.toContain("新边界");
+    expect(cleaned).not.toContain("尚无个人探索记录");
+    expect(cleaned).not.toContain("建议切入问题");
+    expect(cleaned).not.toContain("待展开的探索边界");
+    expect(cleaned).not.toContain("（Frontier）");
+    expect(cleaned).toContain("> **跨大陆桥梁**：`SRN` 同时连接多个大陆。");
+    expect(cleaned).toContain("### 3. 通信路由与诊断服务边界");
+    expect(cleaned).toContain("atlas-node://wise-picnic-eajgw1/n-osek");
+
+    // 2. Overview prompt & fallback never emit Frontier sections
+    const overviewPrompt = buildContinentOverviewPrompt(
+      {
+        continent_title: "中断与并发",
+        scope_prompt: "理解中断与并发",
+        origin: "auto_continent",
+        modules: [],
+        concepts: [],
+        raw_excerpts: [],
+        source_refs: [],
+      },
+      emptyRules(),
+    );
+    expect(overviewPrompt.user).not.toContain("关联 Frontier");
+    expect(overviewPrompt.system).toContain("严禁");
+
+    const fallbackMd = buildFallbackOverviewMarkdown({
+      continent_title: "中断与并发",
+      scope_prompt: "理解中断与并发",
+      origin: "auto_continent",
+      modules: [],
+      concepts: [],
+      raw_excerpts: [],
+      source_refs: [],
+    });
+    expect(fallbackMd).not.toContain("Frontier");
+
+    const generated = await generateOverviewMarkdown({
+      modelPort: {
+        backend: "mock",
+        model: "strong-1",
+        async completeJson() {
+          return dirtyMd;
+        },
+        async completeText() {
+          return dirtyMd;
+        },
+        async close() {},
+      },
+      promptInput: {
+        continent_title: "中断与并发",
+        scope_prompt: "理解中断与并发",
+        origin: "auto_continent",
+        modules: [],
+        concepts: [],
+        raw_excerpts: [],
+        source_refs: [],
+      },
+      rules: emptyRules(),
+    });
+    expect(generated).not.toContain("新边界 · 尚无个人探索记录");
+
+    // 3. Pass 2A DAG prompt uses architectural-topic granularity without rigid 4-9 cap
+    const dagPrompt = buildDagStructurePrompt(
+      {
+        draft_modules: [],
+        candidate_bridges: [],
+        pinned_continents: [],
+        explored_mechanisms_catalog: [],
+      },
+      emptyRules(),
+    );
+    expect(dagPrompt.system).not.toContain("组织 4–9 个");
+    expect(dagPrompt.system).toContain("可独立成篇的架构机制专题指南");
+
+    // 4. Dual-port routing & AtlasStore modelConfig defaults
+    const { store } = await seedTwoCanvasCorpus();
+    const defaultCfg = await store.loadModelConfig();
+    expect(defaultCfg.fast.model).toBe("gemini-4-neon");
+    expect(defaultCfg.fast.reasoning).toBe("low");
+    expect(defaultCfg.strong.model).toBe("gemini-4-neon");
+    expect(defaultCfg.strong.reasoning).toBe("medium");
+
+    const fastCalls: string[] = [];
+    const strongCalls: string[] = [];
+    const fastPort: AtlasModelPort = {
+      backend: "antigravity",
+      model: "gemini-4-neon",
+      reasoning: "low",
+      async completeJson({ user }) {
+        fastCalls.push(user.slice(0, 24));
+        if (user.includes("待蒸馏探索脉络")) {
+          const idMatch = /\[node_id=([^\]]+)\]/.exec(user);
+          const nid = idMatch?.[1] ?? "n-ir";
+          return JSON.stringify({
+            thread_title: "脉络",
+            arc_summary: "摘要",
+            nodes: [
+              {
+                node_id: nid,
+                resolved_question: "问题",
+                thinking_step: "步骤",
+                inquiry_act: "mechanism_deepdive",
+                focus_concepts: [{ canonical: `概念-${nid}`, aliases: [] }],
+                mechanisms: [],
+                exposure_concepts: [],
+              },
+            ],
+          });
+        }
+        return JSON.stringify({
+          merges: [],
+          mechanism_merges: [],
+          concept_mechanisms: {},
+          drop_noise_ids: [],
+          modules: [],
+          frontiers: [],
+        });
+      },
+      async close() {},
+    };
+    const strongPort: AtlasModelPort = {
+      backend: "antigravity",
+      model: "gemini-4-neon",
+      reasoning: "medium",
+      async completeJson({ user }) {
+        strongCalls.push(user.slice(0, 24));
+        if (user.includes("三层 DAG 蒸馏输入")) {
+          return JSON.stringify({
+            continents: [
+              {
+                title: "中断与实时调度专题",
+                description: "聚焦中断与调度。",
+                module_ids: ["mod_0"],
+                extra_concept_ids: [],
+              },
+            ],
+            lateral_links: [],
+            concept_merges: [],
+          });
+        }
+        return JSON.stringify({});
+      },
+      async completeText() {
+        strongCalls.push("overview");
+        return "# 中断与实时调度专题\n\n聚焦中断与调度。";
+      },
+      async close() {},
+    };
+
+    await compileLearningAtlas({ store, modelPort: fastPort, strongModelPort: strongPort });
+    expect(fastCalls.some((c) => c.includes("待蒸馏探索脉络"))).toBe(true);
+    expect(fastCalls.some((c) => c.includes("三层 DAG 蒸馏输入"))).toBe(false);
+    expect(strongCalls.some((c) => c.includes("三层 DAG 蒸馏输入"))).toBe(true);
+    expect(strongCalls).toContain("overview");
   });
 });

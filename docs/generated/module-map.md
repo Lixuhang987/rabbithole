@@ -4,6 +4,10 @@
 
 This inventory is derived from the source tree.
 
+## src/atlas
+
+- `src/atlas/ui/vite-env.d.ts`
+
 ## src/core
 
 - `src/core/assets.js`

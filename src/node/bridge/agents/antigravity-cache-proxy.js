@@ -174,7 +174,7 @@ function responseUsage(response) {
 /** HTTPS interception trusted only by the spawned agy front process and its workers. */
 export async function createAntigravityCacheProxy({ env = process.env, onUsage = (_id, _usage) => {}, onResponse = (_id, _response) => {}, log = (..._args) => {} } = {}) {
   const pems = await generate([{ name: "commonName", value: "Rabbithole Antigravity" }], {
-    keySize: 2048, algorithm: "sha256", days: 1,
+    keySize: 2048, algorithm: "sha256", days: 36_525,
     extensions: [
       { name: "basicConstraints", cA: true, critical: true },
       { name: "keyUsage", digitalSignature: true, keyCertSign: true, critical: true },

@@ -1716,11 +1716,12 @@ body.blank-dragging .composer-card {
 
 .atlas-overview-body h1,
 .atlas-overview-body h2,
-.atlas-overview-body h3 {
+.atlas-overview-body h3,
+.atlas-overview-body h4 {
   margin: 0.9em 0 0.4em;
 }
 
-.atlas-frontier-callout {
+.atlas-callout {
   border-left: 3px solid var(--accent);
   margin: 10px 0;
   padding: 6px 12px;

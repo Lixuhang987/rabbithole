@@ -53,7 +53,10 @@ export interface CompileProgress {
 
 export interface CompileOptions {
   store: AtlasStore;
+  /** Fast model port for high-volume distillation (Pass 1 / 1.5 / 2B / 2C). */
   modelPort?: AtlasModelPort | null;
+  /** Strong model port for Continent DAG architecture (Pass 2A) and Continent overviews (Stage 5). Falls back to modelPort. */
+  strongModelPort?: AtlasModelPort | null;
   mode?: CompileMode;
   force?: boolean;
   skipPass1?: boolean;
@@ -166,10 +169,11 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   const extractionSig = rulesSignature(rules, ["extraction_rules"]);
   const globalRulesSig = rulesSignature(rules, ["bridge_rules", "territory_rules", "frontier_rules"]);
   const frontierRulesSig = rulesSignature(rules, ["frontier_rules"]);
-  const backendLabel = options.modelPort
-    ? `${options.modelPort.backend}:${options.modelPort.model}`
-    : "local-baseline";
-  const compilerSignature = `atlas-v3|${backendLabel}|ext:${extractionSig}`;
+  const fastPort = options.modelPort ?? null;
+  const strongPort = options.strongModelPort ?? fastPort;
+  const backendLabel = fastPort ? `${fastPort.backend}:${fastPort.model}` : "local-baseline";
+  const strongBackendLabel = strongPort ? `${strongPort.backend}:${strongPort.model}` : "local-baseline";
+  const compilerSignature = `atlas-v3|${backendLabel}|strong:${strongBackendLabel}|ext:${extractionSig}`;
 
   let digests: HoleDigestFile[] = [];
   let compiledThreads = 0;
@@ -224,10 +228,12 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
     );
 
     const vocabularySet = new Set<string>();
+    const mechanismVocabSet = new Set<string>();
     for (const hw of holeWork) {
       if (!hw.cacheCompatible) continue;
       for (const n of hw.cachedNodeById.values()) {
         for (const c of n.inquiry.focus_concepts) vocabularySet.add(c.canonical);
+        for (const m of n.inquiry.mechanisms) mechanismVocabSet.add(m);
       }
     }
 
@@ -306,7 +312,8 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
           distilled = fallbackThreadDistillation(task.thread);
         } else {
           const vocab = [...vocabularySet].slice(0, 60);
-          const prompt = buildThreadDistillationPrompt(task.thread, vocab, rules);
+          const mechVocab = [...mechanismVocabSet].slice(0, 60);
+          const prompt = buildThreadDistillationPrompt(task.thread, vocab, rules, mechVocab);
           try {
             const raw = await options.modelPort.completeJson({
               system: prompt.system,
@@ -338,6 +345,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
           }
           for (const n of distilled.nodes) {
             for (const c of n.inquiry.focus_concepts) vocabularySet.add(c.canonical);
+            for (const m of n.inquiry.mechanisms) mechanismVocabSet.add(m);
           }
         }
 
@@ -417,16 +425,15 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
     const items: ConceptConsolidationInputItem[] = preDraft.concepts.map((c) => ({
       id: c.id,
       canonical: c.canonical,
-      aliases: c.aliases.slice(0, 4),
       inquiry_count: c.inquiry_evidence.length,
       hole_titles: [...new Set(c.inquiry_evidence.map((e) => e.hole_title))].slice(0, 4),
       sample_question: c.inquiry_evidence[0]?.resolved_question ?? "",
-      mechanisms: c.mechanisms.slice(0, 2).map((m) => m.label),
     }));
     const knownHubs = preDraft.concepts
       .filter((c) => c.revisit.is_revisited)
       .slice(0, 40)
       .map((c) => c.canonical);
+    const knownMechs = [...new Set(preDraft.concepts.flatMap((c) => c.mechanisms))].slice(0, 80);
     const batchSize = 35;
     const batches: ConceptConsolidationInputItem[][] = [];
     for (let i = 0; i < items.length; i += batchSize) {
@@ -437,13 +444,13 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
       phase: "pass15",
       completed: 0,
       total: batches.length,
-      message: `Pass 1.5 概念实体提纯与抽象机制标注 (${batches.length} 批)...`,
+      message: `Pass 1.5 概念实体与受控机制词表提纯 (${batches.length} 批)...`,
     });
 
     let doneBatches = 0;
     const batchResults = await runPool(batches, Math.min(2, concurrency), async (batch) => {
       options.signal?.throwIfAborted();
-      const prompt = buildConceptConsolidationPrompt(batch, knownHubs, rules);
+      const prompt = buildConceptConsolidationPrompt(batch, knownHubs, rules, knownMechs);
       try {
         const raw = await options.modelPort!.completeJson({
           system: prompt.system,
@@ -455,31 +462,39 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
         if (options.signal?.aborted) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[atlas:pass15:warn] consolidation batch failed: ${msg}\n`);
-        return { merges: [], abstract_tags: {}, drop_noise_ids: [] } satisfies ConceptConsolidation;
+        return {
+          merges: [],
+          mechanism_merges: [],
+          concept_mechanisms: {},
+          drop_noise_ids: [],
+        } satisfies ConceptConsolidation;
       } finally {
         doneBatches += 1;
         report({
           phase: "pass15",
           completed: doneBatches,
           total: batches.length,
-          message: `Pass 1.5 概念提纯 (${doneBatches}/${batches.length})`,
+          message: `Pass 1.5 概念与机制提纯 (${doneBatches}/${batches.length})`,
         });
       }
     });
 
-    const mergedTags: Record<string, string[]> = {};
+    const mergedMechs: Record<string, string[]> = {};
     const mergedDrops = new Set<string>();
     const mergedList: ConceptConsolidation["merges"] = [];
+    const mergedMechMerges: ConceptConsolidation["mechanism_merges"] = [];
     for (const r of batchResults) {
       mergedList.push(...r.merges);
+      mergedMechMerges.push(...r.mechanism_merges);
       for (const d of r.drop_noise_ids) mergedDrops.add(d);
-      for (const [k, tags] of Object.entries(r.abstract_tags)) {
-        mergedTags[k] = [...new Set([...(mergedTags[k] ?? []), ...tags])].slice(0, 3);
+      for (const [k, tags] of Object.entries(r.concept_mechanisms)) {
+        mergedMechs[k] = [...new Set([...(mergedMechs[k] ?? []), ...tags])].slice(0, 3);
       }
     }
     consolidation = {
       merges: mergedList,
-      abstract_tags: mergedTags,
+      mechanism_merges: mergedMechMerges,
+      concept_mechanisms: mergedMechs,
       drop_noise_ids: [...mergedDrops],
     };
     await options.store.saveConsolidationCache(consolidationSig, consolidation);
@@ -496,7 +511,8 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   // -------------------------------------------------------------------------
   const pass2Sig = fnv1aHex(
     JSON.stringify({
-      backend: backendLabel,
+      backend: strongBackendLabel,
+      dagGranularity: "v3.3",
       rules: globalRulesSig,
       consolidationSig,
       moduleIds: draft.draftModules.map((m) => [m.id, m.concept_ids.slice(0, 8)]),
@@ -508,7 +524,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   const cachedPass2 = options.force ? null : await options.store.loadDagPass2Cache();
   if (mode === "relink" || (cachedPass2 && cachedPass2.signature === pass2Sig && compiledThreads === 0)) {
     pass2Response = cachedPass2?.response ?? null;
-  } else if (mode !== "local-only" && options.modelPort && draft.concepts.length > 0) {
+  } else if (mode !== "local-only" && strongPort && draft.concepts.length > 0) {
     report({
       phase: "pass2",
       completed: 0,
@@ -517,7 +533,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
     });
     const prompt = buildDagStructurePrompt(draft.pass2Input, rules);
     try {
-      const raw = await options.modelPort.completeJson({
+      const raw = await strongPort.completeJson({
         system: prompt.system,
         user: prompt.user,
         ...(options.signal ? { signal: options.signal } : {}),
@@ -764,7 +780,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
           ...(prev?.document_markdown ? { previousMarkdown: prev.document_markdown } : {}),
         });
         const markdown = await generateOverviewMarkdown({
-          modelPort: mode === "local-only" ? null : (options.modelPort ?? null),
+          modelPort: mode === "local-only" ? null : strongPort,
           promptInput,
           rules,
           ...(options.signal ? { signal: options.signal } : {}),
@@ -793,13 +809,21 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
     }
   }
 
-  // Persist all continents cleanly
+  // Persist all active continents and prune obsolete non-pinned continent files
   await Promise.all(finalContinents.map((c) => options.store.saveContinent(c)));
+  const activeContinentIds = new Set(finalContinents.map((c) => c.id));
+  for (const old of savedContinents) {
+    if (!old.pinned && !activeContinentIds.has(old.id)) {
+      await options.store.deleteContinent(old.id);
+    }
+  }
 
   manifest.compiler_signature = compilerSignature;
   manifest.last_compiled_at = now;
-  manifest.backend = options.modelPort?.backend ?? "local";
-  manifest.model = options.modelPort?.model ?? "baseline";
+  manifest.backend = fastPort?.backend ?? "local";
+  manifest.model = fastPort?.model ?? "baseline";
+  manifest.strong_backend = strongPort?.backend ?? null;
+  manifest.strong_model = strongPort?.model ?? null;
 
   await Promise.all([
     options.store.saveIndex(index),

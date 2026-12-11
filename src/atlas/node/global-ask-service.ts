@@ -22,8 +22,10 @@ export interface GlobalAskProgress {
 
 export async function runGlobalAsk(params: {
   store: AtlasStore;
-  /** Used for incremental graph sync (Pass 1 / 1.5 / 2) if any holes changed. */
+  /** Used for incremental graph sync (Pass 1 / 1.5 / 2B / 2C) if any holes changed. */
   syncPort: AtlasModelPort | null;
+  /** Optional strong port for Pass 2A DAG structure during incremental sync. */
+  strongSyncPort?: AtlasModelPort | null;
   /** Used to generate the Continent overview (in Bridge: inherits active folder cwd + all tools). */
   overviewPort: AtlasModelPort | null;
   question: string;
@@ -36,7 +38,8 @@ export async function runGlobalAsk(params: {
   index: AtlasIndex;
   recallCount: number;
 }> {
-  const { store, syncPort, overviewPort, question, anchorHoleId, signal, onProgress } = params;
+  const { store, syncPort, strongSyncPort, overviewPort, question, anchorHoleId, signal, onProgress } =
+    params;
   const cleanQ = question.trim();
   if (!cleanQ) throw new Error("Global Ask question cannot be empty.");
 
@@ -45,6 +48,7 @@ export async function runGlobalAsk(params: {
   const compiled = await compileLearningAtlas({
     store,
     modelPort: syncPort,
+    strongModelPort: strongSyncPort ?? syncPort,
     mode: syncPort ? "incremental" : "local-only",
     syncGraphOnly: true,
     concurrency: params.concurrency ?? 3,
@@ -143,12 +147,13 @@ export async function runGlobalAsk(params: {
 export async function evolveContinent(params: {
   store: AtlasStore;
   syncPort: AtlasModelPort | null;
+  strongSyncPort?: AtlasModelPort | null;
   overviewPort: AtlasModelPort | null;
   continentId: string;
   signal?: AbortSignal;
   onProgress?: (progress: GlobalAskProgress) => void;
 }): Promise<{ continent: Continent; index: AtlasIndex }> {
-  const { store, syncPort, overviewPort, continentId, signal, onProgress } = params;
+  const { store, syncPort, strongSyncPort, overviewPort, continentId, signal, onProgress } = params;
   const existing = await store.loadContinent(continentId);
   if (!existing) throw new Error(`Continent "${continentId}" not found.`);
 
@@ -156,6 +161,7 @@ export async function evolveContinent(params: {
   const compiled = await compileLearningAtlas({
     store,
     modelPort: syncPort,
+    strongModelPort: strongSyncPort ?? syncPort,
     mode: syncPort ? "incremental" : "local-only",
     syncGraphOnly: true,
     ...(signal ? { signal } : {}),
@@ -234,7 +240,7 @@ export async function steerContinents(params: {
         id: c.id,
         canonical: c.canonical,
         inquiry_count: c.inquiry_evidence.length,
-        mechanisms: c.mechanisms.slice(0, 2).map((mc) => mc.label),
+        mechanisms: c.mechanisms.slice(0, 3),
       })),
   }));
 

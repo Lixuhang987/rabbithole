@@ -94,7 +94,6 @@ function makeSampleIndex(): AtlasIndex {
         status: "explored",
         is_generic_territory_tag: false,
         engagement_score: 5,
-        abstract_tags: [],
         importance_tier: "standard",
         revisit: {
           is_revisited: false,
@@ -118,7 +117,6 @@ function makeSampleIndex(): AtlasIndex {
         status: "explored",
         is_generic_territory_tag: false,
         engagement_score: 9,
-        abstract_tags: [],
         importance_tier: "hub",
         revisit: {
           is_revisited: true,
@@ -142,7 +140,6 @@ function makeSampleIndex(): AtlasIndex {
         status: "explored",
         is_generic_territory_tag: false,
         engagement_score: 4,
-        abstract_tags: [],
         importance_tier: "standard",
         revisit: {
           is_revisited: false,
@@ -181,7 +178,7 @@ function makeSampleIndex(): AtlasIndex {
         id: "ret-unique",
         source_concept_id: "c-prio",
         target_concept_id: "c-qos",
-        kind: "shared_abstract_tag",
+        kind: "shared_mechanism",
         weight: 0.7,
       },
     ],

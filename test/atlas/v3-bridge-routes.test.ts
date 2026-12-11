@@ -3,6 +3,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+// @ts-expect-error plain ESM dev server helper tested end-to-end
+import { startDevServer } from "../../scripts/dev.mjs";
 import * as runtime from "../../src/atlas/node/bridge-runtime-entry.js";
 // @ts-expect-error plain ESM bridge helper tested end-to-end
 import { createAtlasBridgeHandler } from "../../src/node/bridge/atlas.js";
@@ -68,6 +70,9 @@ describe("Bridge /bridge/atlas/* HTTP routes", () => {
       },
       loadRuntime: async () => ({
         ...runtime,
+        createAtlasModelPorts: async () => {
+          throw new Error("skip real cli probe in unit test");
+        },
         createChannelABridgeModelPort: async () => {
           throw new Error("skip real cli probe in unit test");
         },
@@ -132,8 +137,70 @@ describe("Bridge /bridge/atlas/* HTTP routes", () => {
       expect(askText).toContain("event: delta");
       expect(askText).toContain("event: completed");
       expect(capturedCwd).toBe("/tmp/mock-folder-f1");
+
+      // 5. GET & POST /bridge/atlas/config
+      const cfgGet = await fetch(`${baseUrl}/bridge/atlas/config`);
+      expect(cfgGet.status).toBe(200);
+      const cfgData = (await cfgGet.json()) as { config: { strong: { model?: string } } };
+      expect(cfgData.config.strong.model).toBe("gemini-4-neon");
+
+      const cfgPost = await fetch(`${baseUrl}/bridge/atlas/config`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          schema_version: 1,
+          fast: { backend: "antigravity", model: "gemini-4-hydrogen", reasoning: "low" },
+          strong: { backend: "antigravity", model: "claude-opus-5-5", reasoning: "high" },
+        }),
+      });
+      expect(cfgPost.status).toBe(200);
+      const savedCfg = (await cfgPost.json()) as {
+        config: { strong: { model?: string; reasoning?: string } };
+      };
+      expect(savedCfg.config.strong.model).toBe("claude-opus-5-5");
+      expect(savedCfg.config.strong.reasoning).toBe("high");
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  it("mounts Learning Atlas UI at /atlas/ and API at /api/atlas/* inside startDevServer({ atlas: true })", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-dev-atlas-test-"));
+    tempDirs.push(dir);
+
+    const dev = await startDevServer({
+      port: 0,
+      atlas: true,
+      rabbitholeDir: dir,
+      log: () => {},
+    });
+
+    try {
+      const rootResp = await fetch(`${dev.url}/`);
+      expect(rootResp.status).toBe(200);
+      expect(await rootResp.text()).toContain("Rabbithole");
+
+      const redirectResp = await fetch(`${dev.url}/atlas?theme=dark`, { redirect: "manual" });
+      expect(redirectResp.status).toBe(302);
+      expect(redirectResp.headers.get("location")).toBe("/atlas/?theme=dark");
+
+      const atlasHtmlResp = await fetch(`${dev.url}/atlas/`);
+      expect(atlasHtmlResp.status).toBe(200);
+      const atlasHtml = await atlasHtmlResp.text();
+      expect(atlasHtml).toContain('<div id="root">');
+      expect(atlasHtml).toContain('src="/__dev/reload.js"');
+
+      const cfgResp = await fetch(`${dev.url}/api/atlas/config`);
+      expect(cfgResp.status).toBe(200);
+      const cfg = (await cfgResp.json()) as { config: { strong: { model?: string } } };
+      expect(cfg.config.strong.model).toBe("gemini-4-neon");
+
+      const idxResp = await fetch(`${dev.url}/api/atlas/index`);
+      expect(idxResp.status).toBe(200);
+      const idx = (await idxResp.json()) as { rabbitholeUrl: string };
+      expect(idx.rabbitholeUrl).toBe(dev.url);
+    } finally {
+      await dev.close();
+    }
+  }, 30_000);
 });

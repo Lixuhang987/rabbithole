@@ -11,7 +11,6 @@ import {
   type ExposureConcept,
   ExposureConceptSchema,
   ExtractedConceptSchema,
-  ExtractedMechanismSchema,
   type FrontierBriefingResponse,
   FrontierBriefingResponseSchema,
   InquiryActSchema,
@@ -96,7 +95,7 @@ const Pass1ResponseSchema = z.object({
       thinking_step: z.string().min(1).max(260),
       inquiry_act: InquiryActSchema,
       focus_concepts: z.array(ExtractedConceptSchema).max(5).default([]),
-      mechanisms: z.array(ExtractedMechanismSchema).max(3).default([]),
+      mechanisms: z.array(z.string().min(1).max(48)).max(3).default([]),
       exposure_concepts: z.array(ExposureConceptSchema).max(6).default([]),
     }),
   ),
@@ -111,6 +110,7 @@ export function buildThreadDistillationPrompt(
   thread: PreparedThread,
   vocabulary: string[],
   rules: AtlasRules,
+  mechanismVocabulary: string[] = [],
 ): Pass1PromptBundle {
   const system = [
     "你是 Rabbithole Learning Atlas 的语义蒸馏编译器（Pass 1）。",
@@ -118,10 +118,10 @@ export function buildThreadDistillationPrompt(
     "1. 你的第一优先级是还原【用户真实的好奇心、提问、选区锚点和思考轨迹】，绝不能被 AI 大段科普回答冲淡或带偏。",
     "2. 严格物理隔离两个槽位：",
     "   - `focus_concepts` 与 `mechanisms`：只能来自【用户主动提问、选区文本、笔记或对该提问的直接回应】。如果某个术语只是 AI 在回复中顺带提及或作为背景扩展、用户并未追问它，严禁放进 `focus_concepts`！",
-    "   - `focus_concepts` 必须是**稳态技术术语/规范名词实体**（例如 `DMA`、`DCache`、`Transformer`、`激活函数`、`缓存一致性`），每节点严格聚焦 1–2 个核心实体；切勿把临时的动宾短语或切面（如'缓存维护时机'、'软件缓存维护接口'、'PSPR取指流程'）当成独立概念，这些切面请写入 `thinking_step` 或 `mechanisms`。",
+    "   - `focus_concepts` 必须是**稳态技术术语/规范名词实体**（例如 `DMA`、`DCache`、`Transformer`、`激活函数`、`缓存一致性`），每节点严格聚焦 1–2 个核心实体；切勿把临时的动宾短语或切面（如'缓存维护时机'、'软件缓存维护接口'、'PSPR取指流程'）当成独立概念，这些切面请写入 `thinking_step`。",
     "   - `exposure_concepts`：专门记录 AI 回答骨架中出现、作为重要前置条件/平行组件/延伸方向，但用户在该节点【并未直接展开提问】的关键概念（用于后续发现潜在探索边界 Frontier）。禁止把与 `focus_concepts` 相同的概念重复放进 `exposure_concepts`。",
     "3. 规范概念命名：优先复用下方提供的【已有规范概念词表】，中英文同义词请选最自然的主名作为 `canonical`，把另一种语言/缩写放入 `aliases`（如 canonical='残差连接', aliases=['Residual Connection']）。避免无意义泛词（如 'AI', '技术', '概念', '问题', '代码', '原理'）。",
-    "4. `mechanisms` 必须写具体、可跨分支共鸣的底层机制短语（例如 '逐元素非线性打破多层线性坍缩'、'DMA 绕过 CPU 缓存引发一致性问题'），不要写泛泛的领域名。",
+    "4. **受控底层机制词表（`mechanisms`，Third Brain 风格）**：输出 1–3 个**可跨领域复用的因果模式短标签（4–12 字字符串数组）**，优先复用下方【已有底层机制词表】中的规范短词，仅在现有词表无法覆盖时新建简短因果模式词（例如：`快速失败与确定性兜底`、`硬件仲裁与优先级抢占`、`存储层次与缓存一致性`、`软硬接口抽象隔离`、`异步缓冲解耦`、`非线性打破线性坍缩`、`边界隔离防故障传播`、`梯度直通防退化`）。**严禁**写绑定单一节点的长句子或复述选区原文！",
     "5. 去指代还原：`resolved_question` 必须结合祖先路径与选中原文，把 '这里深入讲一下'、'这又是什么意思' 等指代问句还原为脱离上下文也能看懂的完整问题。",
     "6. 仅输出严格符合要求的单个 JSON 对象，不要输出任何额外说明或 Markdown 以外的杂项。严禁调用任何外部工具或联网搜索，直接基于给定文本回答。",
     formatRulesBlock(rules, "extraction_rules"),
@@ -130,6 +130,11 @@ export function buildThreadDistillationPrompt(
   const vocabSection =
     vocabulary.length > 0
       ? `## 已有规范概念词表（同义时优先复用 canonical）\n${vocabulary.slice(0, 60).join("、")}\n`
+      : "";
+
+  const mechVocabSection =
+    mechanismVocabulary.length > 0
+      ? `## 已有底层机制词表（同义时优先复用，用于跨分支倒排共振）\n${mechanismVocabulary.slice(0, 60).join("、")}\n`
       : "";
 
   const ancestorSection =
@@ -158,6 +163,7 @@ export function buildThreadDistillationPrompt(
     `- Hole: ${thread.hole_title} (folder=${thread.folder_name ?? "无"})`,
     `- Thread ID: ${thread.thread_id}`,
     vocabSection,
+    mechVocabSection,
     ancestorSection,
     nodeBlocks,
     "",
@@ -175,13 +181,7 @@ export function buildThreadDistillationPrompt(
             inquiry_act:
               "concept_lookup | mechanism_deepdive | mental_model_check | revisit_forgotten | correction | explicit_todo | root_exploration",
             focus_concepts: [{ canonical: "规范主名", aliases: ["英文或别名"] }],
-            mechanisms: [
-              {
-                label: "具体底层机制名（8-28字）",
-                summary: "该机制在本节点中的核心逻辑（1句）",
-                evidence_quote: "来自本节点原文的短引语",
-              },
-            ],
+            mechanisms: ["可跨领域复用的因果模式短标签（4-12字）"],
             exposure_concepts: [
               {
                 canonical: "AI骨架中出现但用户未直接追问的重要概念",
@@ -248,15 +248,19 @@ function sanitizePass1Raw(raw: unknown): unknown {
         .slice(0, 5);
 
       const rawMechs = Array.isArray(n.mechanisms) ? n.mechanisms : [];
-      const mechanisms = rawMechs
-        .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === "object")
-        .map((m) => ({
-          label: clampStr(m.label, 120),
-          summary: clampStr(m.summary, 280),
-          evidence_quote: clampStr(m.evidence_quote, 320, "原文"),
-        }))
-        .filter((m) => m.label.length >= 2 && m.summary.length >= 2)
-        .slice(0, 3);
+      const mechanisms = [
+        ...new Set(
+          rawMechs
+            .map((m) => {
+              if (typeof m === "string") return clampStr(m, 48);
+              if (m && typeof m === "object" && "label" in m) {
+                return clampStr((m as Record<string, unknown>).label, 48);
+              }
+              return "";
+            })
+            .filter((s) => s.length >= 2),
+        ),
+      ].slice(0, 3);
 
       const rawExp = Array.isArray(n.exposure_concepts) ? n.exposure_concepts : [];
       const exposure_concepts = rawExp
@@ -316,11 +320,9 @@ export function parseThreadDistillationResponse(
       item.focus_concepts.flatMap((c) => [c.canonical, ...c.aliases].map((s) => s.toLowerCase().trim())),
     );
 
-    const groundedMechanisms = item.mechanisms.map((m) => ({
-      label: m.label.trim(),
-      summary: m.summary.trim(),
-      evidence_quote: groundEvidenceQuote(m.evidence_quote, prep),
-    }));
+    const cleanMechanisms = [
+      ...new Set(item.mechanisms.map((m) => m.trim()).filter((m) => m.length >= 2)),
+    ].slice(0, 3);
 
     // Enforce anti-dilution separation: strip any exposure concept that duplicates a focus concept
     const groundedExposure: ExposureConcept[] = item.exposure_concepts
@@ -347,7 +349,7 @@ export function parseThreadDistillationResponse(
           canonical: c.canonical.trim(),
           aliases: c.aliases.map((a) => a.trim()).filter(Boolean),
         })),
-        mechanisms: groundedMechanisms,
+        mechanisms: cleanMechanisms,
         inquiry_act: prep.is_todo ? "explicit_todo" : item.inquiry_act,
       },
       exposure: {
@@ -476,6 +478,7 @@ export interface DagCandidateBridgeInput {
   target_hole: string;
   target_question: string;
   target_mechanisms: string[];
+  shared_mechanisms: string[];
   is_cross_hole: boolean;
 }
 
@@ -498,11 +501,14 @@ export function buildDagStructurePrompt(input: DagPass2Input, rules: AtlasRules)
     "你是 Rabbithole Learning Atlas V3 的三层 DAG 知识架构制图师（Pass 2A）。",
     "你看到的是经过 Pass 1 / 1.5 提纯后的专题模块（TopicModule）与共享底层概念（SharedConcept）。",
     '严禁调用外部工具，仅输出单个 JSON 对象（严禁在字符串值内使用未转义英文双引号 `"`，请用 `「」` 代替）：',
-    "1. **主题大陆（continents）**：组织 4–9 个清晰、有架构辨识度的中文主题大陆。**关键特性：同一个专题子岛 `module_id` 可以同时挂载到 1–3 个不同的大陆（多父复用）！** 同时可用 `extra_concept_ids` 把关键共享基座概念（如 `MCU`、`优先级`、`SRN`、`反向传播`）直接关联进相关大陆。",
+    "1. **主题大陆（continents）**：以「**可独立成篇的架构机制专题指南**」为粒度划分主题大陆（参考范例：「汽车嵌入式中断路由、并发调度与最坏执行时间（WCET）全景指南」「TriCore 存储体系、Cache 一致性与 DMA」「接地系统、示波器测量与信号完整性」「AUTOSAR 通信栈与车载总线路由」）。",
+    "   - **切勿**退化成「MCU 与片上外设」「半导体与模拟电路」这类动辄十几二十个子岛的一级学科大杂烩；不设硬性子岛数配额，按机制内聚边界自然划分（对于 50–80 个子岛的库通常可自然形成约 10–20 个聚焦专题大陆，允许少量高度聚焦的小专题独立成块）。",
+    "   - **充分利用多父复用**：同一个专题子岛 `module_id` 可以同时挂载到 1–3 个不同的大陆，同时可用 `extra_concept_ids` 把关键共享基座概念（如 `MCU`、`优先级`、`SRN`、`DMA`、`时钟`、`反向传播`）直接关联进相关大陆——拆细不会造成孤岛，反而能凸显跨专题桥梁。",
+    "   - **全面覆盖输入子岛**：尽量把全部输入 `module_ids` 合理归属到对应大陆中，避免漏挂导致落入兜底杂烩大陆。",
     "   - 不要重复创建与 `pinned_continents` 完全同名的自定义大陆，但可以正常复用底层子岛与概念。",
-    "2. **高信噪比横向机理边（lateral_links）**：只输出两类真正有价值的横向概念关系（10–28 条）：",
-    "   - `contrast`：对比/权衡关系（如「优先级继承 ↔ 优先级天花板」「SRE ↔ ICR.IE」「C volatile ↔ Java volatile」）。",
-    "   - `resonance`：跨大陆深层机制共振（如「MLP 激活函数 ↔ RNN tanh」「Transformer 位置编码 ↔ ViT Patch 空间表示」）。",
+    "2. **高信噪比横向机理边（lateral_links）**：输入 `candidate_bridges` 已基于受控机制词表倒排索引预筛出跨分支/跨画布机制碰撞对（`shared_mechanisms`），请结合全库概念目录积极提炼 10–28 条真正有洞见的横向概念关系：",
+    "   - `contrast`：对比/权衡关系（如「优先级继承 ↔ 优先级天花板」「SRE ↔ ICR.IE」「C volatile ↔ Java volatile」「ZCU ↔ ECU」）。",
+    "   - `resonance`：跨大陆/跨分支深层机制共振（如「MLP 激活函数 ↔ RNN tanh」「Transformer 位置编码 ↔ ViT Patch 空间表示」「强制复位 ↔ 看门狗复位」）。",
     "   - 绝不要连接仅仅因为「都在嵌入式里」的泛化边。`source_concept_id` 与 `target_concept_id` 必须严格来自输入。",
     "3. **同义概念归并（concept_merges）**：仅归并确凿的中英文或缩写同义词，绝不合并相关但不同的概念。",
     formatRulesBlock(rules, "territory_rules"),
@@ -521,7 +527,7 @@ export function buildDagStructurePrompt(input: DagPass2Input, rules: AtlasRules)
     JSON.stringify(input.candidate_bridges.slice(0, 35), null, 2),
     "",
     "## D. 全库核心概念与机制目录",
-    JSON.stringify(input.explored_mechanisms_catalog.slice(0, 95), null, 2),
+    JSON.stringify(input.explored_mechanisms_catalog.slice(0, 140), null, 2),
     "",
     "请严格输出 JSON：",
     "```json",
@@ -738,15 +744,16 @@ export function buildConceptConsolidationPrompt(
   items: ConceptConsolidationInputItem[],
   knownCanonicalTargets: string[],
   rules: AtlasRules,
+  knownMechanisms: string[] = [],
 ): Pass1PromptBundle {
   const system = [
-    "你是 Rabbithole Learning Atlas 的概念实体提纯器（Pass 1.5）。",
-    "你的目标是把零碎、重复、伪概念化的短语归拢成干净的【稳态技术术语实体】，绝不丢失原有追问证据，并给每个实体打上跨领域抽象机制标签。",
+    "你是 Rabbithole Learning Atlas 的概念与机制词表提纯器（Pass 1.5）。",
+    "你的目标是把零碎、重复、伪概念化的短语归拢成干净的【稳态技术术语实体】，并把底层机制标签收敛到高信噪比的【受控因果模式词表】（Third Brain 风格），用于跨分支倒排碰撞。",
     "请严格遵守以下规则：",
-    "1. **伪碎片归拢（merges）**：凡是“一问一词”的切面/场景短语（例如：`缓存维护时机`、`软件缓存维护接口`、`缓存职责分工` → 全部合并进 `cpu-cache-一致性维护` 或 `数据缓存`；`DMA直接内存访问` 与 `DMA（直接内存访问）` → 合并进 `dma`；`隐状态向量` 与 `RNN 隐藏状态` → 合并；`Embedding` 与 `词嵌入` → 合并）。",
+    "1. **伪碎片归拢（merges）**：凡是“一问一词”的切面/场景短语（例如：`缓存维护时机`、`软件缓存维护接口` → 全部合并进 `数据缓存`；`DMA直接内存访问` 与 `DMA（直接内存访问）` → 合并进 `dma`；`隐状态向量` 与 `RNN 隐藏状态` → 合并；`Embedding` 与 `词嵌入` → 合并）。",
     "2. **保留真·原子概念**：像 `KV Cache`、`缓存行`、`Patch Embedding`、`BEVFormer`、`DSPR`、`PSPR`、`雅可比矩阵`、`反向传播` 这类独立学科术语，即使只问过 1 次也应保留为独立实体，不要粗暴吞并。",
     "3. **剔除过程性杂词（drop_noise_ids）**：如本地磁盘路径、工具权限边界、单次测试题号等非知识实体可放入 `drop_noise_ids`。",
-    "4. **跨领域抽象机制标签（abstract_tags）**：为每个保留的核心实体标注 1–3 个高抽象机制维度标签（尽量复用统一维度，如 `存储层次与一致性`、`硬件抽象与接口隔离`、`异步解耦与中断`、`总线通信与仲裁`、`状态机与协议时序`、`非线性与表达能力`、`梯度传播与优化`、`空间与位置表征`、`外部知识检索与验证`），用于驱动跨分支局部按需连线。",
+    "4. **机制词表归并（mechanism_merges）与概念机制标注（concept_mechanisms）**：把同义机制短词归并到最精炼的 4–12 字因果模式词，并为每个保留的核心概念标注 1–3 个可跨领域复用的机制短词（优先复用已有机制词表）。",
     "5. 仅输出严格 JSON，所有 `from` / `into` / `drop_noise_ids` 必须引用输入里的 `id`（或已知目标规范名）。",
     formatRulesBlock(rules, "extraction_rules"),
   ].join("\n");
@@ -754,6 +761,9 @@ export function buildConceptConsolidationPrompt(
   const user = [
     knownCanonicalTargets.length > 0
       ? `## 已有核心规范概念（优先合并到这些已有实体）\n${knownCanonicalTargets.slice(0, 60).join("、")}\n`
+      : "",
+    knownMechanisms.length > 0
+      ? `## 已有底层机制词表（同义时优先归并复用）\n${knownMechanisms.slice(0, 80).join("、")}\n`
       : "",
     "## 待提纯概念清单",
     JSON.stringify(items, null, 2),
@@ -763,8 +773,9 @@ export function buildConceptConsolidationPrompt(
     JSON.stringify(
       {
         merges: [{ from: "source-id", into: "target-id", reason: "伪碎片归拢或中英同义合并" }],
-        abstract_tags: {
-          "target-id": ["存储层次与一致性", "异步解耦与中断"],
+        mechanism_merges: [{ from: "过长或同义机制词", into: "规范因果模式词" }],
+        concept_mechanisms: {
+          "target-id": ["存储层次与缓存一致性", "异步缓冲解耦"],
         },
         drop_noise_ids: ["noise-id"],
       },
@@ -780,7 +791,7 @@ export function buildConceptConsolidationPrompt(
 export function parseConceptConsolidationResponse(rawText: string): ConceptConsolidation {
   const raw = extractJsonObject(rawText);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { merges: [], abstract_tags: {}, drop_noise_ids: [] };
+    return { merges: [], mechanism_merges: [], concept_mechanisms: {}, drop_noise_ids: [] };
   }
   const obj = raw as Record<string, unknown>;
   const merges = (Array.isArray(obj.merges) ? obj.merges : [])
@@ -792,15 +803,21 @@ export function parseConceptConsolidationResponse(rawText: string): ConceptConso
     }))
     .filter((m) => m.from.length > 0 && m.into.length > 0 && m.from !== m.into);
 
-  const abstract_tags: Record<string, string[]> = {};
-  if (obj.abstract_tags && typeof obj.abstract_tags === "object" && !Array.isArray(obj.abstract_tags)) {
-    for (const [k, v] of Object.entries(obj.abstract_tags as Record<string, unknown>)) {
+  const mechanism_merges = (Array.isArray(obj.mechanism_merges) ? obj.mechanism_merges : [])
+    .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === "object")
+    .map((m) => ({
+      from: clampStr(m.from, 48),
+      into: clampStr(m.into, 48),
+    }))
+    .filter((m) => m.from.length >= 2 && m.into.length >= 2 && m.from !== m.into);
+
+  const concept_mechanisms: Record<string, string[]> = {};
+  const rawMap = obj.concept_mechanisms ?? obj.abstract_tags;
+  if (rawMap && typeof rawMap === "object" && !Array.isArray(rawMap)) {
+    for (const [k, v] of Object.entries(rawMap as Record<string, unknown>)) {
       if (!k.trim() || !Array.isArray(v)) continue;
-      const cleanTags = v
-        .map((t) => clampStr(t, 40))
-        .filter((t) => t.length >= 2)
-        .slice(0, 3);
-      if (cleanTags.length > 0) abstract_tags[k.trim()] = cleanTags;
+      const cleanTags = [...new Set(v.map((t) => clampStr(t, 48)).filter((t) => t.length >= 2))].slice(0, 3);
+      if (cleanTags.length > 0) concept_mechanisms[k.trim()] = cleanTags;
     }
   }
 
@@ -808,7 +825,7 @@ export function parseConceptConsolidationResponse(rawText: string): ConceptConso
     .map((id) => clampStr(id, 100))
     .filter(Boolean);
 
-  return ConceptConsolidationSchema.parse({ merges, abstract_tags, drop_noise_ids });
+  return ConceptConsolidationSchema.parse({ merges, mechanism_merges, concept_mechanisms, drop_noise_ids });
 }
 
 // ---------------------------------------------------------------------------
@@ -941,11 +958,6 @@ export interface ContinentOverviewPromptInput {
     question: string;
     excerpt: string;
   }>;
-  frontiers: Array<{
-    label: string;
-    why_frontier?: string;
-    suggested_questions: string[];
-  }>;
   previous_markdown?: string;
   source_refs: ContinentSourceRef[];
 }
@@ -961,9 +973,9 @@ export function buildContinentOverviewPrompt(
     "1. **按知识层级组织**（例如：硬件入口 → 调度与并发模型 → 运行时约束与边界），绝不要按时间流水账堆砌问答。",
     "2. **锚定用户真实足迹**：凡是用户已经探索过的知识点，必须用简洁链接标出溯源节点，格式严格为 `[↗ 节点主题](atlas-node://<hole_id>/<node_id>)`，方便读者一键跳回原画布对照当时的困惑。",
     "3. **显式标出跨大陆共享概念与对比权衡**：当某个核心概念（如 `MCU`、`优先级`、`SRN`）同时连接其他主题大陆时，自然点出它的桥梁角色。",
-    "4. **处理未探索的新边界（Frontier）**：如果用户提问或主题架构包含历史记录尚为空白的关键环节（例如 `WCET`），请在正确的架构位置写出 **1–2 段清晰的原理骨架讲解**，并紧接一段显式引用块：\n   `> **新边界 · 尚无个人探索记录**：建议切入问题：……`。",
+    "4. **聚焦已探索知识，正文严禁混入 Frontier 区块**：右侧详情栏已独立展示本大陆关联的潜在探索边界（Frontier）与推荐切入问题，因此大陆正文**严禁**输出 `> **新边界 · 尚无个人探索记录**`、`建议切入问题` 或独立的「待展开的探索边界 / Frontier」小节及标题后缀。仅在 `user_global_ask` 场景下，如果用户自己的 `scope_prompt` 显式追问了历史记录尚为空白的环节（例如 `WCET`），可直接在对应架构章节内用 1–2 段自然客观的原理骨架补全回答，但同样不要附带「新边界」引用块或「建议切入问题」。",
     input.previous_markdown
-      ? "5. **增量演进模式**：下方提供了旧版 Continent overview。请保留旧版中依然成立的顶层框架，将新增探索事实与更深的底层机制自然吸收并修正片面之处，输出完整的最新全量 Markdown。"
+      ? "5. **增量演进模式**：下方提供了旧版 Continent overview。请保留旧版中依然成立的顶层框架，将新增探索事实与更深的底层机制自然吸收并修正片面之处，同时剔除旧版中可能残留的任何「新边界 · 尚无个人探索记录」或「建议切入问题」区块，输出完整的最新全量 Markdown。"
       : "5. **清晰标题**：第一行必须是一个 `# <大陆标题>` 一级标题。",
     formatRulesBlock(rules, "territory_rules"),
   ].join("\n");
@@ -981,13 +993,10 @@ export function buildContinentOverviewPrompt(
     "",
     "## 三、高相关原画布节点关键原文节选（用于保住代码/寄存器/工程细节）",
     JSON.stringify(input.raw_excerpts, null, 2),
-    "",
-    "## 四、关联 Frontier（尚无深入追问的边界）",
-    JSON.stringify(input.frontiers, null, 2),
     ...(input.previous_markdown
       ? [
           "",
-          "## 五、旧版 Continent overview（演进基线，请吸收新事实后输出完整新版）",
+          "## 四、旧版 Continent overview（演进基线，请吸收新事实后输出完整新版）",
           input.previous_markdown,
         ]
       : []),
@@ -1011,7 +1020,7 @@ export function buildContinentSteeringPrompt(
   const system = [
     "你是 Rabbithole Learning Atlas V3 的大陆边界调节器（Pass 2E）。",
     "用户提供了一条人工调整大陆划分的指令，你需要：",
-    "1. 对所有 `pinned: false` 的非锁定大陆重新划分 `continents`（可拆分、合并、重命名、调整 `module_ids` 与 `extra_concept_ids`）。**绝不要改动或删除 `pinned: true` 的大陆。**",
+    "1. 对所有 `pinned: false` 的非锁定大陆重新划分 `continents`（可拆分、合并、重命名、调整 `module_ids` 与 `extra_concept_ids`）。**绝不要改动或删除 `pinned: true` 的大陆。** 保持「可独立成篇的架构机制专题」粒度（不设硬性子岛数配额，除非用户明确要求合并，否则不要把机制跨度过大的主题粗暴揉成一级学科大杂烩）。",
     "2. 将用户的偏好提炼成 1 条简短、持久的 `rule_text`（<=120字），以便后续增量编译记住该偏好。",
     '仅输出单个 JSON 对象（严禁在字符串值内使用未转义英文双引号 `"`）。',
     formatRulesBlock(rules, "territory_rules"),

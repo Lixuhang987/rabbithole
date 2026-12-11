@@ -1,10 +1,10 @@
+import { sanitizeContinentOverviewMarkdown } from "../core/overview-markdown.js";
 import { buildContinentOverviewPrompt, type ContinentOverviewPromptInput } from "../core/prompts.js";
 import { queryAtlas } from "../core/query.js";
 import type {
   AtlasIndex,
   AtlasRules,
   Continent,
-  FrontierItem,
   HoleDigestFile,
   SharedConcept,
   TopicModule,
@@ -60,7 +60,7 @@ export async function buildOverviewInputFromGraph(params: {
     other_continents: c.continent_ids
       .filter((cid) => cid !== continent.id)
       .map((cid) => continentTitleById.get(cid) ?? cid),
-    mechanisms: c.mechanisms.slice(0, 2).map((m) => `${m.label}: ${m.summary}`),
+    mechanisms: c.mechanisms.slice(0, 3),
     questions: c.inquiry_evidence.slice(0, 3).map((e) => ({
       hole_id: e.hole_id,
       hole_title: e.hole_title,
@@ -75,12 +75,7 @@ export async function buildOverviewInputFromGraph(params: {
   }
   const sourceRefs = [...refMap.values()].slice(0, 20);
   const rawExcerpts = await store.loadRawNodeExcerpts(sourceRefs.slice(0, 6));
-
-  const contFrontiers = index.frontiers.filter((f) => continent.frontier_ids.includes(f.id));
-  const mergedFrontiers = new Map<string, FrontierItem>();
-  for (const f of [...recall.frontiers, ...contFrontiers]) {
-    if (!mergedFrontiers.has(f.id)) mergedFrontiers.set(f.id, f);
-  }
+  const cleanedPrevious = previousMarkdown ? sanitizeContinentOverviewMarkdown(previousMarkdown) : "";
 
   return {
     promptInput: {
@@ -90,12 +85,7 @@ export async function buildOverviewInputFromGraph(params: {
       modules: modulesList,
       concepts: conceptsList,
       raw_excerpts: rawExcerpts,
-      frontiers: [...mergedFrontiers.values()].slice(0, 6).map((f) => ({
-        label: f.label,
-        ...(f.why_frontier ? { why_frontier: f.why_frontier } : {}),
-        suggested_questions: f.suggested_questions,
-      })),
-      ...(previousMarkdown ? { previous_markdown: previousMarkdown } : {}),
+      ...(cleanedPrevious ? { previous_markdown: cleanedPrevious } : {}),
       source_refs: sourceRefs,
     },
     recallLog: recall.recall_log,
@@ -126,12 +116,6 @@ export function buildFallbackOverviewMarkdown(input: ContinentOverviewPromptInpu
     }
     lines.push("");
   }
-  if (input.frontiers.length > 0) {
-    lines.push("## 待展开的探索边界（Frontier）", "");
-    for (const f of input.frontiers) {
-      lines.push(`- **${f.label}**：${f.why_frontier ?? "尚未深入追问的边界概念。"}`);
-    }
-  }
   return lines.join("\n").trim();
 }
 
@@ -153,12 +137,14 @@ export async function generateOverviewMarkdown(params: {
       ...(params.signal ? { signal: params.signal } : {}),
       ...(params.onDelta ? { onDelta: params.onDelta } : {}),
     });
-    return out.trim() || buildFallbackOverviewMarkdown(params.promptInput);
+    const cleaned = sanitizeContinentOverviewMarkdown(out);
+    return cleaned || buildFallbackOverviewMarkdown(params.promptInput);
   }
   const out = await params.modelPort.completeJson({
     system: bundle.system,
     user: bundle.user,
     ...(params.signal ? { signal: params.signal } : {}),
   });
-  return out.trim() || buildFallbackOverviewMarkdown(params.promptInput);
+  const cleaned = sanitizeContinentOverviewMarkdown(out);
+  return cleaned || buildFallbackOverviewMarkdown(params.promptInput);
 }

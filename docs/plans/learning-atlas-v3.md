@@ -61,7 +61,7 @@ flowchart TB
    - 以用户真实提问足迹、机制摘要与因果主线为认知骨架，同时自动抽取 Top 4–6 高相关节点的精简关键原文段，并记录召回得分日志供开发调优。
    - **画布全局提问**：走 Bridge 正常生成管线，继承**当前画布所属 Folder 的工作目录（`cwd`）**、配置的后端/模型/推理强度以及**全部已启用的 Bridge 工具**（含联网、`haiku.rag`、`ego-browser` 与本地项目文件读取）。
    - **独立 Atlas 批量自动更新**：使用**无特定项目目录的中性 `cwd`**，避免跨文件夹综合大陆被某个单一仓库代码混入干扰。
-   - **新边界写作规范**：若提问涉及历史记录尚为空白的新边界（如 `WCET`），在对应知识层级补全 1–2 段清晰架构骨架，并显式标为 `新边界 · 尚无个人探索记录`。
+   - **正文纯净规范**：右侧详情栏已独立展示本大陆关联的潜在探索边界（Frontier）与推荐切入问题，大陆正文严禁混入 `新边界 · 尚无个人探索记录` 引用块或独立 Frontier 小节；仅在全局提问本身显式追问尚未覆盖的环节（如 `WCET`）时，直接在对应架构章节内以自然原理骨架作答。
 3. **Bridge 集成（`src/node/bridge/server.js` & `scripts/build-atlas.mjs`）**：
    - 通过 `scripts/build-atlas.mjs` 将 Atlas Node 运行时额外打包为可被普通 Node ESM 直接导入的 bundle（供无 `tsx` 的 Bridge 进程加载）。
    - 在 `src/node/bridge/` 新增 `atlas.js`，于 `src/node/bridge/server.js` 暴露认证路由：
@@ -118,7 +118,7 @@ flowchart TB
 ### 已封版核心决策
 - **实体统一与锁定**：全局提问创建的大陆与 AI 自动大陆共享 `Continent` 结构，全局提问大陆默认 `pinned: true`。
 - **增量同步边界**：全局提问前置增量编译仅更新至共享概念与子岛图谱（`syncGraphOnly: true`），不等待无关旧大陆文档重生成；手动刷新 Atlas 时再对受影响的非锁定大陆自动带旧版更新。
-- **工具与工作目录**：画布全局提问继承当前 Folder 的 `cwd` 与全部 Bridge 工具，遇空白 Frontier 补全 1–2 段骨架并标为新边界；独立 Atlas 批量自动更新使用中性 `cwd`。
+- **工具与工作目录**：画布全局提问继承当前 Folder 的 `cwd` 与全部 Bridge 工具，正文不混入 Frontier 引用块（Frontier 统一由右侧详情栏承载）；独立 Atlas 批量自动更新使用中性 `cwd`。
 - **单向隔离（ADR 0006）**：`Continent overview` 不进 Pass 1 索引、不参与普通 Ask `fork`，划词提问直接新建独立根树（画布内）或默认新建画布（独立 Atlas）。
 
 ### Future TODO（暂不纳入本版）

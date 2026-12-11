@@ -65,13 +65,7 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
                 thinking_step: "理解非线性表达能力",
                 inquiry_act: "mechanism_deepdive",
                 focus_concepts: [{ canonical: "激活函数", aliases: [] }],
-                mechanisms: [
-                  {
-                    label: "非线性防止线性坍缩",
-                    summary: "多层线性相乘等价于单层。",
-                    evidence_quote: "多层线性变换会坍缩",
-                  },
-                ],
+                mechanisms: ["非线性打破线性坍缩"],
                 exposure_concepts: [
                   {
                     canonical: "LayerNorm",
@@ -117,7 +111,13 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
             concept_merges: [],
           });
         }
-        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
+        return JSON.stringify({
+          merges: [],
+          mechanism_merges: [],
+          concept_mechanisms: {},
+          drop_noise_ids: [],
+          modules: [],
+        });
       },
       async completeText({ user }) {
         expect(user).toContain("目标大陆：神经网络基础机制");
@@ -192,13 +192,7 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
                   { canonical: "C5" },
                   { canonical: "C6_should_be_sliced" },
                 ],
-                mechanisms: [
-                  {
-                    label: "非线性防止线性坍缩",
-                    summary: "多层线性相乘等价于单层。",
-                    evidence_quote: "",
-                  },
-                ],
+                mechanisms: ["非线性打破线性坍缩"],
                 exposure_concepts: [
                   { canonical: "LayerNorm", role: "unknown_role", evidence_quote: "" },
                   { canonical: "基本正确", role: "extension", evidence_quote: "基本正确" },
@@ -216,7 +210,13 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
             concept_merges: [],
           });
         }
-        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
+        return JSON.stringify({
+          merges: [],
+          mechanism_merges: [],
+          concept_mechanisms: {},
+          drop_noise_ids: [],
+          modules: [],
+        });
       },
       async close() {},
     };
@@ -377,13 +377,7 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
                 thinking_step: isHoleB ? "理解 ViT 架构" : "理解非线性表达能力",
                 inquiry_act: "mechanism_deepdive",
                 focus_concepts: [{ canonical: isHoleB ? "ViT" : "激活函数", aliases: [] }],
-                mechanisms: [
-                  {
-                    label: isHoleB ? "Patch 序列化输入" : "非线性防止线性坍缩",
-                    summary: isHoleB ? "图像切块嵌入。" : "多层线性相乘等价于单层。",
-                    evidence_quote: isHoleB ? "ViT 使用 Transformer Block" : "多层线性变换会坍缩",
-                  },
-                ],
+                mechanisms: [isHoleB ? "空间分块序列化" : "非线性打破线性坍缩"],
                 exposure_concepts: [
                   {
                     canonical: "LayerNorm",
@@ -425,7 +419,13 @@ describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
             concept_merges: [],
           });
         }
-        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
+        return JSON.stringify({
+          merges: [],
+          mechanism_merges: [],
+          concept_mechanisms: {},
+          drop_noise_ids: [],
+          modules: [],
+        });
       },
       async close() {},
     };

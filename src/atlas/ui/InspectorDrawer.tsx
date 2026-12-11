@@ -1,4 +1,4 @@
-import { ArrowUpRight, Compass, GitBranch, Layers, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Compass, GitBranch, Layers, Sparkles, X } from "lucide-react";
 import type { AtlasIndex, FeedbackTargetKind } from "../core/schema.js";
 import { FeedbackPanel } from "./FeedbackPanel.js";
 import type { SelectedEntity } from "./SemanticMap.js";
@@ -40,6 +40,16 @@ export function InspectorDrawer({
       ? (index.lateral_links.find((l) => l.id === selected.id) ?? null)
       : null;
 
+  const hasSpecificSelection = Boolean(activeConcept || activeModule || activeFrontier || activeLink);
+  const incidentLinks = activeConcept
+    ? index.lateral_links
+        .filter((l) => l.source_concept_id === activeConcept.id || l.target_concept_id === activeConcept.id)
+        .slice(0, 8)
+    : [];
+
+  const linkKindLabel = (kind: string) =>
+    kind === "contrast" ? "对比" : kind === "resonance" ? "共振" : "因果";
+
   let fbKind: FeedbackTargetKind = "global";
   let fbId = activeContinent?.id ?? "global";
   let fbLabel = activeContinent?.title ?? "Learning Atlas";
@@ -78,33 +88,86 @@ export function InspectorDrawer({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3.5">
+        {hasSpecificSelection && activeContinent && (
+          <button
+            type="button"
+            onClick={() => onSelect(null)}
+            className="inline-flex items-center gap-1.5 self-start rounded-lg px-2 py-1 text-[11.5px] text-ink-dim transition-colors hover:bg-surface-head hover:text-ink-bold"
+          >
+            <ArrowLeft className="h-3 w-3" />
+            <span className="truncate">返回 {activeContinent.title} · 子岛与边界</span>
+          </button>
+        )}
+
         {activeConcept && (
           <section className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-accent">
               <Sparkles className="h-3.5 w-3.5" />
-              共享底层概念
+              共享概念
             </div>
             <h3 className="m-0 text-[15px] font-semibold text-ink-bold">{activeConcept.canonical}</h3>
-            <div className="flex flex-wrap gap-1.5">
-              {activeConcept.continent_ids.map((cid) => (
-                <button
-                  key={cid}
-                  type="button"
-                  onClick={() => onSelectContinent(cid)}
-                  className="rounded-full border border-line bg-surface-head px-2.5 py-0.5 text-[11.5px] text-accent transition-colors hover:border-line-focus hover:bg-hl"
-                >
-                  {contById.get(cid)?.title ?? cid}
-                </button>
-              ))}
-            </div>
-            {activeConcept.mechanisms.length > 0 && (
-              <ul className="m-0 flex flex-col gap-1.5 pl-4 text-xs leading-relaxed text-ink">
-                {activeConcept.mechanisms.slice(0, 4).map((m) => (
-                  <li key={`${m.node_id}-${m.label}`}>
-                    <strong className="font-semibold text-ink-bold">{m.label}</strong>：{m.summary}
-                  </li>
-                ))}
-              </ul>
+            {activeConcept.continent_ids.length > 0 && (
+              <>
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
+                  所属大陆（点击查看综合文档）
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeConcept.continent_ids.map((cid) => (
+                    <button
+                      key={cid}
+                      type="button"
+                      onClick={() => onSelectContinent(cid)}
+                      className="rounded-full border border-line bg-surface-head px-2.5 py-0.5 text-[11.5px] text-accent transition-colors hover:border-line-focus hover:bg-hl"
+                    >
+                      {contById.get(cid)?.title ?? cid}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {incidentLinks.length > 0 && (
+              <>
+                <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
+                  相关机理连线
+                </div>
+                <ul className="m-0 flex list-none flex-col gap-1.5 pl-0 text-xs leading-relaxed">
+                  {incidentLinks.map((link) => {
+                    const peerId =
+                      link.source_concept_id === activeConcept.id
+                        ? link.target_concept_id
+                        : link.source_concept_id;
+                    const peerName = conceptById.get(peerId)?.canonical ?? peerId;
+                    return (
+                      <li
+                        key={link.id}
+                        className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-head/60 px-2.5 py-1.5"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => onSelect({ kind: "lateral_link", id: link.id })}
+                          className={`rounded px-1.5 py-0.5 text-[10.5px] font-medium ${
+                            link.kind === "resonance"
+                              ? "bg-accent/15 text-accent"
+                              : link.kind === "contrast"
+                                ? "bg-warn/15 text-warn"
+                                : "bg-surface text-ink-dim"
+                          }`}
+                        >
+                          {linkKindLabel(link.kind)}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSelect({ kind: "concept", id: peerId })}
+                          className="font-semibold text-ink-bold hover:text-accent"
+                        >
+                          {peerName}
+                        </button>
+                        <span className="text-[11px] text-ink-dim">· {link.label}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
             <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
               原始画布提问足迹
@@ -232,7 +295,7 @@ export function InspectorDrawer({
           </section>
         )}
 
-        {activeContinent && (
+        {!hasSpecificSelection && activeContinent && (
           <section className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
               {activeContinent.title} · 子岛与边界

@@ -9,6 +9,8 @@ import {
   AtlasLayoutSchema,
   type AtlasManifest,
   AtlasManifestSchema,
+  type AtlasModelConfig,
+  AtlasModelConfigSchema,
   type AtlasOverrides,
   AtlasOverridesSchema,
   type AtlasRules,
@@ -20,6 +22,7 @@ import {
   type ContinentSourceRef,
   type DagPass2Response,
   DagPass2ResponseSchema,
+  defaultAtlasModelConfig,
   emptyManifest,
   emptyOverrides,
   emptyRules,
@@ -385,6 +388,30 @@ export class AtlasStore {
   async saveRules(rules: AtlasRules): Promise<void> {
     const validated = AtlasRulesSchema.parse(rules);
     await writeJsonAtomic(path.join(this.atlasDir, "atlas-rules.json"), validated);
+  }
+
+  async loadModelConfig(): Promise<AtlasModelConfig> {
+    const defaults = defaultAtlasModelConfig();
+    const raw = await readJsonFile(path.join(this.atlasDir, "config.json"));
+    if (!raw) return defaults;
+    const parsed = AtlasModelConfigSchema.safeParse(raw);
+    if (!parsed.success) return defaults;
+    return {
+      schema_version: defaults.schema_version,
+      fast: {
+        ...defaults.fast,
+        ...parsed.data.fast,
+      },
+      strong: {
+        ...defaults.strong,
+        ...parsed.data.strong,
+      },
+    };
+  }
+
+  async saveModelConfig(config: AtlasModelConfig): Promise<void> {
+    const validated = AtlasModelConfigSchema.parse(config);
+    await writeJsonAtomic(path.join(this.atlasDir, "config.json"), validated);
   }
 
   async appendFeedbackRecord(record: FeedbackRecord): Promise<void> {
