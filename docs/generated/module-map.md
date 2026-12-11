@@ -86,6 +86,7 @@ This inventory is derived from the source tree.
 - `src/node/bridge/agents/opencode-config.js`
 - `src/node/bridge/agents/opencode.js`
 - `src/node/bridge/agents/provider-proxy.js`
+- `src/node/bridge/atlas.js`
 - `src/node/bridge/config.js`
 - `src/node/bridge/cors.js`
 - `src/node/bridge/document-image-import.js`
@@ -205,6 +206,7 @@ This inventory is derived from the source tree.
 
 - `src/web/app.js`
 - `src/web/app/utilities.js`
+- `src/web/atlas/atlas-panel.js`
 - `src/web/canvas-runtime-loader.js`
 - `src/web/canvas-runtime.js`
 - `src/web/hole-id.js`

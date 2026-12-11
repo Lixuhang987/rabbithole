@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { queryAtlas } from "../core/query.js";
 import {
   AtlasRulesSchema,
   canonicalBridgeKey,
@@ -14,6 +15,7 @@ import {
   createChannelABridgeModelPort,
 } from "./bridge-model-port.js";
 import { type CompileProgress, compileLearningAtlas } from "./compiler.js";
+import { evolveContinent, runGlobalAsk, steerContinents } from "./global-ask-service.js";
 import { processReaderFeedback } from "./reflection.js";
 import { AtlasStore, resolveRabbitholeDir } from "./store.js";
 
@@ -95,24 +97,23 @@ async function runCompileCli(args: string[]): Promise<void> {
           compiled_threads: result.compiledThreads,
           cached_threads: result.cachedThreads,
           pruned_holes: result.prunedHoles,
+          updated_overviews: result.updatedOverviews,
           used_pass2_llm: result.usedPass2Llm,
           stats: result.index.stats,
-          territories: result.index.territories.map((t) => ({
-            id: t.id,
-            parent_id: t.parent_id,
-            depth: t.depth,
-            is_leaf: t.is_leaf,
-            name: t.name,
-            concepts: t.concept_ids.length,
-            spine_steps: t.causal_spine.length,
-            frontiers: t.frontier_ids.length,
+          continents: result.index.continents.map((c) => ({
+            id: c.id,
+            title: c.title,
+            origin: c.origin,
+            pinned: c.pinned,
+            modules: c.module_ids.length,
+            concepts: c.concept_ids.length,
+            overview_chars: c.document_markdown.length,
+            frontiers: c.frontier_ids.length,
           })),
-          sample_bridges: result.index.bridges.slice(0, 8).map((b) => ({
+          sample_lateral_links: result.index.lateral_links.slice(0, 10).map((b) => ({
+            kind: b.kind,
             label: b.label,
-            cross_hole: b.is_cross_hole,
             llm: b.verified_by_llm,
-            from: b.source_evidence.hole_title,
-            to: b.target_evidence.hole_title,
           })),
           sample_frontiers: result.index.frontiers
             .filter((f) => f.status === "frontier")
@@ -199,6 +200,98 @@ async function runServeCli(args: string[]): Promise<void> {
             evidence_count: c.inquiry_evidence.length,
           }));
         sendJson(res, 200, { matches });
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/atlas/query") {
+        const body = (await readJsonBody(req)) as { query?: string; anchor_hole_id?: string };
+        const [index, digests] = await Promise.all([store.loadIndex(), store.loadAllDigests()]);
+        if (!index || !body.query?.trim()) {
+          sendJson(res, 400, { error: "index and query are required" });
+          return;
+        }
+        const recall = queryAtlas(index, digests, {
+          query: body.query.trim(),
+          ...(body.anchor_hole_id ? { anchorHoleId: body.anchor_hole_id } : {}),
+        });
+        sendJson(res, 200, recall);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/atlas/steer") {
+        const body = (await readJsonBody(req)) as {
+          instruction?: string;
+          backend?: BridgeBackendName;
+          model?: string;
+        };
+        if (!body.instruction?.trim()) {
+          sendJson(res, 400, { error: "instruction is required" });
+          return;
+        }
+        const portHandle = await createChannelABridgeModelPort({
+          ...(body.backend || defaultBackend ? { backend: body.backend ?? defaultBackend! } : {}),
+          ...(body.model || defaultModel ? { model: body.model ?? defaultModel! } : {}),
+        }).catch(() => null);
+        try {
+          const result = await steerContinents({
+            store,
+            modelPort: portHandle,
+            instruction: body.instruction.trim(),
+          });
+          sendJson(res, 200, result);
+        } finally {
+          await portHandle?.close();
+        }
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/atlas/global-ask") {
+        const body = (await readJsonBody(req)) as {
+          question?: string;
+          anchor_hole_id?: string;
+          backend?: BridgeBackendName;
+          model?: string;
+        };
+        if (!body.question?.trim()) {
+          sendJson(res, 400, { error: "question is required" });
+          return;
+        }
+        const portHandle = await createChannelABridgeModelPort({
+          ...(body.backend || defaultBackend ? { backend: body.backend ?? defaultBackend! } : {}),
+          ...(body.model || defaultModel ? { model: body.model ?? defaultModel! } : {}),
+        }).catch(() => null);
+        try {
+          const result = await runGlobalAsk({
+            store,
+            syncPort: portHandle,
+            overviewPort: portHandle,
+            question: body.question.trim(),
+            ...(body.anchor_hole_id ? { anchorHoleId: body.anchor_hole_id } : {}),
+          });
+          sendJson(res, 200, result);
+        } finally {
+          await portHandle?.close();
+        }
+        return;
+      }
+
+      const evolveMatch = /^\/api\/atlas\/continents\/([^/]+)\/evolve$/.exec(url.pathname);
+      if (req.method === "POST" && evolveMatch?.[1]) {
+        const portHandle = await createChannelABridgeModelPort({
+          ...(defaultBackend ? { backend: defaultBackend } : {}),
+          ...(defaultModel ? { model: defaultModel } : {}),
+        }).catch(() => null);
+        try {
+          const result = await evolveContinent({
+            store,
+            syncPort: portHandle,
+            overviewPort: portHandle,
+            continentId: decodeURIComponent(evolveMatch[1]),
+          });
+          sendJson(res, 200, result);
+        } finally {
+          await portHandle?.close();
+        }
         return;
       }
 

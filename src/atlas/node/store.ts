@@ -2,8 +2,6 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Pass2Response } from "../core/prompts.js";
-import { Pass2ResponseSchema } from "../core/prompts.js";
 import {
   type AtlasIndex,
   AtlasIndexSchema,
@@ -17,6 +15,11 @@ import {
   AtlasRulesSchema,
   type ConceptConsolidation,
   ConceptConsolidationSchema,
+  type Continent,
+  ContinentSchema,
+  type ContinentSourceRef,
+  type DagPass2Response,
+  DagPass2ResponseSchema,
   emptyManifest,
   emptyOverrides,
   emptyRules,
@@ -26,9 +29,9 @@ import {
   FrontierBriefingResponseSchema,
   type HoleDigestFile,
   HoleDigestFileSchema,
+  type ModuleSpineResponse,
+  ModuleSpineResponseSchema,
   type RawHoleDocument,
-  type SubTerritorySynthesis,
-  SubTerritorySynthesisSchema,
 } from "../core/schema.js";
 
 export interface LoadedLibrary {
@@ -69,6 +72,7 @@ export class AtlasStore {
   readonly foldersDir: string;
   readonly atlasDir: string;
   readonly digestsDir: string;
+  readonly continentsDir: string;
 
   constructor(rabbitholeDir: string = resolveRabbitholeDir()) {
     this.rabbitholeDir = path.resolve(rabbitholeDir);
@@ -76,6 +80,7 @@ export class AtlasStore {
     this.foldersDir = path.join(this.rabbitholeDir, "folders");
     this.atlasDir = path.join(this.rabbitholeDir, "atlas");
     this.digestsDir = path.join(this.atlasDir, "digests");
+    this.continentsDir = path.join(this.atlasDir, "continents");
   }
 
   /** Strictly read-only load of all persisted Rabbithole documents and folder names. */
@@ -150,19 +155,19 @@ export class AtlasStore {
     return out.sort((a, b) => a.hole_id.localeCompare(b.hole_id));
   }
 
-  async loadPass2Cache(): Promise<{ signature: string; response: Pass2Response } | null> {
-    const raw = (await readJsonFile(path.join(this.atlasDir, "pass2.json"))) as {
+  async loadDagPass2Cache(): Promise<{ signature: string; response: DagPass2Response } | null> {
+    const raw = (await readJsonFile(path.join(this.atlasDir, "pass2-dag.json"))) as {
       signature?: string;
       response?: unknown;
     } | null;
     if (!raw || typeof raw.signature !== "string") return null;
-    const parsed = Pass2ResponseSchema.safeParse(raw.response);
+    const parsed = DagPass2ResponseSchema.safeParse(raw.response);
     return parsed.success ? { signature: raw.signature, response: parsed.data } : null;
   }
 
-  async savePass2Cache(signature: string, response: Pass2Response): Promise<void> {
-    const validated = Pass2ResponseSchema.parse(response);
-    await writeJsonAtomic(path.join(this.atlasDir, "pass2.json"), { signature, response: validated });
+  async saveDagPass2Cache(signature: string, response: DagPass2Response): Promise<void> {
+    const validated = DagPass2ResponseSchema.parse(response);
+    await writeJsonAtomic(path.join(this.atlasDir, "pass2-dag.json"), { signature, response: validated });
   }
 
   async pruneOrphanDigests(validHoleIds: Set<string>): Promise<string[]> {
@@ -197,30 +202,120 @@ export class AtlasStore {
     });
   }
 
-  async loadSubTerritoryCache(): Promise<{
+  async loadModuleSpinesCache(): Promise<{
     signature: string;
-    response: SubTerritorySynthesis[];
+    response: ModuleSpineResponse;
   } | null> {
-    const raw = (await readJsonFile(path.join(this.atlasDir, "pass2-sub.json"))) as {
+    const raw = (await readJsonFile(path.join(this.atlasDir, "pass2-spines.json"))) as {
       signature?: string;
-      response?: unknown[];
+      response?: unknown;
     } | null;
-    if (!raw || typeof raw.signature !== "string" || !Array.isArray(raw.response)) return null;
-    const parsedList: SubTerritorySynthesis[] = [];
-    for (const item of raw.response) {
-      const parsed = SubTerritorySynthesisSchema.safeParse(item);
-      if (!parsed.success) return null;
-      parsedList.push(parsed.data);
-    }
-    return { signature: raw.signature, response: parsedList };
+    if (!raw || typeof raw.signature !== "string") return null;
+    const parsed = ModuleSpineResponseSchema.safeParse(raw.response);
+    return parsed.success ? { signature: raw.signature, response: parsed.data } : null;
   }
 
-  async saveSubTerritoryCache(signature: string, response: SubTerritorySynthesis[]): Promise<void> {
-    const validated = response.map((r) => SubTerritorySynthesisSchema.parse(r));
-    await writeJsonAtomic(path.join(this.atlasDir, "pass2-sub.json"), {
+  async saveModuleSpinesCache(signature: string, response: ModuleSpineResponse): Promise<void> {
+    const validated = ModuleSpineResponseSchema.parse(response);
+    await writeJsonAtomic(path.join(this.atlasDir, "pass2-spines.json"), {
       signature,
       response: validated,
     });
+  }
+
+  async loadContinent(id: string): Promise<Continent | null> {
+    const safeId = id.replace(/[^\p{Script=Han}a-zA-Z0-9_-]/gu, "_");
+    const raw = await readJsonFile(path.join(this.continentsDir, `${safeId}.json`));
+    if (!raw) return null;
+    const parsed = ContinentSchema.safeParse(raw);
+    return parsed.success ? parsed.data : null;
+  }
+
+  async saveContinent(continent: Continent): Promise<void> {
+    const validated = ContinentSchema.parse(continent);
+    const safeId = validated.id.replace(/[^\p{Script=Han}a-zA-Z0-9_-]/gu, "_");
+    await writeJsonAtomic(path.join(this.continentsDir, `${safeId}.json`), validated);
+  }
+
+  async deleteContinent(id: string): Promise<void> {
+    const safeId = id.replace(/[^\p{Script=Han}a-zA-Z0-9_-]/gu, "_");
+    await fs.rm(path.join(this.continentsDir, `${safeId}.json`), { force: true }).catch(() => {});
+  }
+
+  async loadAllContinents(): Promise<Continent[]> {
+    const entries = await fs.readdir(this.continentsDir, { withFileTypes: true }).catch(() => []);
+    const out: Continent[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+      const raw = await readJsonFile(path.join(this.continentsDir, entry.name));
+      if (!raw) continue;
+      const parsed = ContinentSchema.safeParse(raw);
+      if (parsed.success) out.push(parsed.data);
+    }
+    return out.sort(
+      (a, b) => Number(b.pinned) - Number(a.pinned) || b.updated_at.localeCompare(a.updated_at),
+    );
+  }
+
+  async loadRawNodeExcerpts(
+    refs: ContinentSourceRef[],
+    maxCharsPerNode = 1100,
+  ): Promise<
+    Array<{
+      hole_id: string;
+      hole_title: string;
+      node_id: string;
+      node_title: string;
+      question: string;
+      excerpt: string;
+    }>
+  > {
+    const byHole = new Map<string, ContinentSourceRef[]>();
+    for (const ref of refs) {
+      const list = byHole.get(ref.hole_id) ?? [];
+      list.push(ref);
+      byHole.set(ref.hole_id, list);
+    }
+    const out: Array<{
+      hole_id: string;
+      hole_title: string;
+      node_id: string;
+      node_title: string;
+      question: string;
+      excerpt: string;
+    }> = [];
+    for (const [holeId, holeRefs] of byHole.entries()) {
+      const safeHole = holeId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const raw = (await readJsonFile(
+        path.join(this.documentsDir, safeHole, "hole.json"),
+      )) as RawHoleDocument | null;
+      if (!raw || !Array.isArray(raw.nodes)) continue;
+      const nodeMap = new Map(raw.nodes.map((n) => [n.id, n]));
+      for (const ref of holeRefs) {
+        const node = nodeMap.get(ref.node_id);
+        if (!node || !node.markdown) continue;
+        const clean = node.markdown.replace(/\s+/g, " ").trim();
+        const excerpt = clean.length > maxCharsPerNode ? `${clean.slice(0, maxCharsPerNode)}…` : clean;
+        out.push({
+          hole_id: holeId,
+          hole_title: raw.title || ref.hole_title,
+          node_id: node.id,
+          node_title: node.title || ref.resolved_question,
+          question: ref.resolved_question,
+          excerpt,
+        });
+      }
+    }
+    return out;
+  }
+
+  async appendRecallLog(entry: Record<string, unknown>): Promise<void> {
+    await fs.mkdir(this.atlasDir, { recursive: true });
+    await fs.appendFile(
+      path.join(this.atlasDir, "recall-logs.jsonl"),
+      `${JSON.stringify({ timestamp: new Date().toISOString(), ...entry })}\n`,
+      "utf8",
+    );
   }
 
   async loadFrontierBriefingCache(): Promise<{

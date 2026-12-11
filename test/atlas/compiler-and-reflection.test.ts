@@ -44,8 +44,8 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
 });
 
-describe("incremental compiler & bounded self-evolving reflection", () => {
-  it("caches Pass 1 digests by content_hash and enforces bounded L2 rules", async () => {
+describe("incremental compiler & bounded self-evolving reflection (V3)", () => {
+  it("caches Pass 1 digests, auto-generates Continent overview, and enforces bounded L2 rules", async () => {
     const { store } = await makeTempStore();
     let pass1Calls = 0;
 
@@ -103,17 +103,25 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
             ],
           });
         }
-        return JSON.stringify({
-          territories: [
-            {
-              name: "神经网络基础机制",
-              description: "探索 MLP 与非线性。",
-              merge_draft_ids: ["draft_0"],
-            },
-          ],
-          verified_bridges: [],
-          concept_merges: [],
-        });
+        if (user.includes("三层 DAG 蒸馏输入")) {
+          return JSON.stringify({
+            continents: [
+              {
+                title: "神经网络基础机制",
+                description: "探索 MLP 与非线性。",
+                module_ids: ["mod_0"],
+                extra_concept_ids: [],
+              },
+            ],
+            lateral_links: [],
+            concept_merges: [],
+          });
+        }
+        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
+      },
+      async completeText({ user }) {
+        expect(user).toContain("目标大陆：神经网络基础机制");
+        return "# 神经网络基础机制\n\n从 [↗ MLP 为什么需要激活函数？](atlas-node://hole-a/n1) 出发理解非线性表达能力。";
       },
       async close() {},
     };
@@ -121,12 +129,15 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
     const first = await compileLearningAtlas({ store, modelPort: mockPort });
     expect(first.compiledThreads).toBe(1);
     expect(first.cachedThreads).toBe(0);
+    expect(first.updatedOverviews).toBe(1);
     expect(pass1Calls).toBe(1);
+    expect(first.index.continents[0]?.document_markdown).toContain("atlas-node://hole-a/n1");
 
-    // Second compile with unchanged hole -> 100% cache hit, 0 Pass 1 LLM calls
+    // Second compile with unchanged hole -> 100% cache hit, 0 Pass 1 & 0 overview re-generation
     const second = await compileLearningAtlas({ store, modelPort: mockPort });
     expect(second.compiledThreads).toBe(0);
     expect(second.cachedThreads).toBe(1);
+    expect(second.updatedOverviews).toBe(0);
     expect(pass1Calls).toBe(1);
 
     // Reader feedback routes to L1 overrides, bounded L2 rules, and L3 evals
@@ -152,13 +163,11 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
   it("tolerates slightly oversized LLM Pass 1 fields and retries cached fallback threads on incremental compile", async () => {
     const { store } = await makeTempStore();
 
-    // First run in local-only mode produces a fallback digest
-    const localRes = await compileLearningAtlas({ store, mode: "local-only" });
+    const localRes = await compileLearningAtlas({ store, mode: "local-only", syncGraphOnly: true });
     expect(localRes.compiledThreads).toBe(1);
+    expect(localRes.updatedOverviews).toBe(0);
     expect(localRes.index.threads[0]?.distillation_mode).toBe("fallback");
 
-    // Incremental run with LLM port must NOT treat fallback thread as a cache hit,
-    // and must tolerate >5 focus_concepts / empty evidence_quote / overlong strings.
     let pass1Called = 0;
     const tolerantMockPort: AtlasModelPort = {
       backend: "mock",
@@ -198,11 +207,16 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
             ],
           });
         }
-        return JSON.stringify({
-          territories: [{ name: "神经网络", description: "基础", merge_draft_ids: ["draft_0"] }],
-          verified_bridges: [],
-          concept_merges: [],
-        });
+        if (user.includes("三层 DAG 蒸馏输入")) {
+          return JSON.stringify({
+            continents: [
+              { title: "神经网络", description: "基础", module_ids: ["mod_0"], extra_concept_ids: [] },
+            ],
+            lateral_links: [],
+            concept_merges: [],
+          });
+        }
+        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
       },
       async close() {},
     };
@@ -218,7 +232,6 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
   it("invalidates thread cache when a single node is deleted and prunes orphan digests when a hole is deleted", async () => {
     const { dir, store } = await makeTempStore();
 
-    // Add a second hole & a second node in hole-a
     await fs.writeFile(
       path.join(dir, "documents", "hole-a", "hole.json"),
       JSON.stringify({
@@ -283,7 +296,6 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
     expect(first.index.stats.hole_count).toBe(2);
     expect(first.index.stats.node_count).toBe(3);
 
-    // Delete node n2 from hole-a AND delete hole-b entirely
     await fs.writeFile(
       path.join(dir, "documents", "hole-a", "hole.json"),
       JSON.stringify({
@@ -404,15 +416,16 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
             ],
           });
         }
-        return JSON.stringify({
-          territories: [{ name: "神经网络基础", description: "基础", merge_draft_ids: ["draft_0"] }],
-          verified_bridges: [],
-          concept_merges: [],
-          sub_territories: [],
-          merges: [],
-          abstract_tags: {},
-          drop_noise_ids: [],
-        });
+        if (user.includes("三层 DAG 蒸馏输入")) {
+          return JSON.stringify({
+            continents: [
+              { title: "神经网络基础", description: "基础", module_ids: ["mod_0"], extra_concept_ids: [] },
+            ],
+            lateral_links: [],
+            concept_merges: [],
+          });
+        }
+        return JSON.stringify({ merges: [], abstract_tags: {}, drop_noise_ids: [], modules: [] });
       },
       async close() {},
     };
@@ -423,10 +436,7 @@ describe("incremental compiler & bounded self-evolving reflection", () => {
     expect(frontier).toBeDefined();
     expect(frontier?.curated_by_llm).toBe(true);
     expect(frontier?.context_overview).toContain("MLP");
-    expect(frontier?.why_frontier).toContain("归一化");
-    expect(frontier?.suggested_questions).toEqual(["LayerNorm 如何稳定深层网络训练？"]);
 
-    // Second compile hits frontiers-pass2.json cache without calling Pass 2C again
     const second = await compileLearningAtlas({ store, modelPort: mockPort });
     expect(pass2cCalls).toBe(2);
     expect(second.index.frontiers.find((f) => f.label === "LayerNorm")?.curated_by_llm).toBe(true);

@@ -4,6 +4,7 @@ import { validateImageAssetName } from "../../core/assets.js";
 import { isNoteNode } from "../../core/hole/ask.js";
 import { Run } from "../../core/hole/run.js";
 import { buildNodeAnsweredEvent } from "../../core/hole-host.js";
+import { randomId } from "../../core/utils.js";
 import { ProviderError, normalizeProviderError } from "../provider/errors.js";
 import { DirectHostBase } from "./direct-host-base.js";
 import {
@@ -250,14 +251,61 @@ export class DirectHostGeneration extends DirectHostBase {
       }
     }
     const title = this.state.nodes.get(nodeId).title;
-    this.dispatch({ type: "hole_title", title });
-    this.title = title;
+    if (nodeId === this.state.root_id) {
+      this.dispatch({ type: "hole_title", title });
+      this.title = title;
+    }
     const finalNode = this.state.nodes.get(nodeId);
     this.abortByNode.delete(nodeId);
     this.emit(buildNodeAnsweredEvent(finalNode, { parent_id: null }));
     this.emitConversation(finalNode);
     await this.flushSave();
     await this.onRootAnswered?.(finalNode);
+  }
+
+  /**
+   * Creates a new independent root tree on the current canvas (no parent fork),
+   * used when highlighting text inside a Learning Atlas Continent overview.
+   * @param {string} question
+   */
+  async createStandaloneRootExplainer(question) {
+    if (this.disposed) return null;
+    const cleanQuestion = String(question || "").trim();
+    if (!cleanQuestion) return null;
+    let maxY = 0;
+    for (const existing of this.state.nodes.values()) {
+      const bottom = (existing.position?.y || 0) + (existing.size?.h || 540);
+      if (bottom > maxY) maxY = bottom;
+    }
+    const nodeId = randomId("root");
+    this.dispatch(
+      {
+        type: "branch_request",
+        request_id: randomId("req"),
+        node_id: nodeId,
+        parent_id: null,
+        selected_text: "",
+        question: cleanQuestion,
+        lens: null,
+        anchor: null,
+        branch_type: "followup",
+        position: { x: 0, y: maxY > 0 ? maxY + 120 : 0 },
+        size: { w: 560, h: 620 },
+      },
+      { now: new Date().toISOString() },
+    );
+    await this.flushSave();
+    const controller = new AbortController();
+    const previous = this.abortByNode.get(nodeId);
+    if (previous) previous.abort();
+    this.abortByNode.set(nodeId, controller);
+    this.setGenerationState(nodeId, { state: "running" });
+    queueMicrotask(() =>
+      this.runRootAnswer(nodeId, cleanQuestion, controller).catch((err) => {
+        this.handleAnswerError(nodeId, err, controller.signal, {});
+      }),
+    );
+    return nodeId;
   }
 
   async runAnswer(nodeId, controller, { withoutAttachment = false } = {}) {

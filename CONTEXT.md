@@ -59,3 +59,25 @@ and requests a brief answer to the current question.
 **Answer attempt**:
 One generation of a new article or an answer to an article Ask. Stopping ends
 that attempt; retrying begins another attempt rather than resuming it.
+
+### Learning Atlas
+
+**Continent**:
+A top-level knowledge domain in Learning Atlas, created automatically, steered by reader instructions, or created from a Global Ask, owning a Continent overview.
+_Avoid_: Territory, Global Synthesis Doc, Root Island
+
+**Continent overview**:
+A living, knowledge-hierarchy overview owned by one Continent that is replaced in full when the Continent evolves, remaining unmutated and unforked during highlight-ask exploration and excluded from Atlas source indexing.
+_Avoid_: Synthesis document, Summary, Overview note, Read-only doc
+
+**Topic module**:
+A reusable mid-level thematic cluster with a directed causal spine and no standalone long document, attachable to multiple Continents.
+_Avoid_: Sub-territory, Recursive cluster
+
+**Shared concept**:
+A deduplicated canonical technical entity that may be referenced by multiple Topic modules and Continents as a convergence bridge.
+_Avoid_: Fragment, Tag
+
+**Lateral link**:
+A high-signal direct relationship between two Shared concepts of kind `causal`, `contrast`, or `resonance`.
+_Avoid_: Co-occurrence edge, Shared-tag edge

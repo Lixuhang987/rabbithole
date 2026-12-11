@@ -27,6 +27,7 @@ import { BridgeStateStore } from "./state.js";
 import { bridgeDirectory, readOrCreateBridgeToken, tokenMatches } from "./token.js";
 import { FsStore } from "./store/fs-store.js";
 import { readBridgeConfig, bridgeConfigEnv, publicBridgeConfig, saveBridgeConfig } from "./config.js";
+import { createAtlasBridgeHandler } from "./atlas.js";
 import { handleStoreRequest } from "./store/http.js";
 import {
   closeServerGracefully,
@@ -84,7 +85,8 @@ export async function createBridge({
     env,
     regenerate: newToken,
   });
-  const store = new FsStore({ directory: bridgeDirectory(env) });
+  const rabbitholeDir = bridgeDirectory(env);
+  const store = new FsStore({ directory: rabbitholeDir });
   const config = await readBridgeConfig(env);
   const codexCwd = await fs.mkdtemp(path.join(os.tmpdir(), "rabbithole-bridge-codex-"));
   await fs.chmod(codexCwd, 0o700);
@@ -118,6 +120,13 @@ export async function createBridge({
   let restarting = false;
   const activeAttempts = new Map();
   const recentAttempts = new RecentGenerationAttempts();
+  const handleAtlasRequest = createAtlasBridgeHandler({
+    rabbitholeDir,
+    store,
+    backends: state.backends,
+    env,
+    sendJson,
+  });
   const sessionTurns = new Map();
 
   function reserveSession(session) {
@@ -308,6 +317,11 @@ export async function createBridge({
       if (url.pathname.startsWith("/bridge/store/")) {
         assertAvailable();
         await handleStoreRequest(req, res, url, store, sendJson);
+        return;
+      }
+      if (url.pathname.startsWith("/bridge/atlas/")) {
+        assertAvailable();
+        await handleAtlasRequest(req, res, url);
         return;
       }
       const generationResult = /^\/bridge\/generate\/([^/]+)(\/cancel)?$/.exec(url.pathname);

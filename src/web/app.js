@@ -232,6 +232,35 @@ function initAppChrome() {
   });
   document.getElementById("t-rail")?.addEventListener("click", () => toggleRail());
   document.getElementById("t-new")?.addEventListener("click", (event) => requestNewRabbithole({ source: "button", trigger: /** @type {HTMLElement} */ (event.currentTarget) }));
+  const atlasDrawer = document.getElementById("atlas-drawer");
+  const atlasToggle = document.getElementById("t-atlas");
+  if (atlasDrawer && atlasToggle) {
+    /** @type {Promise<ReturnType<typeof import("./atlas/atlas-panel.js").initAtlasPanel>> | null} */
+    let atlasPanelPromise = null;
+    atlasToggle.addEventListener("click", () => {
+      if (!atlasPanelPromise) {
+        atlasPanelPromise = import("./atlas/atlas-panel.js").then(({ initAtlasPanel }) => {
+          const panel = initAtlasPanel({
+            drawer: atlasDrawer,
+            toggleButton: atlasToggle,
+            getSettings: () => loadSettings(),
+            getCurrentHoleId: () => currentHoleId,
+            getHost: () => currentHost,
+            navigateToNode: async (holeId, nodeId) => {
+              if (holeId !== currentHoleId) {
+                const targetHole = await store?.loadHole(holeId);
+                if (targetHole) await mountHole(targetHole, { replace: false });
+              }
+              currentUi?.openNode?.(nodeId);
+            },
+            notify: (msg) => toastNotice?.show?.(msg, { duration: 3200 }),
+          });
+          panel.open();
+          return panel;
+        });
+      }
+    });
+  }
   const projectTrigger = document.getElementById("t-project");
   const projectMenu = document.getElementById("project-menu");
   projectTrigger?.addEventListener("click", () => projectMenuPopover ? closeProjectMenu() : openProjectMenu());

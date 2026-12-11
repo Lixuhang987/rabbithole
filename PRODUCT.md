@@ -5,25 +5,15 @@ documents that readers can explore independently.
 
 ## Learning Atlas
 
-Opening Learning Atlas takes the reader directly to a relationship graph generated
-from their saved Rabbithole question history. A reader can start anywhere on
-the graph, follow a connection, and return to the question that explains it.
-Derivation runs one way, from the saved record to the Atlas. The original
-questions and canvas tree remain the source of truth.
+Opening Learning Atlas takes the reader to a three-tier DAG of their saved Rabbithole history alongside synthesized overview reading. Derivation runs one way, from saved Rabbithole canvases (source of truth) to the Atlas. **Continent overviews** live outside canvas documents: they are excluded from Atlas source indexing and never serve as conversation fork history, remaining unmutated during highlight-ask exploration while evolving by full replacement when the Continent updates.
 
-Each Atlas node has a `kind`. The initial vocabulary follows Third Brain:
-`excerpt` (原文摘录), `idea` (想法), `method` (方法), `concept` (概念),
-`observation` (观察), `question` (问题), and `quote` (引文).
-Each node also has a `facets` object with three lists of labels:
-`topics`, `concepts`, and `mechanisms`.
-
-The first version connects nodes in two ways:
-
-- A directed edge follows a recorded question from the concept it arose from
-  to the concept it asks about. The question explains the direction.
-- A shared-facet edge connects two nodes with a common value in the same
-  facet field. The field and value explain the connection, for example
-  `topics` containing `分布式系统` on both nodes. Either end can be explored first.
+- **Continents** are the top-level knowledge domains, created automatically during Atlas compilation, steered by reader instructions, or created directly from a canvas **Global Ask** (pinned by default against automated re-clustering unless explicitly deleted or merged). Each Continent carries a **Continent overview** organized by knowledge hierarchy with source links back to original canvas nodes.
+- **Topic modules** sit beneath Continents as lightweight, reusable cognitive bridges carrying a directed causal spine and no standalone long document; one Topic module can belong to multiple Continents.
+- **Shared concepts** are deduplicated canonical entities referenced across Topic modules and Continents, surfacing where separate explorations converge. High-signal lateral relationships connect concepts directly via `causal`, `contrast`, and `resonance` links.
+- **Canvas Global Ask** runs a normal incremental Atlas compilation through the shared concept and Topic module graph (without regenerating unrelated stale Continent overviews), performs one-step automatic retrieval over the up-to-date Atlas graph, and generates a pinned Continent overview using the active canvas folder's working directory, configured Bridge backend/model/reasoning effort, and all enabled Bridge tools with live staged progress and cancellation. Unvisited Frontier topics requested in a Global Ask receive a concise 1–2 paragraph architectural skeleton explicitly labeled as an unvisited boundary.
+- **Explicit Atlas compilation** remains strictly user-triggered (no background auto-compilation), automatically updating affected Continent overviews using a neutral working directory (no unrelated repo-specific directory).
+- Highlighting text inside a Continent overview in a canvas starts an independent new root tree on that canvas rather than a child fork; initiating exploration from the standalone Atlas defaults to creating a new canvas (with an option to append as a new root tree to an existing canvas).
+- **Dual-focus Atlas UI** pairs the Continent overview reader (vertical hierarchical reading and steering) with a three-tier Convergence Bridge Map (highlighting multi-Continent shared concepts and lateral mechanism links).
 
 ## Canvas and generation
 

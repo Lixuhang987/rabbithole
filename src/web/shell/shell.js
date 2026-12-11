@@ -7,7 +7,8 @@ const TOOLBAR_BUNNY_MARK_SVG = iconSvg("bunny", { size: 16 });
 
 function webToolbarChrome() {
   return `${iconButtonMarkup({ id: "t-rail", title: "Rabbitholes · S", ariaLabel: "Toggle rabbitholes", ariaExpanded: "false", ariaControls: "web-rail", svgIconHtml: iconSvg("rail") })}`
-    + `${iconButtonMarkup({ id: "t-new", title: "New Rabbithole · N", ariaLabel: "New Rabbithole", svgIconHtml: iconSvg("new") })}`;
+    + `${iconButtonMarkup({ id: "t-new", title: "New Rabbithole · N", ariaLabel: "New Rabbithole", svgIconHtml: iconSvg("new") })}`
+    + `${iconButtonMarkup({ id: "t-atlas", title: "全局提问 / Learning Atlas", ariaLabel: "Toggle Learning Atlas panel", ariaExpanded: "false", ariaControls: "atlas-drawer", svgIconHtml: iconSvg("atlas") })}`;
 }
 
 export function mountWebShell() {
@@ -15,6 +16,7 @@ export function mountWebShell() {
   document.body.classList.add("mode-canvas", "web-shell");
   document.body.innerHTML = `<div id="canvas-root">${CANVAS_SHELL}</div>
     <aside id="web-rail" class="web-rail" aria-label="Rabbitholes" tabindex="-1"></aside>
+    <aside id="atlas-drawer" class="atlas-drawer" aria-label="Learning Atlas 全局综合视图" hidden></aside>
     <div id="composer-modal" class="composer-modal" hidden>
       <div class="composer-card" id="composer-card" tabindex="-1">
         <section id="composer-start" class="composer-start">

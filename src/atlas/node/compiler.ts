@@ -1,49 +1,51 @@
-import { computeGeographicLayout } from "../core/layout.js";
+import { computeConvergenceDagLayout } from "../core/layout.js";
 import {
+  applyDagPass2Synthesis,
   applyFrontierBriefings,
-  applyPass2Synthesis,
-  applySubTerritorySynthesis,
-  buildDraftAtlasGraph,
+  applyModuleSpines,
+  buildDraftDagGraph,
   buildFrontierBriefingInputs,
-  buildLocalLinks,
-  buildSubTerritoryPromptInputs,
+  buildModuleSpineInputs,
   computeAtlasStats,
 } from "../core/linker.js";
 import {
   buildConceptConsolidationPrompt,
+  buildDagStructurePrompt,
   buildFallbackNodeDigest,
   buildFrontierBriefingPrompt,
-  buildGlobalSynthesisPrompt,
-  buildSubTerritorySynthesisPrompt,
+  buildModuleSpinePrompt,
   buildThreadDistillationPrompt,
   type ConceptConsolidationInputItem,
-  type Pass2Response,
   parseConceptConsolidationResponse,
+  parseDagStructureResponse,
   parseFrontierBriefingResponse,
-  parseGlobalSynthesisResponse,
-  parseSubTerritorySynthesisResponse,
+  parseModuleSpineResponse,
   parseThreadDistillationResponse,
 } from "../core/prompts.js";
 import {
   ATLAS_SCHEMA_VERSION,
+  ATLAS_V3_SCHEMA_VERSION,
   type AtlasIndex,
   type AtlasRules,
   type ConceptConsolidation,
+  type Continent,
+  type DagPass2Response,
   type FrontierBriefingResponse,
   fnv1aHex,
   type HoleDigestFile,
+  type ModuleSpineResponse,
   type NodeDigest,
-  type SubTerritorySynthesis,
   type ThreadSummary,
 } from "../core/schema.js";
 import { computeHoleContentHash, type PreparedThread, segmentHoleIntoThreads } from "../core/threads.js";
 import type { AtlasModelPort } from "./bridge-model-port.js";
+import { buildOverviewInputFromGraph, generateOverviewMarkdown } from "./overview-builder.js";
 import type { AtlasStore } from "./store.js";
 
 export type CompileMode = "incremental" | "relink" | "local-only";
 
 export interface CompileProgress {
-  phase: "loading" | "pass1" | "pass15" | "linking" | "pass2" | "layout" | "done";
+  phase: "loading" | "pass1" | "pass15" | "linking" | "pass2" | "overviews" | "layout" | "done";
   completed: number;
   total: number;
   message: string;
@@ -55,6 +57,8 @@ export interface CompileOptions {
   mode?: CompileMode;
   force?: boolean;
   skipPass1?: boolean;
+  /** When true (Global Ask pre-step), updates digests & 3-tier DAG without regenerating unrelated Continent overviews. */
+  syncGraphOnly?: boolean;
   concurrency?: number;
   signal?: AbortSignal;
   onProgress?: (progress: CompileProgress) => void;
@@ -64,6 +68,7 @@ export interface CompileResult {
   index: AtlasIndex;
   compiledThreads: number;
   cachedThreads: number;
+  updatedOverviews: number;
   usedPass2Llm: boolean;
   prunedHoles: string[];
   durationMs: number;
@@ -149,12 +154,13 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
 
   report({ phase: "loading", completed: 0, total: 1, message: "读取 Rabbithole 本地学习库..." });
 
-  const [library, manifest, overrides, rules, previousLayout] = await Promise.all([
+  const [library, manifest, overrides, rules, previousLayout, savedContinents] = await Promise.all([
     options.store.loadLibrary(),
     options.store.loadManifest(),
     options.store.loadOverrides(),
     options.store.loadRules(),
     options.store.loadLayout(),
+    options.store.loadAllContinents(),
   ]);
 
   const extractionSig = rulesSignature(rules, ["extraction_rules"]);
@@ -163,7 +169,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   const backendLabel = options.modelPort
     ? `${options.modelPort.backend}:${options.modelPort.model}`
     : "local-baseline";
-  const compilerSignature = `atlas-v1|${backendLabel}|ext:${extractionSig}`;
+  const compilerSignature = `atlas-v3|${backendLabel}|ext:${extractionSig}`;
 
   let digests: HoleDigestFile[] = [];
   let compiledThreads = 0;
@@ -184,7 +190,6 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
       }
     }
   } else {
-    // Prune deleted holes' orphan digests immediately
     const validHoleIds = new Set(library.holes.map((h) => h.hole_id));
     prunedHoles = await options.store.pruneOrphanDigests(validHoleIds);
 
@@ -201,7 +206,8 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
           (mode === "local-only" ||
             existingDigest?.compiler_signature === compilerSignature ||
             (!options.force &&
-              existingDigest?.compiler_signature.startsWith("atlas-v1|") &&
+              (existingDigest?.compiler_signature.startsWith("atlas-v1|") ||
+                existingDigest?.compiler_signature.startsWith("atlas-v3|")) &&
               !existingDigest?.compiler_signature.includes("local-baseline")));
 
         return {
@@ -243,7 +249,6 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
         const thread = hw.preparedThreads[ti];
         if (!thread) continue;
 
-        // Match by stable thread_id, or migrate legacy tN_<lead> thread matching root + exact node_ids
         const cachedThread =
           hw.cachedThreadById.get(thread.thread_id) ??
           hw.cachedThreadsAll.find(
@@ -323,6 +328,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
               });
               distilled = parseThreadDistillationResponse(rawRetry, task.thread);
             } catch (retryError) {
+              if (options.signal?.aborted) throw retryError;
               const retryMsg = retryError instanceof Error ? retryError.message : String(retryError);
               process.stderr.write(
                 `[atlas:pass1:warn] ${task.thread.thread_id} retry failed, using fallback: ${retryMsg}\n`,
@@ -391,55 +397,41 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   // -------------------------------------------------------------------------
   // Stage 1.5: Concept Entity Consolidation & Abstract Mechanism Tagging
   // -------------------------------------------------------------------------
-  const preDraft = buildDraftAtlasGraph(digests, overrides);
+  const pinnedContinents = savedContinents.filter((c) => c.pinned);
+  const pinnedPromptRefs = pinnedContinents.map((c) => ({ title: c.title, scope_prompt: c.scope_prompt }));
+
+  const preDraft = buildDraftDagGraph(digests, overrides, [], undefined, pinnedPromptRefs);
   const consolidationSig = fnv1aHex(
     JSON.stringify({
-      ext: extractionSig,
-      conceptIds: preDraft.concepts.map((c) => [c.id, c.inquiry_evidence.length]),
-      pruned: prunedHoles.length,
+      backend: backendLabel,
+      rules: globalRulesSig,
+      concepts: preDraft.concepts.map((c) => `${c.id}:${c.inquiry_evidence.length}`),
     }),
   );
 
-  let consolidation: ConceptConsolidation = { merges: [], abstract_tags: {}, drop_noise_ids: [] };
+  let consolidation: ConceptConsolidation | undefined;
   const cachedConsolidation = options.force ? null : await options.store.loadConsolidationCache();
-
   if (mode === "relink" || (cachedConsolidation && cachedConsolidation.signature === consolidationSig)) {
-    consolidation = cachedConsolidation?.response ?? consolidation;
+    consolidation = cachedConsolidation?.response;
   } else if (mode !== "local-only" && options.modelPort && preDraft.concepts.length > 0) {
-    // Batch concepts by initial territory clusters (~85 items per batch)
-    const batches: ConceptConsolidationInputItem[][] = [];
-    let currentBatch: ConceptConsolidationInputItem[] = [];
-    const conceptsById = new Map(preDraft.concepts.map((c) => [c.id, c]));
-
-    for (const t of preDraft.draftTerritories) {
-      const items = t.concept_ids
-        .map((cid) => conceptsById.get(cid))
-        .filter((c): c is NonNullable<typeof c> => Boolean(c))
-        .map((c) => ({
-          id: c.id,
-          canonical: c.canonical,
-          inquiry_count: c.inquiry_evidence.length,
-          hole_titles: [...new Set(c.inquiry_evidence.map((e) => e.hole_title.slice(0, 28)))].slice(0, 3),
-          sample_question: (c.inquiry_evidence[0]?.resolved_question ?? "").slice(0, 90),
-        }));
-      if (currentBatch.length > 0 && currentBatch.length + items.length > 90) {
-        batches.push(currentBatch);
-        currentBatch = [];
-      }
-      if (items.length > 90) {
-        for (let i = 0; i < items.length; i += 85) {
-          batches.push(items.slice(i, i + 85));
-        }
-      } else {
-        currentBatch.push(...items);
-      }
-    }
-    if (currentBatch.length > 0) batches.push(currentBatch);
-
+    const items: ConceptConsolidationInputItem[] = preDraft.concepts.map((c) => ({
+      id: c.id,
+      canonical: c.canonical,
+      aliases: c.aliases.slice(0, 4),
+      inquiry_count: c.inquiry_evidence.length,
+      hole_titles: [...new Set(c.inquiry_evidence.map((e) => e.hole_title))].slice(0, 4),
+      sample_question: c.inquiry_evidence[0]?.resolved_question ?? "",
+      mechanisms: c.mechanisms.slice(0, 2).map((m) => m.label),
+    }));
     const knownHubs = preDraft.concepts
-      .filter((c) => c.inquiry_evidence.length >= 2)
-      .slice(0, 50)
-      .map((c) => `${c.id} (${c.canonical})`);
+      .filter((c) => c.revisit.is_revisited)
+      .slice(0, 40)
+      .map((c) => c.canonical);
+    const batchSize = 35;
+    const batches: ConceptConsolidationInputItem[][] = [];
+    for (let i = 0; i < items.length; i += batchSize) {
+      batches.push(items.slice(i, i + batchSize));
+    }
 
     report({
       phase: "pass15",
@@ -460,6 +452,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
         });
         return parseConceptConsolidationResponse(raw);
       } catch (err) {
+        if (options.signal?.aborted) throw err;
         const msg = err instanceof Error ? err.message : String(err);
         process.stderr.write(`[atlas:pass15:warn] consolidation batch failed: ${msg}\n`);
         return { merges: [], abstract_tags: {}, drop_noise_ids: [] } satisfies ConceptConsolidation;
@@ -493,60 +486,53 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
   }
 
   // -------------------------------------------------------------------------
-  // Stage 2: Deterministic Linker on Consolidated Concepts
+  // Stage 2: Deterministic 3-Tier DAG Linker on Consolidated Concepts
   // -------------------------------------------------------------------------
-  report({ phase: "linking", completed: 0, total: 1, message: "确定性图谱链接与递归集群构建..." });
-  let draft = buildDraftAtlasGraph(digests, overrides, [], consolidation);
+  report({ phase: "linking", completed: 0, total: 1, message: "构建三层 DAG 共享概念池与专题子岛..." });
+  let draft = buildDraftDagGraph(digests, overrides, [], consolidation, pinnedPromptRefs);
 
   // -------------------------------------------------------------------------
-  // Stage 3A: Pass 2A Global Continents & L1 Deep Mechanism Bridges
+  // Stage 3A: Pass 2A Continents (Multi-parent DAG) + Contrast/Resonance Links
   // -------------------------------------------------------------------------
   const pass2Sig = fnv1aHex(
     JSON.stringify({
       backend: backendLabel,
       rules: globalRulesSig,
       consolidationSig,
-      draftIds: draft.draftTerritories.map((t) => [t.id, t.concept_ids.slice(0, 8)]),
-      threadModes: digests.map((d) =>
-        d.threads.map((t) => [t.thread_id, t.distillation_mode ?? "unknown", t.title]),
-      ),
-      merges: overrides.merges.length,
+      moduleIds: draft.draftModules.map((m) => [m.id, m.concept_ids.slice(0, 8)]),
     }),
   );
 
-  let pass2Response: Pass2Response | null = null;
+  let pass2Response: DagPass2Response | null = null;
   let usedPass2Llm = false;
-
-  const cachedPass2 = options.force ? null : await options.store.loadPass2Cache();
-  if (mode === "relink") {
+  const cachedPass2 = options.force ? null : await options.store.loadDagPass2Cache();
+  if (mode === "relink" || (cachedPass2 && cachedPass2.signature === pass2Sig && compiledThreads === 0)) {
     pass2Response = cachedPass2?.response ?? null;
-  } else if (cachedPass2 && cachedPass2.signature === pass2Sig && compiledThreads === 0) {
-    pass2Response = cachedPass2.response;
   } else if (mode !== "local-only" && options.modelPort && draft.concepts.length > 0) {
     report({
       phase: "pass2",
       completed: 0,
       total: 3,
-      message: "Pass 2A 全局跨画布大陆组织与深层机制共振精判...",
+      message: "Pass 2A 组织三层 DAG 主题大陆与横向机理边...",
     });
-    const prompt = buildGlobalSynthesisPrompt(draft.pass2Input, rules);
+    const prompt = buildDagStructurePrompt(draft.pass2Input, rules);
     try {
       const raw = await options.modelPort.completeJson({
         system: prompt.system,
         user: prompt.user,
         ...(options.signal ? { signal: options.signal } : {}),
       });
-      pass2Response = parseGlobalSynthesisResponse(raw);
+      pass2Response = parseDagStructureResponse(raw);
       usedPass2Llm = true;
-      await options.store.savePass2Cache(pass2Sig, pass2Response);
+      await options.store.saveDagPass2Cache(pass2Sig, pass2Response);
     } catch (err) {
+      if (options.signal?.aborted) throw err;
       const msg = err instanceof Error ? err.message : String(err);
-      process.stderr.write(`[atlas:pass2:warn] Pass 2A failed, using fallback/cache: ${msg}\n`);
+      process.stderr.write(`[atlas:pass2a:warn] Pass 2A DAG failed, using fallback/cache: ${msg}\n`);
       pass2Response = cachedPass2?.response ?? null;
     }
   }
 
-  const conceptToOriginalDraft = new Map(draft.concepts.map((c) => [c.id, c.territory_id]));
   const extraMerges =
     pass2Response && pass2Response.concept_merges.length > 0
       ? pass2Response.concept_merges.map((m) => ({
@@ -556,70 +542,76 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
       : [];
 
   if (extraMerges.length > 0) {
-    draft = buildDraftAtlasGraph(digests, overrides, extraMerges, consolidation);
+    draft = buildDraftDagGraph(digests, overrides, extraMerges, consolidation, pinnedPromptRefs);
   }
 
-  const synthesized = applyPass2Synthesis(draft, pass2Response, overrides, {
-    conceptToOriginalDraft,
-    extraMerges,
-  });
+  const dagApplied = applyDagPass2Synthesis(draft, pass2Response, overrides, pinnedContinents);
 
   // -------------------------------------------------------------------------
-  // Stage 3B: Pass 2B Sub-Territory Naming & Directed Causal Mechanism Spines
+  // Stage 3B: Pass 2B TopicModule Naming & Causal Spines
   // -------------------------------------------------------------------------
-  const subInputs = buildSubTerritoryPromptInputs(synthesized.territories, synthesized.concepts);
-  const subSig = fnv1aHex(
+  const spineInputs = buildModuleSpineInputs(dagApplied.modules, dagApplied.concepts, dagApplied.continents);
+  const spineSig = fnv1aHex(
     JSON.stringify({
       backend: backendLabel,
       rules: globalRulesSig,
-      leaves: subInputs.map((s) => s.drafts.map((d) => [d.draft_id, d.concepts.map((c) => c.id)])),
+      modules: spineInputs.map((m) => [m.module_id, m.concepts.map((c) => c.id)]),
     }),
   );
 
-  let subSyntheses: SubTerritorySynthesis[] = [];
-  const cachedSub = options.force ? null : await options.store.loadSubTerritoryCache();
-  if (mode === "relink" || (cachedSub && cachedSub.signature === subSig)) {
-    subSyntheses = cachedSub?.response ?? [];
-  } else if (mode !== "local-only" && options.modelPort && subInputs.length > 0) {
+  let spineResponse: ModuleSpineResponse | null = null;
+  const cachedSpines = options.force ? null : await options.store.loadModuleSpinesCache();
+  if (mode === "relink" || (cachedSpines && cachedSpines.signature === spineSig)) {
+    spineResponse = cachedSpines?.response ?? null;
+  } else if (mode !== "local-only" && options.modelPort && spineInputs.length > 0) {
     report({
       phase: "pass2",
       completed: 1,
       total: 3,
-      message: `Pass 2B 子岛命名与机制因果主线构建 (${subInputs.length} 块大陆)...`,
+      message: `Pass 2B 专题子岛因果主线构建 (${spineInputs.length} 个模块)...`,
     });
-    subSyntheses = await runPool(subInputs, Math.min(2, concurrency), async (subInput) => {
+    const batchSize = 8;
+    const batches: (typeof spineInputs)[] = [];
+    for (let i = 0; i < spineInputs.length; i += batchSize) {
+      batches.push(spineInputs.slice(i, i + batchSize));
+    }
+    const batchOut = await runPool(batches, Math.min(2, concurrency), async (batch) => {
       options.signal?.throwIfAborted();
-      const prompt = buildSubTerritorySynthesisPrompt(subInput, rules);
+      const prompt = buildModuleSpinePrompt(batch, rules);
       try {
         const raw = await options.modelPort!.completeJson({
           system: prompt.system,
           user: prompt.user,
           ...(options.signal ? { signal: options.signal } : {}),
         });
-        return parseSubTerritorySynthesisResponse(raw);
+        return parseModuleSpineResponse(raw).modules;
       } catch (err) {
+        if (options.signal?.aborted) throw err;
         const msg = err instanceof Error ? err.message : String(err);
-        process.stderr.write(`[atlas:pass2b:warn] sub-territory synthesis failed: ${msg}\n`);
-        return { sub_territories: [] };
+        process.stderr.write(`[atlas:pass2b:warn] module spine batch failed: ${msg}\n`);
+        return [];
       }
     });
-    await options.store.saveSubTerritoryCache(subSig, subSyntheses);
+    const merged = batchOut.flat();
+    if (merged.length > 0) {
+      spineResponse = { modules: merged };
+      await options.store.saveModuleSpinesCache(spineSig, spineResponse);
+    } else {
+      spineResponse = cachedSpines?.response ?? null;
+    }
   }
 
-  const subApplied = applySubTerritorySynthesis(
-    synthesized.territories,
-    synthesized.concepts,
-    subSyntheses,
-    overrides,
+  const spined = applyModuleSpines(
+    dagApplied.modules,
+    dagApplied.concepts,
+    dagApplied.lateral_links,
+    spineResponse,
   );
 
-  // Build L2 Local Links (multi-channel, DF-guarded)
-  const localLinks = buildLocalLinks(subApplied.concepts, subApplied.territories);
-
   // -------------------------------------------------------------------------
-  // Stage 3C: Pass 2C AI-Driven Frontier Contextual Briefings
+  // Stage 3C: Pass 2C AI-Driven Frontier Contextual Briefings (Batched + Retry)
   // -------------------------------------------------------------------------
-  const frontierInputs = buildFrontierBriefingInputs(synthesized.frontiers, subApplied.concepts, digests);
+  const frontierInputs = buildFrontierBriefingInputs(draft.frontiers, spined.concepts, digests);
   const frontierSig = fnv1aHex(
     JSON.stringify({
       backend: backendLabel,
@@ -655,6 +647,7 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
             });
             return parseFrontierBriefingResponse(raw).frontiers;
           } catch (err) {
+            if (options.signal?.aborted) throw err;
             lastErr = err;
           }
         }
@@ -681,68 +674,151 @@ export async function compileLearningAtlas(options: CompileOptions): Promise<Com
     }
   }
 
-  const curatedFrontiers = applyFrontierBriefings(
-    synthesized.frontiers,
-    subApplied.territories,
-    subApplied.concepts,
+  const curated = applyFrontierBriefings(
+    draft.frontiers,
+    dagApplied.continents,
+    spined.modules,
+    spined.concepts,
     frontierBriefing,
   );
 
-  const finalStats = computeAtlasStats(
-    synthesized.threads,
-    curatedFrontiers.territories,
-    subApplied.concepts,
-    synthesized.bridges,
-    localLinks,
-    curatedFrontiers.frontiers,
-  );
+  // Merge existing saved Continent overviews (document_markdown, source_signature, recall_log)
+  const savedById = new Map(savedContinents.map((c) => [c.id, c]));
+  let finalContinents: Continent[] = curated.continents.map((cont) => {
+    const prev = savedById.get(cont.id);
+    if (!prev) return cont;
+    return {
+      ...cont,
+      document_markdown: prev.document_markdown,
+      updated_at: prev.document_markdown ? prev.updated_at : cont.updated_at,
+      ...(prev.recall_log ? { recall_log: prev.recall_log } : {}),
+      ...(prev.steering_notes ? { steering_notes: prev.steering_notes } : {}),
+      ...(prev.anchor_hole_id ? { anchor_hole_id: prev.anchor_hole_id } : {}),
+    };
+  });
 
   // -------------------------------------------------------------------------
-  // Stage 4: Bottom-Up Recursive 2D Geographic Layout
+  // Stage 4: Convergence Bridge Map Layout & Preliminary Index
   // -------------------------------------------------------------------------
-  report({ phase: "layout", completed: 0, total: 1, message: "计算递归嵌套 2D 地理岛屿布局..." });
-  const layout = computeGeographicLayout({
-    territories: curatedFrontiers.territories,
-    concepts: subApplied.concepts,
-    bridges: synthesized.bridges,
-    frontiers: curatedFrontiers.frontiers,
+  report({ phase: "layout", completed: 0, total: 1, message: "计算三层 DAG 桥梁拓扑布局..." });
+  const layout = computeConvergenceDagLayout({
+    continents: finalContinents,
+    modules: curated.modules,
+    concepts: spined.concepts,
+    frontiers: curated.frontiers,
     previousLayout,
-    overrides,
   });
 
   const now = new Date().toISOString();
-  const index: AtlasIndex = {
-    schema_version: ATLAS_SCHEMA_VERSION,
+  let index: AtlasIndex = {
+    schema_version: ATLAS_V3_SCHEMA_VERSION,
     generated_at: now,
     compiler_signature: compilerSignature,
-    stats: finalStats,
-    territories: curatedFrontiers.territories,
-    concepts: subApplied.concepts,
-    bridges: synthesized.bridges,
-    local_links: localLinks,
-    frontiers: curatedFrontiers.frontiers,
-    threads: synthesized.threads,
+    stats: computeAtlasStats(
+      draft.threads,
+      finalContinents,
+      curated.modules,
+      spined.concepts,
+      spined.lateral_links,
+      curated.frontiers,
+    ),
+    continents: finalContinents,
+    modules: curated.modules,
+    concepts: spined.concepts,
+    lateral_links: spined.lateral_links,
+    retrieval_links: draft.retrievalLinks,
+    frontiers: curated.frontiers,
+    threads: draft.threads,
     layout,
   };
+
+  // -------------------------------------------------------------------------
+  // Stage 5: Auto-Generate / Auto-Update Continent Overviews (unless syncGraphOnly)
+  // -------------------------------------------------------------------------
+  let updatedOverviews = 0;
+  if (!options.syncGraphOnly) {
+    const toUpdate = finalContinents.filter((cont) => {
+      const prev = savedById.get(cont.id);
+      if (!prev || !prev.document_markdown.trim()) return true;
+      if (options.force && !cont.pinned) return true;
+      return !cont.pinned && prev.source_signature !== cont.source_signature;
+    });
+
+    if (toUpdate.length > 0) {
+      report({
+        phase: "overviews",
+        completed: 0,
+        total: toUpdate.length,
+        message: `更新 ${toUpdate.length} 个大陆综合文档 (Continent overview)...`,
+      });
+      let doneOverviews = 0;
+      const updatedMap = new Map<string, Continent>();
+      await runPool(toUpdate, Math.min(2, concurrency), async (cont) => {
+        options.signal?.throwIfAborted();
+        const prev = savedById.get(cont.id);
+        const { promptInput, recallLog } = await buildOverviewInputFromGraph({
+          store: options.store,
+          index,
+          digests,
+          continent: cont,
+          ...(prev?.document_markdown ? { previousMarkdown: prev.document_markdown } : {}),
+        });
+        const markdown = await generateOverviewMarkdown({
+          modelPort: mode === "local-only" ? null : (options.modelPort ?? null),
+          promptInput,
+          rules,
+          ...(options.signal ? { signal: options.signal } : {}),
+        });
+        const nextCont: Continent = {
+          ...cont,
+          document_markdown: markdown,
+          source_node_refs: promptInput.source_refs,
+          updated_at: new Date().toISOString(),
+          recall_log: recallLog,
+        };
+        await options.store.saveContinent(nextCont);
+        updatedMap.set(nextCont.id, nextCont);
+        updatedOverviews += 1;
+        doneOverviews += 1;
+        report({
+          phase: "overviews",
+          completed: doneOverviews,
+          total: toUpdate.length,
+          message: `已更新大陆文档：${cont.title} (${doneOverviews}/${toUpdate.length})`,
+        });
+      });
+
+      finalContinents = finalContinents.map((c) => updatedMap.get(c.id) ?? c);
+      index = { ...index, continents: finalContinents };
+    }
+  }
+
+  // Persist all continents cleanly
+  await Promise.all(finalContinents.map((c) => options.store.saveContinent(c)));
+
+  manifest.compiler_signature = compilerSignature;
+  manifest.last_compiled_at = now;
+  manifest.backend = options.modelPort?.backend ?? "local";
+  manifest.model = options.modelPort?.model ?? "baseline";
 
   await Promise.all([
     options.store.saveIndex(index),
     options.store.saveLayout(layout),
-    options.store.saveManifest({
-      ...manifest,
-      compiler_signature: compilerSignature,
-      last_compiled_at: now,
-      backend: options.modelPort?.backend ?? manifest.backend,
-      model: options.modelPort?.model ?? manifest.model,
-    }),
+    options.store.saveManifest(manifest),
   ]);
 
-  report({ phase: "done", completed: 1, total: 1, message: "Learning Atlas V2 编译完成。" });
+  report({
+    phase: "done",
+    completed: 1,
+    total: 1,
+    message: `Learning Atlas V3 编译完成：${index.stats.continent_count} 个大陆，${index.stats.module_count} 个专题子岛，${index.stats.shared_bridge_concept_count} 个跨大陆共享桥梁概念。`,
+  });
 
   return {
     index,
     compiledThreads,
     cachedThreads,
+    updatedOverviews,
     usedPass2Llm,
     prunedHoles,
     durationMs: Date.now() - startedAt,

@@ -3,6 +3,11 @@ import {
   type AtlasRules,
   type ConceptConsolidation,
   ConceptConsolidationSchema,
+  type ContinentSourceRef,
+  type ContinentSteeringResponse,
+  ContinentSteeringResponseSchema,
+  type DagPass2Response,
+  DagPass2ResponseSchema,
   type ExposureConcept,
   ExposureConceptSchema,
   ExtractedConceptSchema,
@@ -10,10 +15,10 @@ import {
   type FrontierBriefingResponse,
   FrontierBriefingResponseSchema,
   InquiryActSchema,
+  type ModuleSpineResponse,
+  ModuleSpineResponseSchema,
   type NodeDigest,
   RuleScopeSchema,
-  type SubTerritorySynthesis,
-  SubTerritorySynthesisSchema,
   type ThreadSummary,
 } from "./schema.js";
 import type { PreparedNode, PreparedThread } from "./threads.js";
@@ -292,59 +297,6 @@ function sanitizePass1Raw(raw: unknown): unknown {
   };
 }
 
-function sanitizePass2Raw(raw: unknown): unknown {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return raw;
-  const obj = raw as Record<string, unknown>;
-  const validKinds = new Set(["mechanism_resonance", "cross_hole_perspective"]);
-
-  const territories = (Array.isArray(obj.territories) ? obj.territories : [])
-    .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object")
-    .map((t) => ({
-      name: clampStr(t.name, 60, "探索领地"),
-      description: clampStr(t.description, 200, "跨画布主题领地"),
-      merge_draft_ids: (Array.isArray(t.merge_draft_ids) ? t.merge_draft_ids : [])
-        .map((id) => clampStr(id, 80))
-        .filter(Boolean),
-    }))
-    .filter((t) => t.merge_draft_ids.length > 0);
-
-  const verified_bridges = (Array.isArray(obj.verified_bridges) ? obj.verified_bridges : [])
-    .filter((b): b is Record<string, unknown> => Boolean(b) && typeof b === "object")
-    .map((b) => {
-      const rawStrength = Number(b.strength);
-      const strength = Number.isFinite(rawStrength) ? Math.min(1, Math.max(0.4, rawStrength)) : 0.75;
-      return {
-        source_concept_id: clampStr(b.source_concept_id, 100),
-        target_concept_id: clampStr(b.target_concept_id, 100),
-        kind: typeof b.kind === "string" && validKinds.has(b.kind) ? b.kind : "mechanism_resonance",
-        label: clampStr(b.label, 80),
-        explanation: clampStr(b.explanation, 260),
-        strength,
-      };
-    })
-    .filter(
-      (b) =>
-        b.source_concept_id.length > 0 &&
-        b.target_concept_id.length > 0 &&
-        b.label.length >= 2 &&
-        b.explanation.length >= 4,
-    )
-    .slice(0, 32);
-
-  const verified_bridges_expanded = verified_bridges;
-  const concept_merges = (Array.isArray(obj.concept_merges) ? obj.concept_merges : [])
-    .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === "object")
-    .map((m) => ({
-      from_concept_id: clampStr(m.from_concept_id, 100),
-      into_concept_id: clampStr(m.into_concept_id, 100),
-      reason: clampStr(m.reason, 140, "同义概念归并"),
-    }))
-    .filter((m) => m.from_concept_id.length > 0 && m.into_concept_id.length > 0 && m.reason.length >= 2)
-    .slice(0, 20);
-
-  return { territories, verified_bridges: verified_bridges_expanded, concept_merges };
-}
-
 export function parseThreadDistillationResponse(
   rawText: string,
   thread: PreparedThread,
@@ -500,8 +452,8 @@ function extractQuickTerms(text: string): string[] {
 // Pass 2: Global Territory Synthesis & Deep Mechanism Resonance Verification
 // ---------------------------------------------------------------------------
 
-export interface Pass2TerritoryInput {
-  draft_id: string;
+export interface DagModuleInput {
+  module_id: string;
   hole_titles: string[];
   folder_names: string[];
   top_concepts: Array<{
@@ -512,7 +464,7 @@ export interface Pass2TerritoryInput {
   }>;
 }
 
-export interface Pass2CandidateBridgeInput {
+export interface DagCandidateBridgeInput {
   candidate_id: string;
   source_concept_id: string;
   source_canonical: string;
@@ -527,96 +479,70 @@ export interface Pass2CandidateBridgeInput {
   is_cross_hole: boolean;
 }
 
-export interface Pass2GlobalInput {
-  draft_territories: Pass2TerritoryInput[];
-  candidate_bridges: Pass2CandidateBridgeInput[];
+export interface DagPass2Input {
+  draft_modules: DagModuleInput[];
+  candidate_bridges: DagCandidateBridgeInput[];
+  pinned_continents: Array<{ title: string; scope_prompt: string }>;
   explored_mechanisms_catalog: Array<{
     concept_id: string;
     canonical: string;
-    territory_draft_id: string;
+    module_id: string;
     hole_title: string;
     mechanisms: string[];
     sample_question: string;
   }>;
 }
 
-export const Pass2ResponseSchema = z.object({
-  territories: z.array(
-    z.object({
-      name: z.string().min(1).max(60),
-      description: z.string().min(1).max(200),
-      merge_draft_ids: z.array(z.string().min(1)).min(1),
-    }),
-  ),
-  verified_bridges: z
-    .array(
-      z.object({
-        source_concept_id: z.string().min(1),
-        target_concept_id: z.string().min(1),
-        kind: z.enum(["mechanism_resonance", "cross_hole_perspective"]),
-        label: z.string().min(2).max(80),
-        explanation: z.string().min(4).max(260),
-        strength: z.number().min(0.4).max(1),
-      }),
-    )
-    .max(32),
-  concept_merges: z
-    .array(
-      z.object({
-        from_concept_id: z.string().min(1),
-        into_concept_id: z.string().min(1),
-        reason: z.string().min(2).max(140),
-      }),
-    )
-    .max(20)
-    .default([]),
-});
-export type Pass2Response = z.infer<typeof Pass2ResponseSchema>;
-
-export function buildGlobalSynthesisPrompt(input: Pass2GlobalInput, rules: AtlasRules): Pass1PromptBundle {
+export function buildDagStructurePrompt(input: DagPass2Input, rules: AtlasRules): Pass1PromptBundle {
   const system = [
-    "你是 Rabbithole Learning Atlas 的全局制图与深层机制共振引擎（Pass 2）。",
-    "你看到的是经过 Pass 1 去稀释蒸馏后的高纯度学习骨架（不含冗长 AI 百科正文）。严禁调用任何外部工具或联网搜索，直接输出单个 JSON 对象：",
-    "你需要完成三件事，严格输出单个 JSON 对象：",
-    "1. **跨画布岛屿组织（territories）**：把语义上属于同一大探索版图的草稿社区合并并赋予有地理/主题辨识度的中文岛屿名（目标控制在 3–7 座清晰岛屿，把零碎的 1–2 节点小簇并入最相关的岛屿，除非它确实是独立学习方向）。确保每一个 `draft_id` 都且仅出现一次。",
-    "2. **深层机制共振发现（verified_bridges）**：从候选对和全库概念机制目录中，挑选出**真正有认知启发价值的跨分支/跨画布机制桥梁**（8–20 条为宜）：",
-    "   - 绝不要连接仅仅因为属于同一个泛领域的概念（如'它们都属于机器学习'或'都在BSW里'）。",
-    "   - 优先发现：① **共同底层机制**（如 MLP 激活函数 ↔ RNN tanh 共享'逐元素非线性打破多层线性坍缩'；神经元临时激活值 ↔ RNN 隐藏状态共享'参数与运行态状态分离'）；② **跨画布互补视角**（如 DMA 在总线地址译码视角 ↔ CPU DCache 缓存一致性视角；Embedding 在 Transformer 向量表征视角 ↔ Agent RAG 检索视角）。",
-    "   - `source_concept_id` 和 `target_concept_id` 必须严格从输入已提供的 `concept_id` 中选取。",
-    "3. **严格同义概念归并建议（concept_merges）**：只合并真正的同义词/中英对应（如 `residual-connection` → `残差连接`），绝不合并'相关但不同'的概念（如 RNN 和 LSTM 绝不能合并）。",
+    "你是 Rabbithole Learning Atlas V3 的三层 DAG 知识架构制图师（Pass 2A）。",
+    "你看到的是经过 Pass 1 / 1.5 提纯后的专题模块（TopicModule）与共享底层概念（SharedConcept）。",
+    '严禁调用外部工具，仅输出单个 JSON 对象（严禁在字符串值内使用未转义英文双引号 `"`，请用 `「」` 代替）：',
+    "1. **主题大陆（continents）**：组织 4–9 个清晰、有架构辨识度的中文主题大陆。**关键特性：同一个专题子岛 `module_id` 可以同时挂载到 1–3 个不同的大陆（多父复用）！** 同时可用 `extra_concept_ids` 把关键共享基座概念（如 `MCU`、`优先级`、`SRN`、`反向传播`）直接关联进相关大陆。",
+    "   - 不要重复创建与 `pinned_continents` 完全同名的自定义大陆，但可以正常复用底层子岛与概念。",
+    "2. **高信噪比横向机理边（lateral_links）**：只输出两类真正有价值的横向概念关系（10–28 条）：",
+    "   - `contrast`：对比/权衡关系（如「优先级继承 ↔ 优先级天花板」「SRE ↔ ICR.IE」「C volatile ↔ Java volatile」）。",
+    "   - `resonance`：跨大陆深层机制共振（如「MLP 激活函数 ↔ RNN tanh」「Transformer 位置编码 ↔ ViT Patch 空间表示」）。",
+    "   - 绝不要连接仅仅因为「都在嵌入式里」的泛化边。`source_concept_id` 与 `target_concept_id` 必须严格来自输入。",
+    "3. **同义概念归并（concept_merges）**：仅归并确凿的中英文或缩写同义词，绝不合并相关但不同的概念。",
     formatRulesBlock(rules, "territory_rules"),
     formatRulesBlock(rules, "bridge_rules"),
   ].join("\n");
 
   const user = [
-    "# 全局蒸馏骨架输入",
-    "## A. 草稿社区（请合并并命名成清晰的主题岛屿）",
-    JSON.stringify(input.draft_territories, null, 2),
+    "# 三层 DAG 蒸馏输入",
+    "## A. 专题子岛草稿（可多父挂载至多个大陆）",
+    JSON.stringify(input.draft_modules, null, 2),
     "",
-    "## B. 确定性初筛的跨分支候选连线",
+    "## B. 用户已锁定的全局提问大陆（仅供避重参考）",
+    JSON.stringify(input.pinned_continents, null, 2),
+    "",
+    "## C. 确定性初筛的跨分支候选连线",
     JSON.stringify(input.candidate_bridges.slice(0, 35), null, 2),
     "",
-    "## C. 全库已探索核心概念与机制目录（可从中发掘额外的深层跨分支机制共振与同义归并）",
-    JSON.stringify(input.explored_mechanisms_catalog.slice(0, 90), null, 2),
+    "## D. 全库核心概念与机制目录",
+    JSON.stringify(input.explored_mechanisms_catalog.slice(0, 95), null, 2),
     "",
     "请严格输出 JSON：",
     "```json",
     JSON.stringify(
       {
-        territories: [
+        continents: [
           {
-            name: "岛屿名称（简洁有辨识度，如 'LLM 与神经网络计算机制'）",
-            description: "一句话说明你在这个岛屿探索了什么核心问题",
-            merge_draft_ids: ["draft_0", "draft_2"],
+            title: "嵌入式系统并发、中断与实时调度",
+            description: "从硬件中断路由到同核串行、OSEK 优先级天花板与 RTOS 调度边界。",
+            module_ids: ["mod_0", "mod_2"],
+            extra_concept_ids: ["mcu", "srn"],
           },
         ],
-        verified_bridges: [
+        lateral_links: [
           {
-            source_concept_id: "concept-id-a",
-            target_concept_id: "concept-id-b",
-            kind: "mechanism_resonance",
-            label: "简洁机制桥标题（<=22字）",
-            explanation: "1-2 句解释两条独立探索路径如何在底层机制上产生共鸣或互补",
+            source_concept_id: "priority-inheritance",
+            target_concept_id: "priority-ceiling",
+            kind: "contrast",
+            label: "阻塞上界与连锁阻塞权衡",
+            explanation:
+              "优先级继承按需抬升，优先级天花板在入临界区时即抬升至最高访问者优先级以消除死锁与多次阻塞。",
             strength: 0.9,
           },
         ],
@@ -637,8 +563,65 @@ export function buildGlobalSynthesisPrompt(input: Pass2GlobalInput, rules: Atlas
   return { system, user };
 }
 
-export function parseGlobalSynthesisResponse(rawText: string): Pass2Response {
-  return Pass2ResponseSchema.parse(sanitizePass2Raw(extractJsonObject(rawText)));
+export function parseDagStructureResponse(rawText: string): DagPass2Response {
+  const raw = extractJsonObject(rawText);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { continents: [], concept_merges: [], lateral_links: [] };
+  }
+  const obj = raw as Record<string, unknown>;
+  const continents = (Array.isArray(obj.continents) ? obj.continents : [])
+    .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object")
+    .map((c) => ({
+      ...(clampStr(c.id, 80) ? { id: clampStr(c.id, 80) } : {}),
+      title: clampStr(c.title, 80, "主题大陆"),
+      description: clampStr(c.description, 240, "跨画布主题大陆"),
+      module_ids: (Array.isArray(c.module_ids) ? c.module_ids : [])
+        .map((id) => clampStr(id, 80))
+        .filter(Boolean),
+      extra_concept_ids: (Array.isArray(c.extra_concept_ids) ? c.extra_concept_ids : [])
+        .map((id) => clampStr(id, 100))
+        .filter(Boolean),
+    }))
+    .filter((c) => c.module_ids.length > 0 || c.extra_concept_ids.length > 0);
+
+  const validKinds = new Set(["contrast", "resonance"]);
+  const lateral_links = (Array.isArray(obj.lateral_links) ? obj.lateral_links : [])
+    .filter((l): l is Record<string, unknown> => Boolean(l) && typeof l === "object")
+    .map((l) => {
+      const rawStrength = Number(l.strength);
+      const strength = Number.isFinite(rawStrength) ? Math.min(1, Math.max(0.4, rawStrength)) : 0.75;
+      return {
+        source_concept_id: clampStr(l.source_concept_id, 100),
+        target_concept_id: clampStr(l.target_concept_id, 100),
+        kind: (typeof l.kind === "string" && validKinds.has(l.kind) ? l.kind : "resonance") as
+          | "contrast"
+          | "resonance",
+        label: clampStr(l.label, 100),
+        explanation: clampStr(l.explanation, 260),
+        strength,
+      };
+    })
+    .filter(
+      (l) =>
+        l.source_concept_id.length > 0 &&
+        l.target_concept_id.length > 0 &&
+        l.source_concept_id !== l.target_concept_id &&
+        l.label.length >= 2 &&
+        l.explanation.length >= 4,
+    )
+    .slice(0, 36);
+
+  const concept_merges = (Array.isArray(obj.concept_merges) ? obj.concept_merges : [])
+    .filter((m): m is Record<string, unknown> => Boolean(m) && typeof m === "object")
+    .map((m) => ({
+      from_concept_id: clampStr(m.from_concept_id, 100),
+      into_concept_id: clampStr(m.into_concept_id, 100),
+      reason: clampStr(m.reason, 160, "同义概念归并"),
+    }))
+    .filter((m) => m.from_concept_id.length > 0 && m.into_concept_id.length > 0 && m.reason.length >= 2)
+    .slice(0, 24);
+
+  return DagPass2ResponseSchema.parse({ continents, lateral_links, concept_merges });
 }
 
 // ---------------------------------------------------------------------------
@@ -829,51 +812,49 @@ export function parseConceptConsolidationResponse(rawText: string): ConceptConso
 }
 
 // ---------------------------------------------------------------------------
-// Pass 2B: Recursive Sub-Territory Naming & Directed Causal Mechanism Spine
+// Pass 2B: TopicModule Naming & Directed Causal Mechanism Spine
 // ---------------------------------------------------------------------------
 
-export interface SubTerritoryPromptInput {
-  continent_name: string;
-  drafts: Array<{
-    draft_id: string;
-    concepts: Array<{
-      id: string;
-      canonical: string;
-      mechanisms: string[];
-      sample_question: string;
-    }>;
+export interface ModuleSpinePromptInput {
+  module_id: string;
+  continent_names: string[];
+  concepts: Array<{
+    id: string;
+    canonical: string;
+    mechanisms: string[];
+    sample_question: string;
   }>;
 }
 
-export function buildSubTerritorySynthesisPrompt(
-  input: SubTerritoryPromptInput,
+export function buildModuleSpinePrompt(
+  modules: ModuleSpinePromptInput[],
   rules: AtlasRules,
 ): Pass1PromptBundle {
   const system = [
-    "你是 Rabbithole Learning Atlas 的专题子岛与机制因果主线编译器（Pass 2B）。",
-    "针对同一个大陆内部已经拆分的叶子专题子岛，你需要完成两件事：",
-    "1. 为每个 `draft_id` 命名一个清晰、专业、简短的中文专题子岛名称与 1 句综述。",
-    "2. 为每个叶子子岛梳理一条**有向机制因果主线（causal_spine，3–7 个概念）**：",
-    "   - 站在【技术原理与因果上下游】的统一视角，把分散在不同天提问的概念串成一条清晰主干链（例如：`DSPR/PSPR（绕过 Cache）` → `ICache/DCache（CPU 硬件缓存）` → `DMA（独立搬运引发一致性缺口）` → `软件 Cache 维护（Invalidate/Flush）` → `Interrupt Router（完成中断通知）`）。",
-    "   - 每一步填写 `concept_id`（必须严格来自该子岛输入的 concepts）、`role_label`（<=18字，点明该节点在系统中的角色）、以及 `causal_link_to_next`（<=48字，说明为何流向或制约下一步）。",
-    "仅输出单个 JSON 对象。",
+    "你是 Rabbithole Learning Atlas V3 的专题子岛与机制因果主线编译器（Pass 2B）。",
+    "针对每个专题子岛（TopicModule），你需要完成两件事：",
+    "1. 命名一个清晰、专业、简短的中文专题子岛名称 `name` 与 1 句定位说明 `one_liner`。",
+    "2. 为其梳理一条**有向机制因果主线（causal_spine，3–7 个概念）**：",
+    "   - 站在【技术原理与因果上下游】的统一视角，把分散在不同天提问的概念串成主干链。",
+    "   - 每一步填写 `concept_id`（必须严格来自该子岛输入的 concepts）、`role_label`（<=18字）与 `causal_link_to_next`（<=48字）。",
+    '仅输出单个 JSON 对象（严禁在字符串值内使用未转义英文双引号 `"`，请用 `「」` 代替）。',
     formatRulesBlock(rules, "territory_rules"),
     formatRulesBlock(rules, "bridge_rules"),
   ].join("\n");
 
   const user = [
-    `# 所属大陆：${input.continent_name}`,
-    JSON.stringify(input.drafts, null, 2),
+    "# 待编译的专题子岛列表",
+    JSON.stringify(modules, null, 2),
     "",
     "请严格返回 JSON：",
     "```json",
     JSON.stringify(
       {
-        sub_territories: [
+        modules: [
           {
-            draft_id: "sub_0",
+            module_id: "mod_0",
             name: "CPU 内存、Cache 与 DMA",
-            description: "从片上暂存 RAM 与硬件缓存出发，理解 DMA 异步搬运与缓存一致性协同机制。",
+            one_liner: "从片上暂存 RAM 与硬件缓存出发，理解 DMA 异步搬运与缓存一致性协同机制。",
             causal_spine: [
               {
                 concept_id: "dspr",
@@ -893,14 +874,14 @@ export function buildSubTerritorySynthesisPrompt(
   return { system, user };
 }
 
-export function parseSubTerritorySynthesisResponse(rawText: string): SubTerritorySynthesis {
+export function parseModuleSpineResponse(rawText: string): ModuleSpineResponse {
   const raw = extractJsonObject(rawText);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return { sub_territories: [] };
+    return { modules: [] };
   }
   const obj = raw as Record<string, unknown>;
-  const list = Array.isArray(obj.sub_territories) ? obj.sub_territories : [];
-  const sub_territories = list
+  const list = Array.isArray(obj.modules) ? obj.modules : [];
+  const modules = list
     .filter((s): s is Record<string, unknown> => Boolean(s) && typeof s === "object")
     .map((s) => {
       const spine = (Array.isArray(s.causal_spine) ? s.causal_spine : [])
@@ -917,15 +898,181 @@ export function parseSubTerritorySynthesisResponse(rawText: string): SubTerritor
         .slice(0, 8);
 
       return {
-        draft_id: clampStr(s.draft_id, 100),
+        module_id: clampStr(s.module_id, 100),
         name: clampStr(s.name, 60, "专题子岛"),
-        description: clampStr(s.description, 200, "专题探索子岛"),
+        one_liner: clampStr(s.one_liner, 200, "专题探索子岛"),
         causal_spine: spine,
       };
     })
-    .filter((s) => s.draft_id.length > 0);
+    .filter((s) => s.module_id.length > 0);
 
-  return SubTerritorySynthesisSchema.parse({ sub_territories });
+  return ModuleSpineResponseSchema.parse({ modules });
+}
+
+// ---------------------------------------------------------------------------
+// Pass 2D: Continent Overview Generation & Full-Replacement Evolution
+// ---------------------------------------------------------------------------
+
+export interface ContinentOverviewPromptInput {
+  continent_title: string;
+  scope_prompt: string;
+  origin: "auto_continent" | "user_global_ask";
+  modules: Array<{
+    name: string;
+    one_liner: string;
+    causal_spine: string[];
+  }>;
+  concepts: Array<{
+    canonical: string;
+    other_continents: string[];
+    mechanisms: string[];
+    questions: Array<{
+      hole_id: string;
+      hole_title: string;
+      node_id: string;
+      question: string;
+    }>;
+  }>;
+  raw_excerpts: Array<{
+    hole_id: string;
+    hole_title: string;
+    node_id: string;
+    node_title: string;
+    question: string;
+    excerpt: string;
+  }>;
+  frontiers: Array<{
+    label: string;
+    why_frontier?: string;
+    suggested_questions: string[];
+  }>;
+  previous_markdown?: string;
+  source_refs: ContinentSourceRef[];
+}
+
+export function buildContinentOverviewPrompt(
+  input: ContinentOverviewPromptInput,
+  rules: AtlasRules,
+): Pass1PromptBundle {
+  const system = [
+    "你是 Rabbithole Learning Atlas V3 的大陆综合文档（Continent overview）作者。",
+    "你的任务是把用户散落在不同分支与画布里的探索记录，按照【知识与系统架构的清晰层级】编织成一篇连贯、高密度、可直接阅读与下钻的中文技术综合文档（直接输出 Markdown，不要包裹 ```markdown 围栏）。",
+    "写作铁律：",
+    "1. **按知识层级组织**（例如：硬件入口 → 调度与并发模型 → 运行时约束与边界），绝不要按时间流水账堆砌问答。",
+    "2. **锚定用户真实足迹**：凡是用户已经探索过的知识点，必须用简洁链接标出溯源节点，格式严格为 `[↗ 节点主题](atlas-node://<hole_id>/<node_id>)`，方便读者一键跳回原画布对照当时的困惑。",
+    "3. **显式标出跨大陆共享概念与对比权衡**：当某个核心概念（如 `MCU`、`优先级`、`SRN`）同时连接其他主题大陆时，自然点出它的桥梁角色。",
+    "4. **处理未探索的新边界（Frontier）**：如果用户提问或主题架构包含历史记录尚为空白的关键环节（例如 `WCET`），请在正确的架构位置写出 **1–2 段清晰的原理骨架讲解**，并紧接一段显式引用块：\n   `> **新边界 · 尚无个人探索记录**：建议切入问题：……`。",
+    input.previous_markdown
+      ? "5. **增量演进模式**：下方提供了旧版 Continent overview。请保留旧版中依然成立的顶层框架，将新增探索事实与更深的底层机制自然吸收并修正片面之处，输出完整的最新全量 Markdown。"
+      : "5. **清晰标题**：第一行必须是一个 `# <大陆标题>` 一级标题。",
+    formatRulesBlock(rules, "territory_rules"),
+  ].join("\n");
+
+  const user = [
+    `# 目标大陆：${input.continent_title}`,
+    `来源类型：${input.origin === "user_global_ask" ? "画布全局提问（请正面、系统地回应 scope_prompt）" : "AI 自动组织主题大陆"}`,
+    `核心问题 / 范围：${input.scope_prompt}`,
+    "",
+    "## 一、关联专题子岛与因果主线",
+    JSON.stringify(input.modules, null, 2),
+    "",
+    "## 二、共享概念与用户历史追问足迹",
+    JSON.stringify(input.concepts, null, 2),
+    "",
+    "## 三、高相关原画布节点关键原文节选（用于保住代码/寄存器/工程细节）",
+    JSON.stringify(input.raw_excerpts, null, 2),
+    "",
+    "## 四、关联 Frontier（尚无深入追问的边界）",
+    JSON.stringify(input.frontiers, null, 2),
+    ...(input.previous_markdown
+      ? [
+          "",
+          "## 五、旧版 Continent overview（演进基线，请吸收新事实后输出完整新版）",
+          input.previous_markdown,
+        ]
+      : []),
+    "",
+    "请直接输出完整的 Markdown 文档：",
+  ].join("\n");
+
+  return { system, user };
+}
+
+// ---------------------------------------------------------------------------
+// Pass 2E: Reader Steering of Non-Pinned Continents
+// ---------------------------------------------------------------------------
+
+export function buildContinentSteeringPrompt(
+  instruction: string,
+  currentContinents: Array<{ title: string; description: string; pinned: boolean; module_ids: string[] }>,
+  modules: DagModuleInput[],
+  rules: AtlasRules,
+): Pass1PromptBundle {
+  const system = [
+    "你是 Rabbithole Learning Atlas V3 的大陆边界调节器（Pass 2E）。",
+    "用户提供了一条人工调整大陆划分的指令，你需要：",
+    "1. 对所有 `pinned: false` 的非锁定大陆重新划分 `continents`（可拆分、合并、重命名、调整 `module_ids` 与 `extra_concept_ids`）。**绝不要改动或删除 `pinned: true` 的大陆。**",
+    "2. 将用户的偏好提炼成 1 条简短、持久的 `rule_text`（<=120字），以便后续增量编译记住该偏好。",
+    '仅输出单个 JSON 对象（严禁在字符串值内使用未转义英文双引号 `"`）。',
+    formatRulesBlock(rules, "territory_rules"),
+  ].join("\n");
+
+  const user = [
+    `## 用户调整指令\n${instruction}`,
+    "",
+    "## 当前大陆状态",
+    JSON.stringify(currentContinents, null, 2),
+    "",
+    "## 可用专题子岛（TopicModule）",
+    JSON.stringify(modules, null, 2),
+    "",
+    "请严格返回 JSON：",
+    "```json",
+    JSON.stringify(
+      {
+        continents: [
+          {
+            title: "调整后的大陆名",
+            description: "一句话概括",
+            module_ids: ["mod_0"],
+            extra_concept_ids: [],
+          },
+        ],
+        rule_text: "将中断、优先级与并发相关子岛独立划分为专门大陆，不混入外设配置。",
+      },
+      null,
+      2,
+    ),
+    "```",
+  ].join("\n");
+
+  return { system, user };
+}
+
+export function parseContinentSteeringResponse(rawText: string): ContinentSteeringResponse {
+  const raw = extractJsonObject(rawText);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { continents: [] };
+  }
+  const obj = raw as Record<string, unknown>;
+  const continents = (Array.isArray(obj.continents) ? obj.continents : [])
+    .filter((c): c is Record<string, unknown> => Boolean(c) && typeof c === "object")
+    .map((c) => ({
+      title: clampStr(c.title, 80, "主题大陆"),
+      description: clampStr(c.description, 240, "调整后的主题大陆"),
+      module_ids: (Array.isArray(c.module_ids) ? c.module_ids : [])
+        .map((id) => clampStr(id, 80))
+        .filter(Boolean),
+      extra_concept_ids: (Array.isArray(c.extra_concept_ids) ? c.extra_concept_ids : [])
+        .map((id) => clampStr(id, 100))
+        .filter(Boolean),
+    }))
+    .filter((c) => c.module_ids.length > 0 || c.extra_concept_ids.length > 0);
+  const rule_text = clampStr(obj.rule_text, 240);
+  return ContinentSteeringResponseSchema.parse({
+    continents,
+    ...(rule_text && rule_text.length >= 4 ? { rule_text } : {}),
+  });
 }
 
 // ---------------------------------------------------------------------------

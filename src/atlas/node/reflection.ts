@@ -35,24 +35,26 @@ function buildTargetSnapshot(index: AtlasIndex | null, input: FeedbackInput): Re
         id: c.id,
         canonical: c.canonical,
         aliases: c.aliases,
-        territory_id: c.territory_id,
+        continent_ids: c.continent_ids,
+        module_ids: c.module_ids,
         mechanisms: c.mechanisms.slice(0, 4),
         sample_questions: c.inquiry_evidence.slice(0, 4).map((e) => e.resolved_question),
       };
     }
   }
-  if (input.target_kind === "bridge") {
-    const b = index.bridges.find((x) => x.id === input.target_id);
+  if (input.target_kind === "lateral_link") {
+    const b = index.lateral_links.find((x) => x.id === input.target_id);
     if (b) {
       return {
         id: b.id,
+        kind: b.kind,
         bridge_key: canonicalBridgeKey(b.source_concept_id, b.target_concept_id),
         label: b.label,
         explanation: b.explanation,
         source_concept_id: b.source_concept_id,
         target_concept_id: b.target_concept_id,
-        source_question: b.source_evidence.resolved_question,
-        target_question: b.target_evidence.resolved_question,
+        source_question: b.source_evidence?.resolved_question ?? "",
+        target_question: b.target_evidence?.resolved_question ?? "",
       };
     }
   }
@@ -69,14 +71,25 @@ function buildTargetSnapshot(index: AtlasIndex | null, input: FeedbackInput): Re
       };
     }
   }
-  if (input.target_kind === "territory") {
-    const t = index.territories.find((x) => x.id === input.target_id);
+  if (input.target_kind === "continent") {
+    const t = index.continents.find((x) => x.id === input.target_id);
     if (t) {
       return {
         id: t.id,
-        name: t.name,
+        title: t.title,
         description: t.description,
-        top_keywords: t.top_keywords,
+        module_count: t.module_ids.length,
+      };
+    }
+  }
+  if (input.target_kind === "module") {
+    const m = index.modules.find((x) => x.id === input.target_id);
+    if (m) {
+      return {
+        id: m.id,
+        name: m.name,
+        one_liner: m.one_liner,
+        continent_ids: m.continent_ids,
       };
     }
   }
@@ -98,7 +111,7 @@ function heuristicReflectionFallback(
   };
   const l2: ReflectionResponse["l2_rule_ops"] = [];
 
-  if (input.target_kind === "bridge" && (tagsJoined.includes("牵强") || tagsJoined.includes("太泛"))) {
+  if (input.target_kind === "lateral_link" && (tagsJoined.includes("牵强") || tagsJoined.includes("太泛"))) {
     const bridgeKey = typeof snapshot.bridge_key === "string" ? snapshot.bridge_key : input.target_id;
     l1.blocked_bridges.push({ bridge_key: bridgeKey, reason: comment || tagsJoined || "用户反馈连线牵强" });
   }
@@ -117,11 +130,11 @@ function heuristicReflectionFallback(
   }
   if (comment.length >= 6) {
     const scope: RuleScope =
-      input.target_kind === "bridge"
+      input.target_kind === "lateral_link"
         ? "bridge_rules"
         : input.target_kind === "frontier"
           ? "frontier_rules"
-          : input.target_kind === "territory"
+          : input.target_kind === "continent" || input.target_kind === "module"
             ? "territory_rules"
             : "extraction_rules";
     l2.push({ scope, action: "add", text: comment.slice(0, 200) });

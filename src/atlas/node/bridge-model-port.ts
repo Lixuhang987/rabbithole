@@ -8,6 +8,12 @@ export interface AtlasModelPort {
   readonly backend: string;
   readonly model: string;
   completeJson(params: { system: string; user: string; signal?: AbortSignal }): Promise<string>;
+  completeText?(params: {
+    system: string;
+    user: string;
+    signal?: AbortSignal;
+    onDelta?: (delta: string) => void;
+  }): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -46,7 +52,7 @@ interface NativeBackendLike {
   close?: () => Promise<void>;
 }
 
-const DEFAULT_PREFERENCE: BridgeBackendName[] = ["claude", "codex", "antigravity", "opencode", "copilot"];
+const DEFAULT_PREFERENCE: BridgeBackendName[] = ["antigravity", "codex", "opencode", "copilot", "claude"];
 
 function sanitizeAtlasEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return {
@@ -115,11 +121,14 @@ function pickModelAndEffort(
   requestedModel?: string,
 ): { model: string; effort: string } {
   const matched = requestedModel
-    ? catalog.find((m) => m.id === requestedModel)
-    : backendName === "claude"
-      ? (catalog.find((m) => m.id === "default") ?? catalog[0])
-      : backendName === "antigravity"
-        ? (catalog.find((m) => m.id.includes("argon") || m.id.includes("carbon")) ?? catalog[0])
+    ? (catalog.find((m) => m.id === requestedModel) ??
+      catalog.find((m) => m.id.toLowerCase().includes(requestedModel.toLowerCase())))
+    : backendName === "antigravity"
+      ? (catalog.find((m) => m.id.toLowerCase().includes("hydrogen")) ??
+        catalog.find((m) => m.id.includes("argon") || m.id.includes("carbon")) ??
+        catalog[0])
+      : backendName === "claude"
+        ? (catalog.find((m) => m.id === "default") ?? catalog[0])
         : catalog[0];
 
   if (!matched) {
@@ -173,6 +182,26 @@ export async function createChannelABridgeModelPort(
             ...(signal ? { signal } : {}),
             onDelta(delta) {
               if (delta) collected += delta;
+            },
+            onSearch() {},
+            onSession() {},
+          });
+          return collected.trim() || String(result.text ?? "").trim();
+        },
+        async completeText({ system, user, signal, onDelta }) {
+          let collected = "";
+          const result = await instance!.generate({
+            model,
+            modelImages: false,
+            input: [{ type: "text", text: user }],
+            instructions: system,
+            reasoningEffort: effort,
+            ...(signal ? { signal } : {}),
+            onDelta(delta) {
+              if (delta) {
+                collected += delta;
+                onDelta?.(delta);
+              }
             },
             onSearch() {},
             onSession() {},

@@ -133,14 +133,18 @@ export const RevisitProfileSchema = z.object({
 });
 export type RevisitProfile = z.infer<typeof RevisitProfileSchema>;
 
+export const ATLAS_V3_SCHEMA_VERSION = 3 as const;
+
 export const ConceptImportanceTierSchema = z.enum(["hub", "standard", "detail"]);
 export type ConceptImportanceTier = z.infer<typeof ConceptImportanceTierSchema>;
 
-export const AtlasConceptSchema = z.object({
+export const SharedConceptSchema = z.object({
   id: z.string().min(1),
   canonical: z.string().min(1),
   aliases: z.array(z.string()),
-  territory_id: z.string().min(1),
+  continent_ids: z.array(z.string()).default([]),
+  module_ids: z.array(z.string()).default([]),
+  convergence_count: z.number().int().nonnegative().default(0),
   status: z.enum(["explored", "frontier", "dismissed"]),
   is_generic_territory_tag: z.boolean(),
   engagement_score: z.number().nonnegative(),
@@ -151,7 +155,10 @@ export const AtlasConceptSchema = z.object({
   exposure_evidence: z.array(ExposureEvidenceSchema),
   mechanisms: z.array(ConceptMechanismSchema),
 });
-export type AtlasConcept = z.infer<typeof AtlasConceptSchema>;
+export type SharedConcept = z.infer<typeof SharedConceptSchema>;
+
+export const LateralLinkKindSchema = z.enum(["causal", "contrast", "resonance"]);
+export type LateralLinkKind = z.infer<typeof LateralLinkKindSchema>;
 
 export const BridgeEndpointEvidenceSchema = z.object({
   hole_id: z.string().min(1),
@@ -162,21 +169,28 @@ export const BridgeEndpointEvidenceSchema = z.object({
 });
 export type BridgeEndpointEvidence = z.infer<typeof BridgeEndpointEvidenceSchema>;
 
-export const MechanismBridgeSchema = z.object({
+export const LateralLinkSchema = z.object({
   id: z.string().min(1),
-  kind: z.enum(["mechanism_resonance", "cross_hole_perspective", "inquiry_exposure_bridge"]),
   source_concept_id: z.string().min(1),
   target_concept_id: z.string().min(1),
+  kind: LateralLinkKindSchema,
   label: z.string().min(1),
   explanation: z.string().min(1),
-  score: z.number().nonnegative(),
-  is_cross_hole: z.boolean(),
-  is_cross_territory: z.boolean(),
-  verified_by_llm: z.boolean(),
-  source_evidence: BridgeEndpointEvidenceSchema,
-  target_evidence: BridgeEndpointEvidenceSchema,
+  weight: z.number().nonnegative(),
+  verified_by_llm: z.boolean().default(false),
+  source_evidence: BridgeEndpointEvidenceSchema.optional(),
+  target_evidence: BridgeEndpointEvidenceSchema.optional(),
 });
-export type MechanismBridge = z.infer<typeof MechanismBridgeSchema>;
+export type LateralLink = z.infer<typeof LateralLinkSchema>;
+
+export const RetrievalLinkSchema = z.object({
+  id: z.string().min(1),
+  source_concept_id: z.string().min(1),
+  target_concept_id: z.string().min(1),
+  kind: z.enum(["same_thread", "shared_abstract_tag", "inquiry_exposure"]),
+  weight: z.number().nonnegative(),
+});
+export type RetrievalLink = z.infer<typeof RetrievalLinkSchema>;
 
 export const FrontierMentionSchema = z.object({
   hole_id: z.string().min(1),
@@ -192,7 +206,8 @@ export const FrontierItemSchema = z.object({
   kind: z.enum(["unexplored_mention", "explicit_todo"]),
   concept_id: z.string().min(1),
   label: z.string().min(1),
-  territory_id: z.string().min(1),
+  continent_ids: z.array(z.string()).default([]),
+  module_ids: z.array(z.string()).default([]),
   anchor_concept_ids: z.array(z.string()),
   status: z.enum(["frontier", "explored", "dismissed"]),
   branch_count: z.number().int().nonnegative(),
@@ -215,47 +230,63 @@ export const CausalSpineStepSchema = z.object({
 });
 export type CausalSpineStep = z.infer<typeof CausalSpineStepSchema>;
 
-export const AtlasTerritorySchema = z.object({
+export const TopicModuleSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
-  description: z.string(),
-  color_index: z.number().int().nonnegative(),
-  parent_id: z.string().nullable().default(null),
-  children_ids: z.array(z.string()).default([]),
-  depth: z.number().int().nonnegative().default(0),
-  is_leaf: z.boolean().default(true),
+  one_liner: z.string().default(""),
+  continent_ids: z.array(z.string()).default([]),
+  concept_ids: z.array(z.string()).default([]),
+  frontier_ids: z.array(z.string()).default([]),
+  hole_ids: z.array(z.string()).default([]),
   causal_spine: z.array(CausalSpineStepSchema).default([]),
-  concept_ids: z.array(z.string()),
-  frontier_ids: z.array(z.string()),
-  hole_ids: z.array(z.string()),
-  thread_count: z.number().int().nonnegative(),
-  node_count: z.number().int().nonnegative(),
-  top_keywords: z.array(z.string()),
 });
-export type AtlasTerritory = z.infer<typeof AtlasTerritorySchema>;
+export type TopicModule = z.infer<typeof TopicModuleSchema>;
 
-export const LocalLinkBreadthSchema = z.enum(["low", "medium", "high"]);
-export type LocalLinkBreadth = z.infer<typeof LocalLinkBreadthSchema>;
+export const ContinentOriginSchema = z.enum(["auto_continent", "user_global_ask"]);
+export type ContinentOrigin = z.infer<typeof ContinentOriginSchema>;
 
-export const LocalLinkKindSchema = z.enum([
-  "same_thread",
-  "causal_neighbor",
-  "shared_abstract_tag",
-  "shared_mechanism",
-  "inquiry_exposure",
-]);
-export type LocalLinkKind = z.infer<typeof LocalLinkKindSchema>;
+export const ContinentSourceRefSchema = z.object({
+  hole_id: z.string().min(1),
+  hole_title: z.string(),
+  node_id: z.string().min(1),
+  resolved_question: z.string(),
+  content_hash: z.string().default(""),
+});
+export type ContinentSourceRef = z.infer<typeof ContinentSourceRefSchema>;
 
-export const LocalLinkSchema = z.object({
+export const RecallLogEntrySchema = z.object({
+  query_terms: z.array(z.string()),
+  hits: z.array(
+    z.object({
+      kind: z.string(),
+      id: z.string(),
+      score: z.number(),
+    }),
+  ),
+});
+export type RecallLogEntry = z.infer<typeof RecallLogEntrySchema>;
+
+export const ContinentSchema = z.object({
   id: z.string().min(1),
-  source_concept_id: z.string().min(1),
-  target_concept_id: z.string().min(1),
-  breadth: LocalLinkBreadthSchema,
-  kind: LocalLinkKindSchema,
-  label: z.string().min(1).max(120),
-  weight: z.number().nonnegative(),
+  title: z.string().min(1),
+  description: z.string().default(""),
+  origin: ContinentOriginSchema.default("auto_continent"),
+  scope_prompt: z.string().default(""),
+  pinned: z.boolean().default(false),
+  color_index: z.number().int().nonnegative().default(0),
+  module_ids: z.array(z.string()).default([]),
+  concept_ids: z.array(z.string()).default([]),
+  frontier_ids: z.array(z.string()).default([]),
+  hole_ids: z.array(z.string()).default([]),
+  source_node_refs: z.array(ContinentSourceRefSchema).default([]),
+  source_signature: z.string().default(""),
+  document_markdown: z.string().default(""),
+  updated_at: z.string(),
+  anchor_hole_id: z.string().optional(),
+  steering_notes: z.string().optional(),
+  recall_log: RecallLogEntrySchema.optional(),
 });
-export type LocalLink = z.infer<typeof LocalLinkSchema>;
+export type Continent = z.infer<typeof ContinentSchema>;
 
 export const ConceptConsolidationSchema = z.object({
   merges: z
@@ -272,13 +303,49 @@ export const ConceptConsolidationSchema = z.object({
 });
 export type ConceptConsolidation = z.infer<typeof ConceptConsolidationSchema>;
 
-export const SubTerritorySynthesisSchema = z.object({
-  sub_territories: z
+export const DagPass2ResponseSchema = z.object({
+  continents: z
     .array(
       z.object({
-        draft_id: z.string().min(1),
+        id: z.string().min(1).max(80).optional(),
+        title: z.string().min(1).max(80),
+        description: z.string().min(1).max(240),
+        module_ids: z.array(z.string().min(1)).default([]),
+        extra_concept_ids: z.array(z.string().min(1)).default([]),
+      }),
+    )
+    .default([]),
+  concept_merges: z
+    .array(
+      z.object({
+        from_concept_id: z.string().min(1),
+        into_concept_id: z.string().min(1),
+        reason: z.string().min(1).max(160),
+      }),
+    )
+    .default([]),
+  lateral_links: z
+    .array(
+      z.object({
+        source_concept_id: z.string().min(1),
+        target_concept_id: z.string().min(1),
+        kind: z.enum(["contrast", "resonance"]),
+        label: z.string().min(2).max(100),
+        explanation: z.string().min(4).max(260),
+        strength: z.number().min(0.4).max(1).default(0.75),
+      }),
+    )
+    .default([]),
+});
+export type DagPass2Response = z.infer<typeof DagPass2ResponseSchema>;
+
+export const ModuleSpineResponseSchema = z.object({
+  modules: z
+    .array(
+      z.object({
+        module_id: z.string().min(1),
         name: z.string().min(1).max(60),
-        description: z.string().min(1).max(200),
+        one_liner: z.string().min(1).max(200),
         causal_spine: z
           .array(
             z.object({
@@ -293,7 +360,22 @@ export const SubTerritorySynthesisSchema = z.object({
     )
     .default([]),
 });
-export type SubTerritorySynthesis = z.infer<typeof SubTerritorySynthesisSchema>;
+export type ModuleSpineResponse = z.infer<typeof ModuleSpineResponseSchema>;
+
+export const ContinentSteeringResponseSchema = z.object({
+  continents: z
+    .array(
+      z.object({
+        title: z.string().min(1).max(80),
+        description: z.string().min(1).max(240),
+        module_ids: z.array(z.string().min(1)).default([]),
+        extra_concept_ids: z.array(z.string().min(1)).default([]),
+      }),
+    )
+    .default([]),
+  rule_text: z.string().min(4).max(240).optional(),
+});
+export type ContinentSteeringResponse = z.infer<typeof ContinentSteeringResponseSchema>;
 
 export const FrontierBriefingResponseSchema = z.object({
   frontiers: z
@@ -314,27 +396,20 @@ export type FrontierBriefingResponse = z.infer<typeof FrontierBriefingResponseSc
 export const Point2DSchema = z.tuple([z.number(), z.number()]);
 export type Point2D = z.infer<typeof Point2DSchema>;
 
-export const TerritoryLayoutSchema = z.object({
-  x: z.number(),
-  y: z.number(),
-  radius: z.number().positive(),
-  hull: z.array(Point2DSchema),
-  pinned: z.boolean().optional(),
-});
-export type TerritoryLayout = z.infer<typeof TerritoryLayoutSchema>;
-
-export const LandmarkLayoutSchema = z.object({
+export const NodePositionSchema = z.object({
   x: z.number(),
   y: z.number(),
   r: z.number().positive(),
+  pinned: z.boolean().optional(),
 });
-export type LandmarkLayout = z.infer<typeof LandmarkLayoutSchema>;
+export type NodePosition = z.infer<typeof NodePositionSchema>;
 
 export const AtlasLayoutSchema = z.object({
-  schema_version: z.literal(ATLAS_SCHEMA_VERSION),
-  territories: z.record(z.string(), TerritoryLayoutSchema),
-  concepts: z.record(z.string(), LandmarkLayoutSchema),
-  frontiers: z.record(z.string(), LandmarkLayoutSchema),
+  schema_version: z.literal(ATLAS_V3_SCHEMA_VERSION),
+  continents: z.record(z.string(), NodePositionSchema),
+  modules: z.record(z.string(), NodePositionSchema),
+  concepts: z.record(z.string(), NodePositionSchema),
+  frontiers: z.record(z.string(), NodePositionSchema),
 });
 export type AtlasLayout = z.infer<typeof AtlasLayoutSchema>;
 
@@ -401,7 +476,14 @@ export const AtlasRulesSchema = z.object({
 });
 export type AtlasRules = z.infer<typeof AtlasRulesSchema>;
 
-export const FeedbackTargetKindSchema = z.enum(["territory", "concept", "bridge", "frontier", "global"]);
+export const FeedbackTargetKindSchema = z.enum([
+  "continent",
+  "module",
+  "concept",
+  "lateral_link",
+  "frontier",
+  "global",
+]);
 export type FeedbackTargetKind = z.infer<typeof FeedbackTargetKindSchema>;
 
 export const FeedbackInputSchema = z.object({
@@ -427,26 +509,27 @@ export const AtlasStatsSchema = z.object({
   hole_count: z.number().int().nonnegative(),
   node_count: z.number().int().nonnegative(),
   thread_count: z.number().int().nonnegative(),
-  territory_count: z.number().int().nonnegative(),
-  leaf_territory_count: z.number().int().nonnegative().default(0),
+  continent_count: z.number().int().nonnegative(),
+  module_count: z.number().int().nonnegative(),
   explored_concept_count: z.number().int().nonnegative(),
+  shared_bridge_concept_count: z.number().int().nonnegative().default(0),
   revisited_concept_count: z.number().int().nonnegative(),
-  bridge_count: z.number().int().nonnegative(),
-  local_link_count: z.number().int().nonnegative().default(0),
+  lateral_link_count: z.number().int().nonnegative(),
   frontier_count: z.number().int().nonnegative(),
   todo_count: z.number().int().nonnegative(),
 });
 export type AtlasStats = z.infer<typeof AtlasStatsSchema>;
 
 export const AtlasIndexSchema = z.object({
-  schema_version: z.literal(ATLAS_SCHEMA_VERSION),
+  schema_version: z.literal(ATLAS_V3_SCHEMA_VERSION),
   generated_at: z.string(),
   compiler_signature: z.string(),
   stats: AtlasStatsSchema,
-  territories: z.array(AtlasTerritorySchema),
-  concepts: z.array(AtlasConceptSchema),
-  bridges: z.array(MechanismBridgeSchema),
-  local_links: z.array(LocalLinkSchema).default([]),
+  continents: z.array(ContinentSchema),
+  modules: z.array(TopicModuleSchema),
+  concepts: z.array(SharedConceptSchema),
+  lateral_links: z.array(LateralLinkSchema),
+  retrieval_links: z.array(RetrievalLinkSchema).default([]),
   frontiers: z.array(FrontierItemSchema),
   threads: z.array(ThreadSummarySchema),
   layout: AtlasLayoutSchema,

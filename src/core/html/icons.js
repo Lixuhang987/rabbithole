@@ -50,6 +50,12 @@ const PIN_FILLED = {
     '<path fill="none" stroke-linecap="round" stroke-width="48" d="M256 296v160"/>',
 };
 
+const ATLAS_COMPASS = {
+  attrs: 'viewBox="0 0 512 512" fill="currentColor" stroke="currentColor"',
+  body: '<circle cx="256" cy="256" r="192" fill="none" stroke-width="44"/>' +
+    '<polygon points="328,184 224,224 184,328 288,288" stroke-linejoin="round" stroke-width="24"/>',
+};
+
 /* The three folds a card offers, drawn as one mini-tree — a parent over two
    children — where a filled node is a folded node. The scope is the fill, so
    the three rows are told apart at a glance and never by their labels alone.
@@ -121,6 +127,7 @@ const ICON_DEFINITIONS = Object.freeze({
   pin: { size: 16, ...PIN_OUTLINE },
   "pin-active": { size: 16, ...PIN_FILLED },
   locate: ionicon(ICON_SELECTIONS.locate, 16),
+  atlas: { size: 16, ...ATLAS_COMPASS },
   check: ionicon(ICON_SELECTIONS.check, 16),
   info: ionicon(ICON_SELECTIONS.info, 13),
 });
