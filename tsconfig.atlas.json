@@ -23,6 +23,7 @@
     "src/atlas/**/*.ts",
     "src/atlas/**/*.tsx",
     "test/atlas/**/*.ts",
-    "scripts/build-atlas.mjs"
+    "scripts/build-atlas.mjs",
+    "vite.atlas.config.ts"
   ]
 }

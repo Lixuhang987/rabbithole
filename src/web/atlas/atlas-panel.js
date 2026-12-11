@@ -114,6 +114,13 @@ export function initAtlasPanel(deps) {
     </form>
   `;
 
+  const openStandaloneLink = /** @type {HTMLAnchorElement | null} */ (drawer.querySelector(".atlas-open-standalone"));
+  openStandaloneLink?.addEventListener("click", () => {
+    const theme = document.documentElement.dataset.theme;
+    if (theme === "light" || theme === "dark") {
+      openStandaloneLink.href = `http://127.0.0.1:41420?theme=${encodeURIComponent(theme)}`;
+    }
+  });
   const closeBtn = /** @type {HTMLButtonElement} */ (drawer.querySelector("#atlas-drawer-close"));
   const askForm = /** @type {HTMLFormElement} */ (drawer.querySelector("#atlas-ask-form"));
   const askInput = /** @type {HTMLTextAreaElement} */ (drawer.querySelector("#atlas-ask-input"));

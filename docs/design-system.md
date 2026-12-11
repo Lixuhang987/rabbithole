@@ -8,7 +8,8 @@ and frozen snapshots.
 ## 1. Scope and authority
 
 - One token sheet supplies canvas chrome, web chrome, light and dark themes,
-  and frozen snapshots.
+  frozen snapshots, and the standalone Learning Atlas UI (`src/atlas/ui/`,
+  mapped via Tailwind CSS v4 `@theme inline` from `src/design/tokens.css`).
 - CSS files are real CSS, never templates—`${` is forbidden.
 - Chrome consumes named tokens. Per-screen magic design values are forbidden.
 - Structural literals remain legal: `0`, `1px`, `100%`, intrinsic dimensions,

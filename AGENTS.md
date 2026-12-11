@@ -11,6 +11,7 @@ on disk, and each backend owns its native answer history. Read
 - `src/web/`: browser host, native bridge provider, ingestion and HTTP store.
 - `src/node/bridge/`: authenticated loopback transport, document store and native backend sessions.
 - `src/node/shared/`: Node helpers needed by the bridge and artifact tools.
+- `src/atlas/`: isolated TypeScript Learning Atlas subsystem (core graph/query, Node compiler/CLI, and standalone Vite + React 19 + Tailwind CSS v4 + Radix + Motion UI under `src/atlas/ui/`; see [Atlas UI](src/atlas/ui/AGENTS.md)).
 - `dist/`: committed browser bundles; regenerate after UI changes.
 
 ## Development

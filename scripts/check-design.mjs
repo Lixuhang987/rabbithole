@@ -45,6 +45,18 @@ for (const file of sourceFiles) {
   reportMatches(path.relative(root, file), source, /<button\b/gi, "button markup belongs in core/html/markup.js");
 }
 
+const atlasCssPath = path.join(root, "src/atlas/ui/styles.css");
+try {
+  const atlasCss = await fs.readFile(atlasCssPath, "utf8");
+  const atlasRel = path.relative(root, atlasCssPath);
+  if (!/@import\s+["'][^"']*design\/tokens\.css["']/.test(atlasCss)) {
+    errors.push(`${atlasRel}:1: Atlas UI stylesheet must import src/design/tokens.css`);
+  }
+  reportMatches(atlasRel, atlasCss, /#[0-9a-f]{3,8}\b|rgba?\([^)]*\)/gi, "color literals belong in src/design/tokens.css");
+} catch (error) {
+  if (error?.code !== "ENOENT") throw error;
+}
+
 if (errors.length) {
   process.stderr.write(`design check failed (${errors.length})\n${errors.join("\n")}\n`);
   process.exit(1);

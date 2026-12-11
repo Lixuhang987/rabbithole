@@ -2,23 +2,24 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { build as viteBuild } from "vite";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(rootDir, ".atlas-dist");
+const isDev = process.argv.includes("--dev");
 
 await fs.rm(outDir, { recursive: true, force: true });
 await fs.mkdir(outDir, { recursive: true });
 
-await esbuild.build({
-  entryPoints: [path.join(rootDir, "src/atlas/ui/main.tsx")],
-  outfile: path.join(outDir, "atlas.js"),
-  bundle: true,
-  format: "esm",
-  platform: "browser",
-  target: "es2022",
-  jsx: "automatic",
-  minify: !process.argv.includes("--dev"),
-  sourcemap: process.argv.includes("--dev") ? "inline" : false,
+await viteBuild({
+  configFile: path.join(rootDir, "vite.atlas.config.ts"),
+  mode: isDev ? "development" : "production",
+  build: {
+    outDir,
+    emptyOutDir: false,
+    minify: isDev ? false : "esbuild",
+    sourcemap: isDev ? "inline" : false,
+  },
   logLevel: "info",
 });
 
@@ -32,10 +33,5 @@ await esbuild.build({
   packages: "external",
   logLevel: "info",
 });
-
-await fs.copyFile(
-  path.join(rootDir, "src/atlas/ui/index.html"),
-  path.join(outDir, "index.html"),
-);
 
 process.stdout.write(`ok atlas-ui & bridge-runtime built -> ${path.relative(rootDir, outDir)}\n`);

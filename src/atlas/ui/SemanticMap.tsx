@@ -1,14 +1,18 @@
-import { select } from "d3-selection";
-import { zoom, zoomIdentity } from "d3-zoom";
-import { useEffect, useMemo, useRef, useState } from "react";
-import type {
-  AtlasIndex,
-  Continent,
-  FrontierItem,
-  LateralLink,
-  SharedConcept,
-  TopicModule,
-} from "../core/schema.js";
+import { PanelLeftOpen, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { AtlasIndex } from "../core/schema.js";
+import { GraphControls } from "./GraphControls.js";
+import { createCanvas2DRenderer } from "./graph/canvas2d-renderer.js";
+import { AtlasGraphEngine, type HoverScreenInfo } from "./graph/graph-engine.js";
+import { buildAtlasGraphModel, conceptGraphId, frontierGraphId, moduleGraphId } from "./graph/graph-model.js";
+import {
+  type ContinentFilterMode,
+  DEFAULT_GRAPH_PHYSICS,
+  type GraphNode,
+  type GraphPhysicsConfig,
+} from "./graph/types.js";
+import { HoverPreviewCard } from "./HoverPreviewCard.js";
+import { type ResolvedTheme, readGraphThemePalette, type ThemePreference } from "./theme.js";
 
 export type SelectedEntity =
   | { kind: "continent"; id: string }
@@ -22,359 +26,266 @@ interface SemanticMapProps {
   index: AtlasIndex;
   selected: SelectedEntity;
   searchQuery: string;
+  continentFilterId: string | null;
+  filterMode: ContinentFilterMode;
+  leftCollapsed: boolean;
+  rabbitholeUrl: string;
+  resolvedTheme: ResolvedTheme;
+  themePreference: ThemePreference;
+  flyToTrigger: { entity: SelectedEntity; seq: number } | null;
   onSelect: (entity: SelectedEntity) => void;
-  onOpenContinentOverview: (continentId: string) => void;
+  onExpandLeft: () => void;
+  onClearContinentFilter: () => void;
+  onCycleTheme: () => void;
 }
 
-const PALETTE = ["#60a5fa", "#34d399", "#f59e0b", "#a78bfa", "#f472b6", "#2dd4bf", "#fb7185", "#38bdf8"];
+function selectedToGraphNodeId(selected: SelectedEntity): string | null {
+  if (!selected) return null;
+  if (selected.kind === "concept") return conceptGraphId(selected.id);
+  if (selected.kind === "module") return moduleGraphId(selected.id);
+  if (selected.kind === "frontier") return frontierGraphId(selected.id);
+  return null;
+}
+
+function graphNodeToSelected(node: GraphNode): SelectedEntity {
+  if (node.kind === "concept") return { kind: "concept", id: node.entityId };
+  if (node.kind === "module") return { kind: "module", id: node.entityId };
+  return { kind: "frontier", id: node.entityId };
+}
 
 export function SemanticMap({
   index,
   selected,
   searchQuery,
+  continentFilterId,
+  filterMode,
+  leftCollapsed,
+  rabbitholeUrl,
+  resolvedTheme,
+  themePreference,
+  flyToTrigger,
   onSelect,
-  onOpenContinentOverview,
+  onExpandLeft,
+  onClearContinentFilter,
+  onCycleTheme,
 }: SemanticMapProps) {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const [transform, setTransform] = useState({ x: 0, y: 0, k: 0.72 });
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<AtlasGraphEngine | null>(null);
 
-  useEffect(() => {
-    const svgEl = svgRef.current;
-    if (!svgEl) return;
-    const width = svgEl.clientWidth || 960;
-    const height = svgEl.clientHeight || 680;
-    const z = zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.25, 3.2])
-      .on("zoom", (event) => {
-        setTransform({ x: event.transform.x, y: event.transform.y, k: event.transform.k });
-      });
-    const sel = select(svgEl);
-    sel.call(z);
-    sel.call(z.transform, zoomIdentity.translate(width / 2, height / 2 + 20).scale(0.66));
-    return () => {
-      sel.on(".zoom", null);
-    };
+  const [physics, setPhysics] = useState<GraphPhysicsConfig>(DEFAULT_GRAPH_PHYSICS);
+  const [hoverInfo, setHoverInfo] = useState<HoverScreenInfo | null>(null);
+  const hoverTimerRef = useRef<number | null>(null);
+  const cardHoveredRef = useRef(false);
+
+  const onSelectRef = useRef(onSelect);
+  onSelectRef.current = onSelect;
+
+  const model = useMemo(
+    () =>
+      buildAtlasGraphModel({
+        index,
+        continentFilterId,
+        filterMode,
+      }),
+    [index, continentFilterId, filterMode],
+  );
+
+  const clearHoverTimer = useCallback(() => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
   }, []);
 
-  const conceptById = useMemo(
-    () => new Map<string, SharedConcept>(index.concepts.map((c) => [c.id, c])),
-    [index.concepts],
-  );
-  const moduleById = useMemo(
-    () => new Map<string, TopicModule>(index.modules.map((m) => [m.id, m])),
-    [index.modules],
-  );
-  const continentById = useMemo(
-    () => new Map<string, Continent>(index.continents.map((c) => [c.id, c])),
-    [index.continents],
-  );
-
-  // Compute highlighted sets based on current focus
-  const focusSets = useMemo(() => {
-    const contIds = new Set<string>();
-    const modIds = new Set<string>();
-    const conceptIds = new Set<string>();
-    const linkIds = new Set<string>();
-
-    if (!selected) {
-      // Default: show clean skeleton + cross-Continent resonance links
-      for (const l of index.lateral_links) {
-        if (l.kind === "resonance") linkIds.add(l.id);
+  const handleEngineHover = useCallback(
+    (info: HoverScreenInfo | null) => {
+      clearHoverTimer();
+      if (!info) {
+        hoverTimerRef.current = window.setTimeout(() => {
+          if (!cardHoveredRef.current) setHoverInfo(null);
+        }, 160);
+        return;
       }
-      return { active: false, contIds, modIds, conceptIds, linkIds };
+      hoverTimerRef.current = window.setTimeout(() => {
+        setHoverInfo(info);
+      }, 220);
+    },
+    [clearHoverTimer],
+  );
+
+  const initialModelRef = useRef(model);
+  const initialPhysicsRef = useRef(physics);
+
+  // Mount GraphEngine once per canvas mount
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    const renderer = createCanvas2DRenderer(canvas);
+    const engine = new AtlasGraphEngine({
+      container,
+      canvas,
+      renderer,
+      model: initialModelRef.current,
+      physics: initialPhysicsRef.current,
+      theme: readGraphThemePalette(),
+      callbacks: {
+        onSelectNode: (node) => onSelectRef.current(node ? graphNodeToSelected(node) : null),
+        onSelectLateralLink: (id) => onSelectRef.current({ kind: "lateral_link", id }),
+        onDoubleClickNode: (node) => engine.flyToNode(node.id, 1.85),
+        onHoverChange: handleEngineHover,
+      },
+    });
+    engineRef.current = engine;
+
+    return () => {
+      clearHoverTimer();
+      engine.destroy();
+      engineRef.current = null;
+    };
+  }, [clearHoverTimer, handleEngineHover]);
+
+  // Push model updates smoothly
+  const prevFilterKeyRef = useRef(`${continentFilterId ?? ""}:${filterMode}`);
+  useEffect(() => {
+    const filterKey = `${continentFilterId ?? ""}:${filterMode}`;
+    const changedFilter = filterKey !== prevFilterKeyRef.current;
+    prevFilterKeyRef.current = filterKey;
+    engineRef.current?.updateModel(model, { fitAfter: changedFilter && filterMode === "isolate" });
+  }, [model, continentFilterId, filterMode]);
+
+  // Push physics updates
+  useEffect(() => {
+    engineRef.current?.updatePhysics(physics);
+  }, [physics]);
+
+  // Push selection, search, and theme palette updates
+  useEffect(() => {
+    const themePalette = readGraphThemePalette();
+    engineRef.current?.updateState({
+      selectedNodeId: selectedToGraphNodeId(selected),
+      selectedLinkId: selected?.kind === "lateral_link" ? selected.id : null,
+      searchQuery,
+      theme: { ...themePalette, isDark: resolvedTheme === "dark" },
+    });
+  }, [selected, searchQuery, resolvedTheme]);
+
+  // Handle explicit fly-to triggers (from search Enter or left sidebar chips)
+  useEffect(() => {
+    if (!flyToTrigger?.entity) return;
+    const nodeId = selectedToGraphNodeId(flyToTrigger.entity);
+    if (nodeId) {
+      engineRef.current?.flyToNode(nodeId, 1.75);
     }
+  }, [flyToTrigger]);
 
-    if (selected.kind === "continent") {
-      const cont = continentById.get(selected.id);
-      if (cont) {
-        contIds.add(cont.id);
-        for (const mid of cont.module_ids) modIds.add(mid);
-        for (const cid of cont.concept_ids) {
-          conceptIds.add(cid);
-          const c = conceptById.get(cid);
-          if (c && c.convergence_count >= 2) {
-            for (const otherCid of c.continent_ids) contIds.add(otherCid);
-          }
-        }
+  // Keyboard shortcut 'F' to zoom-to-fit when not typing in an input
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
+        return;
       }
-    } else if (selected.kind === "module") {
-      const mod = moduleById.get(selected.id);
-      if (mod) {
-        modIds.add(mod.id);
-        for (const cid of mod.continent_ids) contIds.add(cid);
-        for (const cid of mod.concept_ids) conceptIds.add(cid);
-        for (const l of index.lateral_links) {
-          if (
-            l.kind === "causal" &&
-            conceptIds.has(l.source_concept_id) &&
-            conceptIds.has(l.target_concept_id)
-          ) {
-            linkIds.add(l.id);
-          }
-        }
+      if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        engineRef.current?.zoomToFit();
       }
-    } else if (selected.kind === "concept") {
-      const c = conceptById.get(selected.id);
-      if (c) {
-        conceptIds.add(c.id);
-        for (const cid of c.continent_ids) contIds.add(cid);
-        for (const mid of c.module_ids) modIds.add(mid);
-        for (const l of index.lateral_links) {
-          if (l.source_concept_id === c.id || l.target_concept_id === c.id) {
-            linkIds.add(l.id);
-            conceptIds.add(l.source_concept_id);
-            conceptIds.add(l.target_concept_id);
-          }
-        }
-      }
-    } else if (selected.kind === "lateral_link") {
-      const l = index.lateral_links.find((x) => x.id === selected.id);
-      if (l) {
-        linkIds.add(l.id);
-        conceptIds.add(l.source_concept_id);
-        conceptIds.add(l.target_concept_id);
-      }
-    } else if (selected.kind === "frontier") {
-      const f = index.frontiers.find((x) => x.id === selected.id);
-      if (f) {
-        for (const cid of f.continent_ids) contIds.add(cid);
-        for (const mid of f.module_ids) modIds.add(mid);
-        for (const aid of f.anchor_concept_ids) conceptIds.add(aid);
-      }
-    }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
-    return { active: true, contIds, modIds, conceptIds, linkIds };
-  }, [selected, index, continentById, moduleById, conceptById]);
-
-  const qLower = searchQuery.trim().toLowerCase();
+  const activeContinentTitle = useMemo(() => {
+    if (!continentFilterId) return null;
+    return index.continents.find((c) => c.id === continentFilterId)?.title ?? continentFilterId;
+  }, [continentFilterId, index.continents]);
 
   return (
-    <div className="v3-map-wrap">
-      <div className="v3-map-legend">
-        <span>三层汇聚拓扑：上层「主题大陆」→ 中层「专题子岛」→ 下层「共享桥梁概念」</span>
-        <span className="v3-legend-pills">
-          <i style={{ background: "#f59e0b" }} /> causal 因果
-          <i style={{ background: "#ec4899" }} /> contrast 对比权衡
-          <i style={{ background: "#38bdf8" }} /> resonance 跨界共振
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-canvas">
+      <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+
+      {/* Top-Left Floating Pill when Left Sidebar is collapsed */}
+      {leftCollapsed && (
+        <div className="pointer-events-auto absolute left-3.5 top-3.5 z-20 flex items-center gap-1.5 rounded-xl border border-line bg-bar/85 px-2 py-1.5 shadow-sm backdrop-blur-md">
+          <button
+            type="button"
+            onClick={onExpandLeft}
+            title="展开左侧大陆筛选栏 ([)"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-ink transition-colors hover:bg-surface-head hover:text-ink-bold"
+          >
+            <PanelLeftOpen className="h-3.5 w-3.5" />
+            <span>{activeContinentTitle ?? "全部大陆"}</span>
+          </button>
+          {activeContinentTitle && (
+            <button
+              type="button"
+              onClick={onClearContinentFilter}
+              title="清除大陆筛选"
+              className="rounded-md p-1 text-ink-dim transition-colors hover:bg-surface-head hover:text-ink-bold"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Top-Right Floating Graph Controls */}
+      <div className="pointer-events-auto absolute right-3.5 top-3.5 z-20">
+        <GraphControls
+          physics={physics}
+          onPhysicsChange={setPhysics}
+          onZoomToFit={() => engineRef.current?.zoomToFit()}
+          themePreference={themePreference}
+          onCycleTheme={onCycleTheme}
+        />
+      </div>
+
+      {/* Bottom-Left Minimalist Legend */}
+      <div className="pointer-events-none absolute bottom-3.5 left-3.5 z-10 hidden items-center gap-3 rounded-lg border border-line/70 bg-bar/75 px-3 py-1.5 text-[11px] text-ink-dim backdrop-blur-md sm:flex">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-ink-bold" /> 概念
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full border border-ink-dim bg-ink/40" /> 子岛
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rotate-45 border border-success bg-canvas" /> 边界
+        </span>
+        <span className="h-3 w-px bg-line" />
+        <span className="inline-flex items-center gap-1">
+          <span className="h-0.5 w-3 rounded-full bg-warn" /> 因果
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-0.5 w-3 rounded-full bg-danger" /> 对比
+        </span>
+        <span className="inline-flex items-center gap-1">
+          <span className="h-0.5 w-3 rounded-full bg-accent" /> 共振
         </span>
       </div>
-      <svg
-        ref={svgRef}
-        className="v3-map-svg"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) onSelect(null);
+
+      <HoverPreviewCard
+        hoverInfo={hoverInfo}
+        containerEl={containerRef.current}
+        index={index}
+        rabbitholeUrl={rabbitholeUrl}
+        onCardEnter={() => {
+          cardHoveredRef.current = true;
+          clearHoverTimer();
         }}
-      >
-        <title>Learning Atlas 三层桥梁拓扑地图</title>
-        <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.k})`}>
-          {/* Tier 1 -> Tier 2: Continent -> TopicModule DAG edges */}
-          {index.modules.flatMap((mod) => {
-            const mp = index.layout.modules[mod.id];
-            if (!mp) return [];
-            return mod.continent_ids.map((contId) => {
-              const cp = index.layout.continents[contId];
-              if (!cp) return null;
-              const isLit =
-                !focusSets.active || (focusSets.contIds.has(contId) && focusSets.modIds.has(mod.id));
-              const cont = continentById.get(contId);
-              const color = PALETTE[(cont?.color_index ?? 0) % PALETTE.length];
-              return (
-                <path
-                  key={`cm-${contId}-${mod.id}`}
-                  d={`M ${cp.x} ${cp.y} Q ${(cp.x + mp.x) / 2} ${(cp.y + mp.y) / 2 - 20} ${mp.x} ${mp.y}`}
-                  fill="none"
-                  stroke={color}
-                  strokeWidth={isLit ? 1.8 : 0.7}
-                  strokeOpacity={isLit ? 0.55 : 0.08}
-                />
-              );
-            });
-          })}
-
-          {/* Tier 2 -> Tier 3: TopicModule -> SharedConcept edges */}
-          {index.concepts.flatMap((c) => {
-            const cp = index.layout.concepts[c.id];
-            if (!cp) return [];
-            return c.module_ids.map((modId) => {
-              const mp = index.layout.modules[modId];
-              if (!mp) return null;
-              const isLit = !focusSets.active
-                ? c.convergence_count >= 2
-                : focusSets.modIds.has(modId) && focusSets.conceptIds.has(c.id);
-              return (
-                <line
-                  key={`mc-${modId}-${c.id}`}
-                  x1={mp.x}
-                  y1={mp.y}
-                  x2={cp.x}
-                  y2={cp.y}
-                  stroke={c.convergence_count >= 2 ? "#fbbf24" : "#94a3b8"}
-                  strokeWidth={isLit ? (c.convergence_count >= 2 ? 1.5 : 1.0) : 0.5}
-                  strokeOpacity={isLit ? 0.5 : 0.05}
-                />
-              );
-            });
-          })}
-
-          {/* Lateral Links (causal / contrast / resonance) */}
-          {index.lateral_links.map((link: LateralLink) => {
-            const sp = index.layout.concepts[link.source_concept_id];
-            const tp = index.layout.concepts[link.target_concept_id];
-            if (!sp || !tp) return null;
-            const visible = focusSets.linkIds.has(link.id);
-            if (!visible && focusSets.active) return null;
-            if (!visible && link.kind !== "resonance") return null;
-            const stroke =
-              link.kind === "causal" ? "#f59e0b" : link.kind === "contrast" ? "#ec4899" : "#38bdf8";
-            return (
-              <path
-                key={link.id}
-                d={`M ${sp.x} ${sp.y} Q ${(sp.x + tp.x) / 2} ${(sp.y + tp.y) / 2 + 36} ${tp.x} ${tp.y}`}
-                fill="none"
-                stroke={stroke}
-                strokeWidth={selected?.kind === "lateral_link" && selected.id === link.id ? 3 : 1.8}
-                strokeDasharray={link.kind === "contrast" ? "5 3" : undefined}
-                strokeOpacity={0.85}
-                style={{ cursor: "pointer" }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect({ kind: "lateral_link", id: link.id });
-                }}
-              />
-            );
-          })}
-
-          {/* SharedConcepts */}
-          {index.concepts.map((c) => {
-            const pos = index.layout.concepts[c.id];
-            if (!pos) return null;
-            const isBridge = c.convergence_count >= 2;
-            const isMatch = qLower ? c.canonical.toLowerCase().includes(qLower) : true;
-            const isLit = (!focusSets.active || focusSets.conceptIds.has(c.id)) && isMatch;
-            const isSel = selected?.kind === "concept" && selected.id === c.id;
-            return (
-              <g
-                key={c.id}
-                transform={`translate(${pos.x}, ${pos.y})`}
-                style={{ cursor: "pointer", opacity: isLit ? 1 : 0.16 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect({ kind: "concept", id: c.id });
-                }}
-              >
-                <circle
-                  r={pos.r}
-                  fill={isBridge ? "#fbbf24" : "#64748b"}
-                  stroke={isSel ? "#ffffff" : "#0f172a"}
-                  strokeWidth={isSel ? 2.5 : 1}
-                />
-                {(isBridge || isSel || transform.k >= 0.9 || focusSets.conceptIds.has(c.id)) && (
-                  <text y={pos.r + 12} textAnchor="middle" className="v3-map-label-sm">
-                    {c.canonical.slice(0, 16)}
-                  </text>
-                )}
-              </g>
-            );
-          })}
-
-          {/* TopicModules */}
-          {index.modules.map((m) => {
-            const pos = index.layout.modules[m.id];
-            if (!pos) return null;
-            const isLit = !focusSets.active || focusSets.modIds.has(m.id);
-            const isSel = selected?.kind === "module" && selected.id === m.id;
-            return (
-              <g
-                key={m.id}
-                transform={`translate(${pos.x}, ${pos.y})`}
-                style={{ cursor: "pointer", opacity: isLit ? 1 : 0.2 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect({ kind: "module", id: m.id });
-                }}
-              >
-                <rect
-                  x={-pos.r * 1.4}
-                  y={-15}
-                  width={pos.r * 2.8}
-                  height={30}
-                  rx={8}
-                  fill="#1e293b"
-                  stroke={isSel ? "#ffffff" : m.continent_ids.length >= 2 ? "#fbbf24" : "#475569"}
-                  strokeWidth={isSel ? 2.2 : 1.2}
-                />
-                <text y={4} textAnchor="middle" className="v3-map-label-md">
-                  {m.name.slice(0, 14)}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Continents */}
-          {index.continents.map((cont) => {
-            const pos = index.layout.continents[cont.id];
-            if (!pos) return null;
-            const isLit = !focusSets.active || focusSets.contIds.has(cont.id);
-            const isSel = selected?.kind === "continent" && selected.id === cont.id;
-            const color = PALETTE[cont.color_index % PALETTE.length];
-            return (
-              <g
-                key={cont.id}
-                transform={`translate(${pos.x}, ${pos.y})`}
-                style={{ cursor: "pointer", opacity: isLit ? 1 : 0.22 }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect({ kind: "continent", id: cont.id });
-                }}
-                onDoubleClick={(e) => {
-                  e.stopPropagation();
-                  onOpenContinentOverview(cont.id);
-                }}
-              >
-                <circle
-                  r={pos.r}
-                  fill={color}
-                  fillOpacity={0.22}
-                  stroke={isSel ? "#ffffff" : color}
-                  strokeWidth={isSel ? 3 : 2}
-                />
-                <text y={-4} textAnchor="middle" className="v3-map-label-lg">
-                  {cont.pinned ? "★ " : ""}
-                  {cont.title.slice(0, 16)}
-                </text>
-                <text y={14} textAnchor="middle" className="v3-map-label-sub">
-                  {cont.module_ids.length} 子岛 · {cont.concept_ids.length} 概念
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Frontiers */}
-          {index.frontiers.slice(0, 24).map((f: FrontierItem) => {
-            const pos = index.layout.frontiers[f.id];
-            if (!pos) return null;
-            const isSel = selected?.kind === "frontier" && selected.id === f.id;
-            return (
-              <g
-                key={f.id}
-                transform={`translate(${pos.x}, ${pos.y})`}
-                style={{ cursor: "pointer" }}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelect({ kind: "frontier", id: f.id });
-                }}
-              >
-                <polygon
-                  points="0,-9 9,0 0,9 -9,0"
-                  fill="#0f172a"
-                  stroke={isSel ? "#ffffff" : "#2dd4bf"}
-                  strokeWidth={1.6}
-                />
-              </g>
-            );
-          })}
-        </g>
-      </svg>
+        onCardLeave={() => {
+          cardHoveredRef.current = false;
+          setHoverInfo(null);
+        }}
+        onInspectNode={(info) => {
+          onSelect(graphNodeToSelected(info.node));
+          setHoverInfo(null);
+        }}
+      />
     </div>
   );
 }

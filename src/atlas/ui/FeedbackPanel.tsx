@@ -1,3 +1,4 @@
+import { Check, MessageSquarePlus } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
 import type { FeedbackTargetKind } from "../core/schema.js";
@@ -59,32 +60,52 @@ export function FeedbackPanel({ targetKind, targetId, targetLabel, onSubmitted }
   };
 
   return (
-    <section className="v3-card">
-      <div className="v3-card-kicker">自进化反馈 · {targetLabel.slice(0, 24)}</div>
-      <div className="v3-tag-row">
-        {QUICK_TAGS[targetKind].map((tag) => (
-          <button
-            key={tag}
-            type="button"
-            className={`v3-chip ${selectedTags.includes(tag) ? "is-selected" : ""}`}
-            onClick={() => toggleTag(tag)}
-          >
-            {tag}
-          </button>
-        ))}
+    <section className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface p-3.5">
+      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-dim">
+        <MessageSquarePlus className="h-3.5 w-3.5 text-ink-dim" />
+        <span className="truncate">自进化反馈 · {targetLabel.slice(0, 24)}</span>
       </div>
-      <form className="v3-fb-form" onSubmit={handleSubmit}>
+      <div className="flex flex-wrap gap-1.5">
+        {QUICK_TAGS[targetKind].map((tag) => {
+          const active = selectedTags.includes(tag);
+          return (
+            <button
+              key={tag}
+              type="button"
+              onClick={() => toggleTag(tag)}
+              className={`rounded-full border px-2.5 py-0.5 text-[11.5px] transition-colors ${
+                active
+                  ? "border-accent bg-accent text-accent-contrast"
+                  : "border-line bg-surface-head text-ink hover:border-line-focus hover:text-ink-bold"
+              }`}
+            >
+              {tag}
+            </button>
+          );
+        })}
+      </div>
+      <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
         <textarea
           rows={2}
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           placeholder="补充反馈意见（将沉淀为后续编译规则）…"
+          className="w-full resize-none rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs text-ink-bold placeholder:text-ink-faint focus:border-line-focus focus:outline-none focus:ring-2 focus:ring-hl"
         />
-        <button type="submit" className="v3-btn" disabled={submitting}>
+        <button
+          type="submit"
+          disabled={submitting || (!selectedTags.length && !comment.trim())}
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface-head px-3 py-1.5 text-xs font-medium text-ink-bold transition-colors hover:border-line-focus hover:bg-hl disabled:cursor-not-allowed disabled:opacity-50"
+        >
           {submitting ? "提交中…" : "提交并进化规则"}
         </button>
       </form>
-      {notice && <div className="v3-meta-text">{notice}</div>}
+      {notice && (
+        <div className="flex items-start gap-1.5 text-[11.5px] text-success">
+          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
     </section>
   );
 }

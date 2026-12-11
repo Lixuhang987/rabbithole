@@ -1,13 +1,33 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rabbithole Learning Atlas</title>
-    <link rel="stylesheet" href="./atlas.css" />
+    <script>
+      (function () {
+        try {
+          var q = new URLSearchParams(window.location.search).get("theme");
+          if (q === "light" || q === "dark") {
+            document.documentElement.dataset.theme = q;
+            return;
+          }
+          var saved = localStorage.getItem("rh-theme");
+          if (saved === "light" || saved === "dark") {
+            document.documentElement.dataset.theme = saved;
+            return;
+          }
+          document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+        } catch (e) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./atlas.js"></script>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>

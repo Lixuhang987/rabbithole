@@ -6,6 +6,7 @@
 | --- | --- |
 | `npm run atlas:build` | `node scripts/build-atlas.mjs` |
 | `npm run atlas:compile` | `tsx src/atlas/node/cli.ts compile` |
+| `npm run atlas:dev` | `vite --config vite.atlas.config.ts` |
 | `npm run atlas:lint` | `biome check --config-path=biome.atlas.json src/atlas test/atlas` |
 | `npm run atlas:serve` | `tsx src/atlas/node/cli.ts serve` |
 | `npm run atlas:test` | `vitest run --config vitest.atlas.config.ts` |
